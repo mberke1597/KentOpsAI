@@ -42,7 +42,7 @@ spec:
               done
 
               for m in "$CHAT_MODEL" "$EMBED_MODEL"; do
-                if ! grep -q "\"name\":\"$m\"" /tmp/tags.json; then
+                if ! grep -Eq "\"name\":\"$m(:latest)?\"" /tmp/tags.json; then
                   echo "FAIL: model $m is not pulled. Run infra/scripts/pull-models.ps1 first."
                   exit 1
                 fi
