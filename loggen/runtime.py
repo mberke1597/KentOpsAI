@@ -30,6 +30,9 @@ def add_runtime_args(ap):
                          "kentops.request_id). auto: otlp/follow'da açık, dosyada kapalı (eski çıktı birebir aynı kalır)")
     ap.add_argument("--environment", default=os.environ.get("LOGGEN_ENVIRONMENT", "demo"),
                     help="deployment.environment değeri (sözleşme modunda; varsayılan demo)")
+    ap.add_argument("--level-case", choices=["lower", "upper"], default="lower",
+                    help="severityText harf biçimi (sözleşme modunda). Loki detected_level metni aynen alır; sözleşme örneği "
+                         "detected_level=\"error\" için lower (varsayılan). severityNumber değişmez")
     ap.add_argument("--shift-to-now", action="store_true",
                     help="Tek seferlik gönderim: simüle günün (veya --from/--to penceresinin) sonunu 'şimdi'ye kaydır. Loki eski kayıtları reddeder")
     ap.add_argument("--from", dest="win_from", metavar="HH:MM", help="Yalnızca bu saatten sonraki kayıtlar (tek seferlik mod)")
@@ -39,7 +42,7 @@ def add_runtime_args(ap):
                    help="Kayıtları duvar saati hızında, şimdiki zaman damgalarıyla OTLP'ye gönder; gün bitince sonraki güne geçer, sonsuz döner")
     f.add_argument("--scheduled-scenarios", action="store_true",
                    help="follow'da senaryoları sabit saatlerinde (--deploy-at vb.) çalıştır. Varsayılan: temiz taban çizgisi + isteğe bağlı tetikleme")
-    f.add_argument("--control-port", type=int, default=int(os.environ.get("LOGGEN_CONTROL_PORT", "8081")),
+    f.add_argument("--control-port", type=int, default=int(os.environ.get("LOGGEN_CTL_PORT", "8081")),
                    help="Senaryo kontrol HTTP portu (0: kapalı). GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels")
     f.add_argument("--control-token", default=None, help="Verilirse kontrol uç noktası Bearer token ister (yoksa LOGGEN_CONTROL_TOKEN)")
     f.add_argument("--labels-file", default=os.environ.get("LOGGEN_LABELS_FILE", "labels/run-labels.jsonl"),
@@ -52,7 +55,7 @@ def add_runtime_args(ap):
 def contract_cfg(args):
     mode = args.contract_attrs
     on = mode == "on" or (mode == "auto" and (args.sink == "otlp" or args.follow))
-    return ContractCfg(environment=args.environment) if on else None
+    return ContractCfg(environment=args.environment, level_case=args.level_case) if on else None
 
 
 def runtime_setup(args, sentinel_fields):

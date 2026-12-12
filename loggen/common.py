@@ -115,7 +115,7 @@ def to_otel(rec):
     ns = int(rec["ts"].timestamp() * 1e9)
     out = {
         "timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-        "severityText": rec["sev"], "severityNumber": SEV[rec["sev"]],
+        "severityText": rec.get("sev_text", rec["sev"]), "severityNumber": SEV[rec["sev"]],
         "body": rec["body"], "resource": rec["res"], "attributes": rec["attrs"],
     }
     if rec["trace"]:
@@ -149,7 +149,7 @@ def to_otlp_batches(recs):
         for r in items:
             ns = int(r["ts"].timestamp() * 1e9)
             lr = {"timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-                  "severityNumber": SEV[r["sev"]], "severityText": r["sev"],
+                  "severityNumber": SEV[r["sev"]], "severityText": r.get("sev_text", r["sev"]),
                   "body": {"stringValue": r["body"]}, "attributes": kv(r["attrs"])}
             if r["trace"]:
                 lr["traceId"], lr["spanId"] = r["trace"], r["span"]
@@ -319,8 +319,10 @@ def event_name(rec):
 class ContractCfg:
     """Sözleşme özniteliklerinin ayarı. environment: deployment.environment (varsayılan demo)."""
 
-    def __init__(self, environment="demo", synthetic=True):
-        self.environment, self.synthetic = environment, synthetic
+    def __init__(self, environment="demo", synthetic=True, level_case="lower"):
+        # level_case: Loki detected_level, severityText metnini aynen alır; sözleşme örneği `detected_level="error"` küçük harftir.
+        # severityNumber (OTel) her durumda doğru kalır.
+        self.environment, self.synthetic, self.level_case = environment, synthetic, level_case
 
 
 def enrich(rec, cfg):
@@ -338,7 +340,7 @@ def enrich(rec, cfg):
             attrs["event.name"] = ev
     if rec["trace"] and "kentops.request_id" not in attrs:
         attrs["kentops.request_id"] = "req-" + rec["trace"][:16]     # istek kimliği = iz kimliğinden türetilir (aynı istek, aynı kimlik)
-    return {**rec, "res": res, "attrs": attrs}
+    return {**rec, "res": res, "attrs": attrs, "sev_text": rec["sev"].lower() if cfg.level_case == "lower" else rec["sev"]}
 
 
 def shift_records(recs, delta):

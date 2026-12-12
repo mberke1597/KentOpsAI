@@ -1,0 +1,15 @@
+# Küme içi senaryo kontrol uç noktaları (GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels). Ingress yok: dışarı açılmaz.
+apiVersion: v1
+kind: Service
+metadata:
+  name: loggen-control
+  labels:
+    app.kubernetes.io/name: loggen
+    app.kubernetes.io/part-of: kentops
+spec:
+  selector:
+    app.kubernetes.io/name: loggen
+  ports:
+    - {name: ispark, port: 8081, targetPort: ctl-isp}
+    - {name: istanbulkart, port: 8082, targetPort: ctl-ik}
+    - {name: metro, port: 8083, targetPort: ctl-metro}

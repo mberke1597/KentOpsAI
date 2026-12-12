@@ -96,7 +96,8 @@ def test_otlp_body_shape_and_severity(app):
         assert keys["kentops.synthetic"] == {"boolValue": True}
         for lr in rl["scopeLogs"][0]["logRecords"]:
             n += 1
-            assert lr["severityText"] in SEV and lr["severityNumber"] == SEV[lr["severityText"]]
+            # sözleşme modunda severityText küçük harf (Loki detected_level="error"), severityNumber OTel'e göre kesin
+            assert lr["severityText"].islower() and lr["severityNumber"] == SEV[lr["severityText"].upper()]
             assert lr["body"]["stringValue"]
             assert int(lr["timeUnixNano"]) > 0
             if "traceId" in lr:

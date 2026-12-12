@@ -1,0 +1,60 @@
+# demo-city varsayılan olarak her şeyi reddeder (default-deny-all) ve yalnızca DNS'e izin verir. loggen için:
+#  - egress: yalnızca Collector OTLP/HTTP (4318)
+#  - ingress: kontrol portları 8081-8083 yalnızca kentops/kentops-ai namespace'lerinden ve kentops.io/role=smoke Pod'larından
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: loggen-egress
+  labels:
+    app.kubernetes.io/name: loggen
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: loggen
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opentelemetry-collector
+      ports:
+        - protocol: TCP
+          port: 4318
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: loggen-ingress
+  labels:
+    app.kubernetes.io/name: loggen
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: loggen
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              kentops.io/role: smoke
+      ports:
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8082
+        - protocol: TCP
+          port: 8083

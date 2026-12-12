@@ -12,7 +12,7 @@
 | Dosya | İçerik |
 |---|---|
 | `otel-conventions.md` | Resource attribute'ları, log/metrik/Loki/alarm etiketleri (minimal) |
-| `topology.yaml` | Yalnızca `odeme-api`, `odeme-web`, `odeme-db` |
+| `topology.yaml` | `odeme-api`, `odeme-web`, `odeme-db` + loggen servisleri (`ispark-*`, `istanbulkart-*`, `metro-*`; loggen adlandırması korunur) |
 | `internal-api.openapi.yaml` | `POST /internal/alerts/alertmanager`, `GET/POST /internal/incidents`, `POST /internal/incidents/{id}/alerts`, `POST /internal/incidents/{id}/analysis` |
 | `bff-api.openapi.yaml` | `GET /bff/incidents`, `GET /bff/incidents/{id}`, SignalR hub `/bff/hubs/ops` (`incidentEvent`) |
 | `streams.md` | `alerts.in`, `agent.tasks`, `incidents.events` ve zarf (envelope) kuralları |
