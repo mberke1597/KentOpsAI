@@ -35,6 +35,10 @@ public static class OpsReadEndpoints
             .WithSummary("One service with its incidents and recent AI fix PRs.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapGet("/map/features", GetMapFeaturesAsync)
+            .WithName("getMapFeatures")
+            .WithSummary("City locations with live status, as a GeoJSON FeatureCollection.");
+
         group.MapGet("/teams", ListTeamsAsync)
             .WithName("listTeams")
             .WithSummary("Teams with aggregated status.");
@@ -85,6 +89,9 @@ public static class OpsReadEndpoints
 
     private static async Task<Ok<TopologyDto>> GetTopologyAsync(OpsReadService reads, CancellationToken cancellationToken) =>
         TypedResults.Ok(await reads.GetTopologyAsync(cancellationToken));
+
+    private static async Task<Ok<MapFeatureCollectionDto>> GetMapFeaturesAsync(OpsReadService reads, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await reads.GetMapFeaturesAsync(cancellationToken));
 
     private static async Task<Ok<IReadOnlyList<TeamDto>>> ListTeamsAsync(OpsReadService reads, CancellationToken cancellationToken) =>
         TypedResults.Ok(await reads.ListTeamsAsync(cancellationToken));

@@ -15,7 +15,7 @@ public sealed class OpsReadEndpointTests : IDisposable
     private static readonly string[] ReadPaths =
     [
         "/bff/overview", "/bff/summary", "/bff/services", "/bff/services/topology", "/bff/services/odeme-api",
-        "/bff/teams", "/bff/agents", "/bff/stats/kpis", "/bff/stats/alarms", "/bff/stats/ai-usage",
+        "/bff/map/features", "/bff/teams", "/bff/agents", "/bff/stats/kpis", "/bff/stats/alarms", "/bff/stats/ai-usage",
     ];
 
     private readonly BffFactory _factory = new();
@@ -267,6 +267,28 @@ public sealed class OpsReadEndpointTests : IDisposable
         Assert.Contains(("odeme-api", "odeme-db"), edges);
         var apiNode = topology.GetProperty("nodes").EnumerateArray().Single(n => n.GetProperty("id").GetString() == "odeme-api");
         Assert.Equal("bad", apiNode.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task MapFeatures_AreGeoJsonPointsCarryingTheirServiceStatus()
+    {
+        await SeedScenarioAsync();
+
+        var map = await GetAsync("/bff/map/features");
+
+        Assert.Equal("FeatureCollection", map.GetProperty("type").GetString());
+        var features = map.GetProperty("features").EnumerateArray().ToList();
+        Assert.Equal(234 + 248 + 2592, features.Count);
+        Assert.Equal(features.Count, features.Select(f => f.GetProperty("id").GetString()).Distinct().Count());
+
+        var park = features.First(f => f.GetProperty("properties").GetProperty("kind").GetString() == "park");
+        Assert.Equal("Point", park.GetProperty("geometry").GetProperty("type").GetString());
+        var coordinates = park.GetProperty("geometry").GetProperty("coordinates");
+        Assert.InRange(coordinates[0].GetDouble(), 27.0, 31.0);
+        Assert.InRange(coordinates[1].GetDouble(), 40.0, 42.0);
+        Assert.Equal("ispark-payment-service", park.GetProperty("properties").GetProperty("serviceId").GetString());
+        Assert.Equal("ok", park.GetProperty("properties").GetProperty("status").GetString());
+        Assert.Empty(park.GetProperty("properties").GetProperty("incidentIds").EnumerateArray());
     }
 
     [Fact]

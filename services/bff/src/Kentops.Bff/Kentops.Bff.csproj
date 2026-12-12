@@ -21,6 +21,13 @@
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 
+  <!-- Map coordinates, shared with the UI mock (web/src/data/geo). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\..\web\src\data\geo\ispark-parks.json" LogicalName="geo/ispark-parks.json" />
+    <EmbeddedResource Include="..\..\..\..\web\src\data\geo\metro-stations.json" LogicalName="geo/metro-stations.json" />
+    <EmbeddedResource Include="..\..\..\..\web\src\data\geo\traffic-junctions.json" LogicalName="geo/traffic-junctions.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Kentops.Bff.Domain\Kentops.Bff.Domain.csproj" />
     <ProjectReference Include="..\Kentops.Bff.Infrastructure\Kentops.Bff.Infrastructure.csproj" />

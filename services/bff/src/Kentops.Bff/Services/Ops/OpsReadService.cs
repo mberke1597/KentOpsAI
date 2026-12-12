@@ -138,6 +138,40 @@ public sealed class OpsReadService(
         return new TopologyDto(nodes, edges);
     }
 
+    /// <summary>
+    /// The known locations as GeoJSON. There is no per-location signal, so a location carries the status of its service.
+    /// Locations of a service that is not in the catalog are left out.
+    /// </summary>
+    public async Task<MapFeatureCollectionDto> GetMapFeaturesAsync(CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var catalog = await catalogReader.LoadAsync(now, cancellationToken);
+        var metrics = await metricsReader.LoadAsync(now, cancellationToken);
+        var byId = ComputeAll(catalog, metrics, now).ToDictionary(c => c.Service.Id, StringComparer.Ordinal);
+        var incidentIds = byId.Keys.ToDictionary(
+            id => id,
+            id => (IReadOnlyList<Guid>)catalog.OpenIncidents.Where(i => OpsCatalog.Touches(i, id)).Select(i => i.Id).ToList(),
+            StringComparer.Ordinal);
+
+        var features = MapLocations.All
+            .Where(l => byId.ContainsKey(l.ServiceId))
+            .Select(l =>
+            {
+                var status = byId[l.ServiceId].Status;
+                return new MapFeatureDto(
+                    "Feature",
+                    l.Id,
+                    new MapPointDto("Point", [l.Longitude, l.Latitude]),
+                    new MapFeaturePropertiesDto(
+                        l.ServiceId, l.Kind, l.Name, status,
+                        status == ServiceHealth.Ok ? [] : incidentIds[l.ServiceId],
+                        l.Detail));
+            })
+            .ToList();
+
+        return new MapFeatureCollectionDto("FeatureCollection", features);
+    }
+
     public async Task<IReadOnlyList<TeamDto>> ListTeamsAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();

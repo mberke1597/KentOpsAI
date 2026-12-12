@@ -88,6 +88,16 @@ public sealed record ServiceDetailDto(
     IReadOnlyList<OpsIncidentSummaryDto> Incidents,
     IReadOnlyList<FixPrDto> FixPrs);
 
+public sealed record MapFeatureCollectionDto(string Type, IReadOnlyList<MapFeatureDto> Features);
+
+public sealed record MapFeatureDto(string Type, string Id, MapPointDto Geometry, MapFeaturePropertiesDto Properties);
+
+/// <summary>GeoJSON point, coordinates are [longitude, latitude].</summary>
+public sealed record MapPointDto(string Type, double[] Coordinates);
+
+public sealed record MapFeaturePropertiesDto(
+    string ServiceId, string Kind, string Name, string Status, IReadOnlyList<Guid> IncidentIds, string? Detail);
+
 public sealed record TopologyNodeDto(string Id, string DisplayName, string Team, string ServiceType, string Status);
 
 public sealed record TopologyEdgeDto(string From, string To);

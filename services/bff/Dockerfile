@@ -7,6 +7,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY services/bff/global.json ./
 COPY services/bff/src/ ./src/
+# Map coordinates embedded by the csproj (../../../../web/src/data/geo from the project folder).
+COPY web/src/data/geo/ /web/src/data/geo/
 RUN dotnet publish src/Kentops.Bff/Kentops.Bff.csproj -c Release -o /app/publish --no-self-contained -p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
