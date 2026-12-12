@@ -18,20 +18,36 @@ public sealed class TopologySeedTests : IDisposable
     {
         using var client = _factory.CreateClient();
 
-        var teams = await _factory.WithDbAsync(db => db.Teams.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync());
-        Assert.Equal(new[] { "odeme", "otopark", "su", "ulasim", "vatandas" }, teams);
+        // Takımlar loggen uygulama adlarıdır (loggen/common.py TEAMS ile aynı).
+        var teams = await _factory.WithDbAsync(db => db.Teams.Select(t => t.Id).ToListAsync());
+        foreach (var team in LoggenTeams)
+        {
+            Assert.Contains(team, teams);
+        }
 
-        var api = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "odeme-api"));
-        Assert.Equal("odeme", api.TeamId);
-        Assert.Equal(ServiceType.Api, api.ServiceType);
-        Assert.Equal(new[] { "odeme-db" }, api.DependsOn);
-        Assert.False(api.Synthetic);
-        Assert.Equal("demo-city", api.Namespace);
+        var parkService = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "ispark-park-service"));
+        Assert.Equal("ispark", parkService.TeamId);
+        Assert.Equal(ServiceType.Api, parkService.ServiceType);
+        Assert.Equal(new[] { "ispark-postgres" }, parkService.DependsOn);
+        Assert.True(parkService.Synthetic);
+        Assert.Equal("ispark", parkService.Namespace);
 
-        var synthetic = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "ispark-park-service"));
-        Assert.True(synthetic.Synthetic);
-        Assert.Equal("ispark", synthetic.Namespace);
+        var trafficApi = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "tkm-webapi"));
+        Assert.Equal("traffic", trafficApi.TeamId);
+        Assert.Equal("tkm", trafficApi.Namespace);
+
+        var metroApi = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "metro-mobile-api"));
+        Assert.Equal("metro", metroApi.TeamId);
+        Assert.Equal("metro-digital", metroApi.Namespace);
+
+        var calculator = await _factory.WithDbAsync(db => db.Services.SingleAsync(s => s.Id == "env-aqi-calculator"));
+        Assert.Equal("environment", calculator.TeamId);
+        Assert.Equal(ServiceType.Worker, calculator.ServiceType);
+        Assert.Equal(new[] { "env-postgres", "env-station-ingest" }, calculator.DependsOn);
+        Assert.Equal("environment", calculator.Namespace);
     }
+
+    private static readonly string[] LoggenTeams = ["ispark", "istanbulkart", "metro", "traffic", "environment"];
 
     [Fact]
     public void Parse_ReadsTheRepositoryTopology()
@@ -39,8 +55,19 @@ public sealed class TopologySeedTests : IDisposable
         var document = TopologySeeder.Parse(File.ReadAllText(ContractFiles.Path("contracts", "topology.yaml")));
 
         Assert.Equal(1, document.Version);
-        Assert.Equal(5, document.Teams.Count);
-        Assert.Contains(document.Services, s => s.Name == "odeme-web" && s.ServiceType == "web");
+        foreach (var team in LoggenTeams)
+        {
+            Assert.Contains(document.Teams, t => t.Id == team);
+        }
+
+        // Her loggen uygulamasının servisleri kendi takımına bağlı ve sentetik işaretli.
+        Assert.Contains(document.Services, s => s.Name == "istanbulkart-topup-service" && s.Team == "istanbulkart" && s.Synthetic);
+        Assert.Contains(document.Services, s => s.Name == "tkm-signal-gw" && s.Team == "traffic" && s.ServiceType == "gateway");
+        Assert.Contains(document.Services, s => s.Name == "env-aqi-api" && s.Team == "environment" && s.ServiceType == "api");
+        Assert.All(document.Services.Where(s => s.Name.StartsWith("ispark-") || s.Name.StartsWith("istanbulkart-")
+                || s.Name.StartsWith("metro-") || s.Name.StartsWith("tkm-") || s.Name.StartsWith("env-")),
+            s => Assert.True(s.Synthetic));
+        Assert.All(document.Services, s => Assert.Contains(document.Teams, t => t.Id == s.Team));
     }
 
     [Fact]
