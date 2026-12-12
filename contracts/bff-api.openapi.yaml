@@ -1,0 +1,95 @@
+openapi: 3.0.3
+info:
+  title: KentOps BFF public API (v0)
+  version: 0.1.0
+  description: |
+    `/bff/*` endpoints used by the web UI, plus the SignalR hub. Exposed through ingress at
+    `http://kentops.localhost/bff/...`. v0 has no auth. JSON is camelCase.
+
+    SignalR hub: `/bff/hubs/ops`. Server-to-client method `incidentEvent` with one argument,
+    the full `incident-event.v1` stream envelope (`{schema, id, ts, type, payload}`) of an
+    `incidents.events` message. Clients react by refetching `GET /bff/incidents` (and the selected
+    incident); the hub payload is also enough to update the UI directly.
+servers:
+  - url: http://kentops.localhost
+paths:
+  /bff/incidents:
+    get:
+      operationId: listIncidents
+      summary: Incidents, newest first. Optional status filter.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [open, analyzing, mitigating, resolved] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/IncidentSummary' }
+  /bff/incidents/{id}:
+    get:
+      operationId: getIncident
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IncidentDetail' }
+        '404':
+          description: Unknown incident.
+components:
+  schemas:
+    IncidentSummary:
+      type: object
+      required: [id, number, status, title, team, services, severity, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        status: { type: string, enum: [open, analyzing, mitigating, resolved] }
+        title: { type: string }
+        team: { type: string }
+        services:
+          type: array
+          items: { type: string }
+        severity: { type: string, enum: [info, warning, critical] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        latestAnalysis: { $ref: '#/components/schemas/AnalysisView' }
+    IncidentDetail:
+      allOf:
+        - $ref: '#/components/schemas/IncidentSummary'
+        - type: object
+          required: [alerts]
+          properties:
+            alerts:
+              type: array
+              items: { $ref: '#/components/schemas/AlertView' }
+    AlertView:
+      type: object
+      required: [alertId, alertname, service, severity, status, startsAt]
+      properties:
+        alertId: { type: string, format: uuid }
+        alertname: { type: string }
+        service: { type: string }
+        severity: { type: string, enum: [info, warning, critical] }
+        status: { type: string, enum: [firing, resolved] }
+        startsAt: { type: string, format: date-time }
+        summary: { type: string, nullable: true, description: Turkish annotation summary. }
+    AnalysisView:
+      type: object
+      nullable: true
+      required: [id, hypothesis, plainSummaryTr, confidence, needsReview, model, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        hypothesis: { type: string }
+        plainSummaryTr: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        needsReview: { type: boolean }
+        model: { type: string }
+        createdAt: { type: string, format: date-time }

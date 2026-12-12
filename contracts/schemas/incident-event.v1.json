@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/incident-event.v1.json",
+  "title": "incident-event.v1",
+  "description": "Payload of incidents.events messages (only the BFF writes this stream). v0 types: incident.created, incident.updated, analysis.ready.",
+  "type": "object",
+  "required": ["incidentId", "number", "status", "title", "team", "services", "severity", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "incidentId": { "type": "string", "format": "uuid" },
+    "number": { "type": "integer", "minimum": 1, "description": "Human readable sequence, shown as INC-0042." },
+    "status": { "enum": ["open", "analyzing", "mitigating", "resolved"] },
+    "title": { "type": "string" },
+    "team": { "type": "string" },
+    "services": { "type": "array", "items": { "type": "string" } },
+    "severity": { "enum": ["info", "warning", "critical"] },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "analysis": {
+      "description": "Present on analysis.ready.",
+      "type": "object",
+      "required": ["analysisId", "plainSummaryTr", "confidence", "needsReview"],
+      "additionalProperties": false,
+      "properties": {
+        "analysisId": { "type": "string", "format": "uuid" },
+        "plainSummaryTr": { "type": "string" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "needsReview": { "type": "boolean" }
+      }
+    }
+  }
+}

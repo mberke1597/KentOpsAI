@@ -1,0 +1,16 @@
+{
+  "incidentId": "7c2f8e0a-4a52-4d0b-9f0e-3b6f1d9e2a44",
+  "number": 1,
+  "status": "analyzing",
+  "title": "odeme-api: bağlantı havuzu doluyor",
+  "team": "odeme",
+  "services": ["odeme-api"],
+  "severity": "critical",
+  "updatedAt": "2026-12-12T14:33:40Z",
+  "analysis": {
+    "analysisId": "e0c4a1d2-1b6b-4e0f-8a55-6a0f3d7b9c01",
+    "plainSummaryTr": "Ödeme API bağlantıları geri bırakmıyor; havuz doldu.",
+    "confidence": 0.82,
+    "needsReview": false
+  }
+}

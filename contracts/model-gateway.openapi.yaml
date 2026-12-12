@@ -1,0 +1,140 @@
+openapi: 3.0.3
+info:
+  title: KentOps model gateway (v0)
+  version: 0.1.0
+  description: |
+    The only client of Ollama. Local models only; there is no external LLM. Cluster address
+    `http://model-gateway.kentops.svc:8080`. JSON is camelCase. Prometheus metrics at `/metrics`:
+    `kentops_llm_requests_total{agent,model,task,outcome}`, `kentops_llm_tokens_total{agent,model,direction}`,
+    `kentops_llm_latency_seconds_bucket{agent,model}`, `kentops_llm_gpu_seconds_total{agent,model}`,
+    `kentops_llm_pii_masked_total{kind}`, `kentops_llm_external_calls_total` (always 0).
+
+    Token cap rule: the gateway ALWAYS sends a token limit (`num_predict`) to Ollama; a call without a limit can
+    generate forever. If `maxTokens` is omitted the gateway uses its configured default; values above its
+    configured maximum are clamped to that maximum.
+servers:
+  - url: http://model-gateway.kentops.svc:8080
+paths:
+  /v1/chat:
+    post:
+      operationId: chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResponse' }
+        '400': { description: Invalid request. }
+        '429': { description: Concurrency limit reached and queue wait exceeded. }
+        '502': { description: Ollama failed. }
+        '504': { description: Ollama timed out. }
+  /v1/embed:
+    post:
+      operationId: embed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmbedRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmbedResponse' }
+  /v1/models:
+    get:
+      operationId: listModels
+      responses:
+        '200':
+          description: Local models.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models:
+                    type: array
+                    items: { type: string }
+  /healthz:
+    get:
+      responses:
+        '200': { description: Liveness. }
+  /readyz:
+    get:
+      responses:
+        '200': { description: Ready (can reach Ollama). }
+        '503': { description: Ollama unreachable. }
+components:
+  schemas:
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [system, user, assistant] }
+        content: { type: string }
+    ChatRequest:
+      type: object
+      required: [agent, task, messages]
+      properties:
+        agent: { type: string, description: 'Caller name, e.g. stub-agent. Metric label.' }
+        task: { type: string, description: 'Task name, e.g. root-cause. Metric label.' }
+        incidentId: { type: string, format: uuid, nullable: true }
+        messages:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ChatMessage' }
+        maxTokens: { type: integer, minimum: 1, description: Optional; see token cap rule. }
+        temperature: { type: number, minimum: 0, maximum: 2, default: 0.2 }
+        format:
+          type: string
+          enum: [json]
+          description: 'When "json" the reply text is a JSON document.'
+        jsonSchema:
+          type: object
+          description: Optional JSON Schema passed to Ollama as structured-output format.
+    ChatResponse:
+      type: object
+      required: [text, model, promptTokens, completionTokens, latencyMs, gpuMs, masked]
+      properties:
+        text: { type: string }
+        model: { type: string }
+        promptTokens: { type: integer }
+        completionTokens: { type: integer }
+        latencyMs: { type: integer }
+        gpuMs: { type: integer, description: Ollama eval_duration + prompt_eval_duration in ms. }
+        masked: { $ref: '#/components/schemas/Masked' }
+    Masked:
+      type: object
+      required: [count, kinds]
+      properties:
+        count: { type: integer }
+        kinds:
+          type: array
+          items: { type: string }
+    EmbedRequest:
+      type: object
+      required: [agent, texts]
+      properties:
+        agent: { type: string }
+        texts:
+          type: array
+          minItems: 1
+          items: { type: string }
+    EmbedResponse:
+      type: object
+      required: [model, dim, vectors]
+      properties:
+        model: { type: string }
+        dim: { type: integer, description: 'Read from the model output (768 dev, 1024 demo).' }
+        vectors:
+          type: array
+          items:
+            type: array
+            items: { type: number }

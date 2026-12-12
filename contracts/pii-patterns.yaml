@@ -1,0 +1,41 @@
+# Shared PII masking patterns (v0). Used by the agents (first pass) and by the model gateway (second pass).
+# Rules:
+#   - Applied in file order; each match is replaced by `replacement`.
+#   - Regexes must be valid in both Python `re` and .NET `System.Text.RegularExpressions` (no lookbehind tricks,
+#     no named-group syntax differences, no possessive quantifiers).
+#   - Generated data uses fake values only. Never put real personal data in examples.
+version: 0
+patterns:
+  - id: email
+    kind: EMAIL
+    regex: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    replacement: '[EMAIL]'
+  - id: iban_tr
+    kind: IBAN
+    regex: '\bTR\d{2}(?:\s?\d{4}){5}\s?\d{2}\b'
+    replacement: '[IBAN]'
+  - id: phone_tr
+    kind: PHONE
+    regex: '(?:\+90|0090|0)?[\s-]?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}\b'
+    replacement: '[PHONE]'
+  - id: tckn
+    kind: TCKN
+    regex: '\b[1-9]\d{10}\b'
+    replacement: '[TCKN]'
+  - id: ipv4
+    kind: IP
+    regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'
+    replacement: '[IP]'
+  - id: plate_tr
+    kind: PLATE
+    regex: '\b(?:0[1-9]|[1-7]\d|8[01])\s?[A-Z]{1,3}\s?\d{2,4}\b'
+    replacement: '[PLATE]'
+examples:
+  - input: 'Kullanici ayse.demir@example.com odeme yapti'
+    output: 'Kullanici [EMAIL] odeme yapti'
+  - input: 'tckn=12345678901 tel 0532 123 45 67'
+    output: 'tckn=[TCKN] tel [PHONE]'
+  - input: 'istemci 10.1.2.3 plaka 34 ABC 123'
+    output: 'istemci [IP] plaka [PLATE]'
+  - input: 'IBAN TR33 0006 1005 1978 6457 8413 26'
+    output: 'IBAN [IBAN]'

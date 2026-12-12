@@ -1,0 +1,21 @@
+# Service topology (v0): only the thin-slice demo app. v1 (Phase 3) adds the five real apps and synthetic services.
+version: 0
+services:
+  - name: odeme-web
+    team: odeme
+    serviceType: web
+    synthetic: false
+    dependsOn: [odeme-api]
+    sharedInfra: [ingress]
+  - name: odeme-api
+    team: odeme
+    serviceType: api
+    synthetic: false
+    dependsOn: [odeme-db]
+    sharedInfra: [k8s-node]
+  - name: odeme-db
+    team: odeme
+    serviceType: db
+    synthetic: false
+    dependsOn: []
+    sharedInfra: [k8s-node]

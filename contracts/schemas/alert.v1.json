@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/alert.v1.json",
+  "title": "alert.v1",
+  "description": "Normalized alert. Payload of alerts.in messages of type alert.firing and alert.resolved. scenario_id is never part of it (ground truth stays in the BFF).",
+  "type": "object",
+  "required": ["alertId", "fingerprint", "status", "alertname", "service", "team", "severity", "startsAt", "labels", "annotations"],
+  "additionalProperties": false,
+  "properties": {
+    "alertId": { "type": "string", "format": "uuid", "description": "Assigned by the BFF; agents use it for idempotency." },
+    "fingerprint": { "type": "string", "minLength": 1, "description": "Alertmanager fingerprint of the label set." },
+    "status": { "enum": ["firing", "resolved"] },
+    "alertname": { "type": "string", "minLength": 1 },
+    "service": { "type": "string", "minLength": 1, "description": "service.name, e.g. odeme-api" },
+    "team": { "type": "string", "minLength": 1 },
+    "severity": { "enum": ["info", "warning", "critical"] },
+    "startsAt": { "type": "string", "format": "date-time" },
+    "endsAt": { "type": ["string", "null"], "format": "date-time" },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "annotations": { "type": "object", "additionalProperties": { "type": "string" }, "description": "summary (TR), description, runbook_id" },
+    "value": { "type": ["number", "null"], "description": "Sample value when known; optional." }
+  }
+}
