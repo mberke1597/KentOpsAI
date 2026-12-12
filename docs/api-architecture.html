@@ -55,6 +55,7 @@ ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32p
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div role="note" style="background:#fff3cd;color:#13242e;border-bottom:1px solid #d9d6c4;padding:10px max(5vw,16px);font:600 15px/1.45 Overpass,system-ui,sans-serif">Bu sayfa ADR-0002/0003 ile kısmen geçersizdir, güncel tasarım: plan.md (tam güncelleme Phase 8'de).</div>
 
 <section class="band hero">
 <div class="in">

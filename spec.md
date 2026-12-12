@@ -1,5 +1,7 @@
 # KentOps AI – Mimari Spesifikasyonu
 
+> **Bu sayfa ADR-0002/0003 ile kısmen geçersizdir, güncel tasarım: plan.md (tam güncelleme Phase 8'de).**
+
 > Kaynak: paylaşılan sohbet (claude.ai/share/076b7146-890c-467d-b6d0-0015f0ae01b2).
 > "(öneri)" ile işaretli maddeler sohbette geçmiyor; mimariyi tamamlamak için eklendi.
 > Not: Bu fikir PDF'teki **8. AIOps ve Ağ Güvenliği** temasına uyuyor, 1. Tema'ya (Afet Asistanı ve Mesh Ağı) değil.
