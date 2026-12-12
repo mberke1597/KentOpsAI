@@ -1,0 +1,98 @@
+# Model gateway (namespace kentops): the only client of Ollama. Models come from the model-gateway-config
+# ConfigMap (overlay). The image is built locally (kentops/model-gateway:dev), no registry on Docker Desktop.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-gateway
+  namespace: kentops
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: model-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: model-gateway
+        app.kubernetes.io/part-of: kentops
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: model-gateway
+          image: kentops/model-gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: Ollama__BaseUrl
+              value: http://ollama.kentops-ai.svc:11434
+            - name: Ollama__ChatModel
+              valueFrom:
+                configMapKeyRef:
+                  name: model-gateway-config
+                  key: CHAT_MODEL
+            - name: Ollama__EmbedModel
+              valueFrom:
+                configMapKeyRef:
+                  name: model-gateway-config
+                  key: EMBED_MODEL
+            - name: Ollama__RequestTimeoutSeconds
+              value: "120"
+            - name: Gateway__DefaultMaxTokens
+              value: "512"
+            - name: Gateway__MaxTokens
+              value: "1024"
+            - name: Gateway__MaxConcurrency
+              value: "2"
+            - name: Gateway__QueueWaitSeconds
+              value: "30"
+            - name: OTLP_ENDPOINT
+              value: http://otel-collector.observability.svc:4317
+            - name: Pii__PatternsPath
+              value: /app/contracts/pii-patterns.yaml
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

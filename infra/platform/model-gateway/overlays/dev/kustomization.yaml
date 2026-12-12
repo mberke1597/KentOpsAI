@@ -1,0 +1,16 @@
+# Dev profile (laptop, RTX 4050 6 GB): small chat and embed models.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - ../../base
+configMapGenerator:
+  - name: model-gateway-config
+    literals:
+      - CHAT_MODEL=qwen2.5:3b
+      - EMBED_MODEL=nomic-embed-text
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
