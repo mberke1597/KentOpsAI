@@ -30,8 +30,8 @@ if (-not $kubectlOk) {
 }
 else {
     Write-Check PASS 'kubectl on PATH'
-    $ctx = Invoke-NativeCapture -Exe 'kubectl' -Arguments @('config', 'get-contexts', '-o', 'name')
-    if ($ctx.ExitCode -eq 0 -and ($ctx.Output -contains $script:Ctx)) {
+    $ctxRes = Invoke-NativeCapture -Exe 'kubectl' -Arguments @('config', 'get-contexts', '-o', 'name')
+    if ($ctxRes.ExitCode -eq 0 -and ($ctxRes.Output -contains $script:Ctx)) {
         Write-Check PASS "kubectl context '$($script:Ctx)' exists"
     }
     else {
