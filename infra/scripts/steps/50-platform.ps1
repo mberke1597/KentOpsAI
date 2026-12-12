@@ -28,9 +28,15 @@ function Invoke-DockerBuild {
 
 function Copy-Secret {
     # Copies a Secret between namespaces (secrets are namespaced). Values stay in memory, never printed.
-    param([string]$Name, [string]$From, [string]$To)
+    param([string]$Name, [string]$From, [string]$To, [string[]]$Keys)
     $json = Invoke-Kubectl @('get', 'secret', $Name, '-n', $From, '-o', 'json')
     $obj = ($json -join "`n") | ConvertFrom-Json
+    if ($Keys) {
+        # Copy only the named keys (least privilege, e.g. never the Postgres superuser password).
+        $filtered = [ordered]@{}
+        foreach ($k in $Keys) { $filtered[$k] = $obj.data.$k }
+        $obj.data = [pscustomobject]$filtered
+    }
     $copy = [pscustomobject]@{
         apiVersion = 'v1'; kind = 'Secret'; type = 'Opaque'
         metadata = [pscustomobject]@{ name = $Name; namespace = $To; labels = [pscustomobject]@{ 'app.kubernetes.io/part-of' = 'kentops' } }
@@ -62,6 +68,7 @@ Write-Step 'platform: secrets'
 Ensure-Secret -Namespace kentops -Name bff-internal-token -Keys TOKEN
 Copy-Secret -Name bff-internal-token -From kentops -To kentops-ai
 Copy-Secret -Name redis-credentials -From kentops -To kentops-ai
+Copy-Secret -Name postgres-credentials -From data -To kentops -Keys KENTOPS_BFF_PASSWORD   # BFF connects as kentops_bff
 
 # 3. Alert rules: re-apply the prometheus release so the demo-city rule group is loaded.
 if (-not $SkipRules) {
