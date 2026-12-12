@@ -11,7 +11,7 @@ RUN groupadd --system --gid 10001 loggen \
  && useradd --system --uid 10001 --gid loggen --no-create-home --shell /usr/sbin/nologin loggen
 
 WORKDIR /app
-COPY common.py follow.py runtime.py generate_ispark.py generate_istanbulkart.py generate_metro.py generate_traffic.py ./
+COPY common.py follow.py metrics.py runtime.py generate_ispark.py generate_istanbulkart.py generate_metro.py generate_traffic.py ./
 COPY data/ ./data/
 
 USER 10001:10001

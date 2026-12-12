@@ -49,6 +49,9 @@ def add_runtime_args(ap):
                    help="Çalıştırma başına gizli etiketin (ground truth) yazıldığı JSONL; log akışına girmez")
     f.add_argument("--flush-interval", type=float, default=1.0, help="OTLP toplu gönderim aralığı (sn)")
     f.add_argument("--batch-size", type=int, default=500, help="Bir OTLP isteğindeki en çok kayıt")
+    f.add_argument("--metrics", choices=["on", "off"], default=os.environ.get("LOGGEN_METRICS", "on"),
+                   help="follow'da OTLP metrikleri (http.server.request.duration, process.cpu.utilization) da gönder; loglardan türetilir")
+    f.add_argument("--metrics-interval", type=float, default=15.0, help="Metrik gönderim aralığı (sn)")
     f.add_argument("--shutdown-timeout", type=float, default=10.0, help="SIGTERM'de kalan kayıtları boşaltma süresi (sn)")
 
 
