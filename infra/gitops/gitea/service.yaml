@@ -1,0 +1,18 @@
+# Port 80 on purpose: Gitea's ROOT_URL is http://gitea.localhost/ (no port), and Argo CD clones the same URL through a
+# hostAlias that points gitea.localhost at this Service (see infra/gitops/argocd/values.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitea-http
+  labels:
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/part-of: kentops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: gitea
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

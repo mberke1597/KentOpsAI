@@ -1,0 +1,68 @@
+# Ingress to Gitea:3000 from ingress-nginx (browser), kentops-ai (agents: PR tool with the bot token), kentops (BFF may read
+# PR data) and demo-city (chaos / release-bot) and from Argo CD in the same namespace. Egress: webhooks to Argo CD
+# (same namespace) and the BFF. DNS comes from the namespace allow-dns policy. Not enforced on Docker Desktop (no CNI).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gitea-ingress
+  labels:
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: demo-city
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gitea-egress
+  labels:
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+    - Egress
+  egress:
+    # Webhook to Argo CD (same namespace).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: argocd-server
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Webhook to the BFF.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: bff
+      ports:
+        - protocol: TCP
+          port: 8080
