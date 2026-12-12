@@ -1,4 +1,3 @@
-loggen/out/
 __pycache__/
 
 # Claude Code yerel ayarları
@@ -30,6 +29,13 @@ kubeconfig*
 
 # Loglar ve işletim sistemi dosyaları
 *.log
+# loggen: tam gün çıktıları (75-100 MB, GitHub sınırı 100 MB) repoya girmez, `python generate_*.py` ile yeniden üretilir.
+# Takım için küçük olanlar takip edilir: out/demo/ (LLM girdisi + altın etiketler) ve samples/
+loggen/out/*
+!loggen/out/demo/
+!loggen/out/*.labels.json
+!loggen/out/demo/*.log
+!loggen/samples/*.log
 .DS_Store
 Thumbs.db
 

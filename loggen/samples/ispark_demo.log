@@ -1,6 +1,7 @@
 14:23:09 INFO  ispark-mobile-bff[3.8.2] t=dadb77 incoming request GET /api/v1/parks
 14:23:10 WARN  ispark-mobile-bff[3.8.2] t=dadb77 token validation failed: access token expired (exp skew 34s) | error.type=TokenExpired peer.service=istanbul-senin-sso
 14:23:10 INFO  ispark-mobile-bff[3.8.2] t=dadb77 request completed GET /api/v1/parks 401 19ms
+14:25:00 INFO  ispark-occupancy-sync[0.9.4] occupancy updated park_id=2406 capacity=581 empty=195 district=ŞİŞLİ
 14:25:16 WARN  ispark-occupancy-sync[0.9.4] sensor feed stale for park_id=2150 (Bostancı Vergi Dairesi Açık Otoparkı), last update 20 min ago; keeping previous value
 14:25:20 INFO  ispark-mobile-bff[3.8.2] t=385719 incoming request POST /api/v1/sessions
 14:25:20 INFO  ispark-mobile-bff[3.8.2] t=385719 request completed POST /api/v1/sessions 401 40ms
@@ -13,6 +14,7 @@
 14:32:28 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
 14:32:54 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
 14:33:18 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
+14:34:02 DEBUG ispark-park-service[2.14.0] HikariPool-1 - Pool stats (total=20, active=2, idle=18, waiting=0)
 14:34:04 INFO  ispark-mobile-bff[3.8.2] t=81e614 incoming request GET /api/v1/parks/1127
 14:34:04 INFO  ispark-mobile-bff[3.8.2] t=81e614 request completed GET /api/v1/parks/1127 401 19ms
 14:34:06 ERROR ispark-mobile-bff[3.8.2] upstream connect error: connection reset by peer (ispark-park-service) | error.type=ECONNRESET
@@ -93,8 +95,10 @@
 16:18:47 DEBUG ispark-payment-service[1.22.0] POST https://pos.bankgw.ibb.local/3ds/init card=4543-4212-****-7565 amount=90.00 attempt=2/3 [tekrar: toplam 145 kez, 15:40:19-16:18:47] | peer.service=bank-pos-gateway kentops.repeat_count=145
 16:18:48 INFO  ispark-payment-service[1.22.0] bank authorization approved payment_id=pay_496b5141fd [tekrar: toplam 15 kez, 15:40:30-16:18:48] | peer.service=bank-pos-gateway kentops.repeat_count=15
 16:18:48 INFO  ispark-mobile-bff[3.8.2] request completed POST /api/v1/payments 200 11090ms [tekrar: toplam 19 kez, 14:58:59-16:18:48] | kentops.repeat_count=19
+16:20:42 INFO  ispark-occupancy-sync[0.9.4] occupancy updated park_id=1472 capacity=1000 empty=182 district=GÜNGÖREN [tekrar: toplam 287 kez, 14:25:00-16:20:42] | kentops.repeat_count=287
 16:22:40 INFO  ispark-mobile-bff[3.8.2] incoming request GET /api/v1/parks/3328 [tekrar: toplam 295 kez, 14:34:04-16:22:40] | kentops.repeat_count=295
 16:22:40 INFO  ispark-mobile-bff[3.8.2] request completed GET /api/v1/parks/3328 401 24ms [tekrar: toplam 74 kez, 14:34:04-16:22:40] | kentops.repeat_count=74
 16:23:44 INFO  ispark-mobile-bff[3.8.2] incoming request GET /api/v1/parks [tekrar: toplam 9 kez, 14:23:09-16:23:44] | kentops.repeat_count=9
 16:23:44 WARN  ispark-mobile-bff[3.8.2] token validation failed: access token expired (exp skew 34s) [tekrar: toplam 28 kez, 14:23:10-16:23:44] | error.type=TokenExpired peer.service=istanbul-senin-sso kentops.repeat_count=28
 16:23:44 INFO  ispark-mobile-bff[3.8.2] request completed GET /api/v1/parks 401 41ms [tekrar: toplam 9 kez, 14:23:10-16:23:44] | kentops.repeat_count=9
+16:24:02 DEBUG ispark-park-service[2.13.4] HikariPool-1 - Pool stats (total=20, active=2, idle=18, waiting=0) [tekrar: toplam 150 kez, 14:34:02-16:24:02] | kentops.repeat_count=150

@@ -1,0 +1,104 @@
+14:23:09 INFO  ispark-mobile-bff[3.8.2] t=dadb77 incoming request GET /api/v1/parks
+14:23:10 WARN  ispark-mobile-bff[3.8.2] t=dadb77 token validation failed: access token expired (exp skew 34s) | error.type=TokenExpired peer.service=istanbul-senin-sso
+14:23:10 INFO  ispark-mobile-bff[3.8.2] t=dadb77 request completed GET /api/v1/parks 401 19ms
+14:25:00 INFO  ispark-occupancy-sync[0.9.4] occupancy updated park_id=2406 capacity=581 empty=195 district=ŞİŞLİ
+14:25:16 WARN  ispark-occupancy-sync[0.9.4] sensor feed stale for park_id=2150 (Bostancı Vergi Dairesi Açık Otoparkı), last update 20 min ago; keeping previous value
+14:25:20 INFO  ispark-mobile-bff[3.8.2] t=385719 incoming request POST /api/v1/sessions
+14:25:20 INFO  ispark-mobile-bff[3.8.2] t=385719 request completed POST /api/v1/sessions 401 40ms
+14:25:25 ERROR ispark-mobile-bff[3.8.2] failed to serialize response: invalid UTF-8 in park name | error.type=ECONNRESET
+14:27:42 DEBUG ispark-mobile-bff[3.8.2] t=1ac9fa token validated via istanbul-senin-sso (cache=miss) | peer.service=istanbul-senin-sso
+14:27:43 INFO  ispark-park-service[2.13.4] t=1ac9fa parking session started session_id=ps_6d2df378 park_id=1751 district=KAĞITHANE
+14:27:43 WARN  ispark-park-service[2.13.4] t=1ac9fa plate recognition confidence low (62%) at gate for park_id=1751; manual confirm requested
+14:29:00 INFO  ispark-cicd[1.0] Pipeline ispark-park-service#482 succeeded: image registry.ibb.local/ispark/park-service:2.14.0 pushed | deployment.id=dep-482
+14:32:00 INFO  ispark-cicd[1.0] Rolling update started: deployment/ispark-park-service 2.13.4 -> 2.14.0 (maxUnavailable=1, replicas=3) | deployment.id=dep-482
+14:32:28 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
+14:32:54 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
+14:33:18 INFO  ispark-park-service[2.14.0] Started ParkServiceApplication in 18.4 seconds (process running for 19.1) | deployment.id=dep-482
+14:34:02 DEBUG ispark-park-service[2.14.0] HikariPool-1 - Pool stats (total=20, active=2, idle=18, waiting=0)
+14:34:04 INFO  ispark-mobile-bff[3.8.2] t=81e614 incoming request GET /api/v1/parks/1127
+14:34:04 INFO  ispark-mobile-bff[3.8.2] t=81e614 request completed GET /api/v1/parks/1127 401 19ms
+14:34:06 ERROR ispark-mobile-bff[3.8.2] upstream connect error: connection reset by peer (ispark-park-service) | error.type=ECONNRESET
+14:34:14 INFO  ispark-cicd[1.0] Rollout complete: deployment/ispark-park-service 3/3 replicas ready (2.14.0) | deployment.id=dep-482
+14:39:11 DEBUG ispark-park-service[2.14.0] t=71ff2e GET /parks/1988 detail loaded in 38ms
+14:40:16 WARN  ispark-park-service[2.14.0] t=71ff2e Connection leak detection triggered for org.postgresql.jdbc.PgConnection@48a98fb on thread http-nio-8080-exec-23, stack trace follows ⏎ java.lang.Exception: Apparent conn
+14:43:56 WARN  ispark-park-service[2.14.0] [gc] Pause Young (Normal) (G1 Evacuation Pause) 545ms exceeds threshold 300ms
+14:45:12 FATAL ispark-postgres[15.6] terminating connection due to idle-in-transaction timeout
+14:46:20 ERROR ispark-mobile-bff[3.8.2] ECONNRESET: socket hang up while proxying to istanbul-senin-sso | error.type=ECONNRESET
+14:56:26 ERROR ispark-mobile-bff[3.8.2] failed to serialize response: invalid UTF-8 in park name [tekrar: toplam 2 kez, 14:25:25-14:56:26] | error.type=SerializationError kentops.repeat_count=2
+14:57:01 WARN  ispark-park-service[2.14.0] HikariPool-1 - Pool stats (total=20, active=16, idle=4, waiting=0)
+14:58:59 INFO  ispark-mobile-bff[3.8.2] t=86cb26 incoming request POST /api/v1/payments
+14:58:59 INFO  ispark-mobile-bff[3.8.2] t=86cb26 request completed POST /api/v1/payments 401 23ms
+15:10:18 ERROR ispark-mobile-bff[3.8.2] upstream connect error: connection reset by peer (ispark-park-service) [tekrar: toplam 3 kez, 14:34:06-15:10:18] | error.type=SerializationError kentops.repeat_count=3
+15:10:50 WARN  ispark-park-service[2.14.0] [gc] Pause Young (Normal) (G1 Evacuation Pause) 586ms exceeds threshold 300ms [tekrar: toplam 3 kez, 14:43:56-15:10:50] | kentops.repeat_count=3
+15:11:05 ERROR ispark-park-service[2.14.0] t=d6ae6c HikariPool-1 - Connection is not available, request timed out after 10025ms (total=20, active=20, idle=0, waiting=6) | error.type=SQLTransientConnectionException
+15:11:05 ERROR ispark-park-service[2.14.0] t=d6ae6c GET /parks/782 failed: org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection; nested exception is java.sql.SQLTransientConnectionExc | error.type=CannotGetJdbcConnectionException
+15:11:05 WARN  ispark-mobile-bff[3.8.2] t=d6ae6c upstream ispark-park-service returned 500, retrying (attempt 2/2) | peer.service=ispark-park-service
+15:11:49 ERROR ispark-park-service[2.14.0] t=3b2caa GET /parks/2808 failed: org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection; nested exception is java.sql.SQLTransientConnectionEx | error.type=CannotGetJdbcConnectionException
+15:13:11 ERROR ispark-park-service[2.14.0] t=7bd5ee POST /sessions failed for park_id=2870: could not create parking session | error.type=CannotGetJdbcConnectionException
+15:13:11 ERROR ispark-mobile-bff[3.8.2] t=7bd5ee request completed POST /api/v1/sessions 504 10077ms | error.type=UpstreamTimeout
+15:16:02 DEBUG ispark-park-service[2.14.0] GET /parks/3019 detail loaded in 119ms [tekrar: toplam 65 kez, 14:39:11-15:16:02] | kentops.repeat_count=65
+15:16:23 WARN  ispark-mobile-bff[3.8.2] t=81c245 request completed GET /api/v1/parks/1529 499 15000ms | error.type=ClientClosedRequest
+15:17:03 WARN  ispark-park-service[2.14.0] Connection leak detection triggered for org.postgresql.jdbc.PgConnection@82b1fa4 on thread http-nio-8080-exec-16, stack trace follows [tekrar: toplam 60 kez, 14:40:16-15: | kentops.repeat_count=60
+15:28:02 ERROR ispark-payment-service[1.22.0] push notification delivery failed: FCM responded 503 Service Unavailable (will retry in 60s) | error.type=FcmUnavailable peer.service=fcm
+15:40:04 ERROR ispark-payment-service[1.22.0] push notification delivery failed: FCM responded 503 Service Unavailable (will retry in 60s) [tekrar: toplam 2 kez, 15:28:02-15:40:04] | error.type=FcmUnavailable peer.service=fcm kentops.repeat_count=2
+15:40:19 INFO  ispark-payment-service[1.22.0] t=d6ab0a payment request received payment_id=pay_e2ca69a4ee amount=70.00 TRY duration=2h39m tier="0-3 Saat" park_id=1039 | peer.service=bank-pos-gateway
+15:40:19 DEBUG ispark-payment-service[1.22.0] t=d6ab0a POST https://pos.bankgw.ibb.local/3ds/init card=4543-7818-****-4738 amount=70.00 attempt=1/3 | peer.service=bank-pos-gateway
+15:40:29 WARN  ispark-payment-service[1.22.0] t=d6ab0a bank gateway call failed: java.net.SocketTimeoutException: Read timed out after 10000ms (attempt 1/3) | error.type=SocketTimeoutException peer.service=bank-pos-gateway
+15:40:30 INFO  ispark-payment-service[1.22.0] t=d6ab0a bank authorization approved payment_id=pay_e2ca69a4ee | peer.service=bank-pos-gateway
+15:41:10 WARN  ispark-mobile-bff[3.8.2] t=d75b89 request completed POST /api/v1/payments 499 15000ms | error.type=ClientClosedRequest
+15:41:16 ERROR ispark-payment-service[1.22.0] t=d75b89 payment failed payment_id=pay_66b9ba013b: bank gateway unavailable after 2 attempts | error.type=BankGatewayUnavailable peer.service=bank-pos-gateway
+15:42:55 INFO  ispark-payment-service[1.22.0] t=8713fd payment request received payment_id=pay_046196f9b0 amount=70.00 TRY duration=0h22m tier="0-3 Saat" park_id=2215 | peer.service=bank-pos-gateway
+15:43:07 INFO  ispark-payment-service[1.22.0] t=8713fd SMS receipt queued to +90 543 732 27 98 payment_id=pay_046196f9b0 | peer.service=bank-pos-gateway
+15:45:26 INFO  ispark-payment-service[1.22.0] t=02f0b1 payment request received payment_id=pay_de011767ef amount=180.00 TRY duration=1h28m tier="1-2 Saat" park_id=3257 | peer.service=bank-pos-gateway
+15:45:36 WARN  ispark-payment-service[1.22.0] t=02f0b1 CircuitBreaker 'bankGateway' changed state from CLOSED to OPEN (failureRate=58.3% over last 12 calls) | peer.service=bank-pos-gateway
+15:45:36 ERROR ispark-mobile-bff[3.8.2] t=02f0b1 request completed POST /api/v1/payments 502 10045ms | error.type=BankGatewayUnavailable
+15:46:25 INFO  ispark-payment-service[1.22.0] t=59194a CircuitBreaker 'bankGateway' changed state from OPEN to HALF_OPEN | peer.service=bank-pos-gateway
+15:46:48 WARN  ispark-payment-service[1.22.0] t=59194a duplicate payment attempt detected for park_id=2873 within 20s (idempotency_key=0c3634a0-96de-28e3-89eb-4e27a1997bbe) | peer.service=bank-pos-gateway
+15:47:40 ERROR ispark-payment-service[1.22.0] t=3c164d CircuitBreaker 'bankGateway' is OPEN and does not permit further calls | error.type=CallNotPermittedException peer.service=bank-pos-gateway
+15:49:50 INFO  ispark-payment-service[1.22.0] t=aa7f1f payment request received payment_id=pay_08f8829403 amount=70.00 TRY duration=0h38m tier="0-3 Saat" park_id=507 | peer.service=bank-pos-gateway
+15:50:12 ERROR ispark-payment-service[1.22.0] t=aa7f1f PAYMENT_STATE_MISMATCH payment_id=pay_08f8829403: bank capture reported by reconciliation but no callback received; queued for manual review | error.type=PaymentStateMismatch peer.service=bank-pos-gateway
+15:52:13 INFO  ispark-payment-service[1.22.0] t=b64223 payment request received payment_id=pay_05fbb7b620 amount=370.00 TRY duration=12h00m tier="8-12 Saat" park_id=3057 | peer.service=bank-pos-gateway
+15:52:27 INFO  ispark-payment-service[1.22.0] t=b64223 CircuitBreaker 'bankGateway' changed state from HALF_OPEN to CLOSED | peer.service=bank-pos-gateway
+15:59:03 INFO  ispark-mobile-bff[3.8.2] request completed POST /api/v1/sessions 401 27ms [tekrar: toplam 5 kez, 14:25:20-15:59:03] | kentops.repeat_count=5
+16:02:20 ERROR ispark-park-service[2.14.0] GET /parks/502 failed: org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection; nested exception is java.sql.SQLTransientConnectionExc | error.type=CannotGetJdbcConnectionException kentops.repeat_count=37
+16:02:37 FATAL ispark-postgres[15.6] terminating connection due to idle-in-transaction timeout [tekrar: toplam 89 kez, 14:45:12-16:02:37] | kentops.repeat_count=89
+16:03:00 WARN  ispark-cicd[1.0] Manual rollback requested by oncall (reason: elevated 5xx on ispark-park-service) | deployment.id=dep-483
+16:03:36 INFO  ispark-payment-service[1.22.0] CircuitBreaker 'bankGateway' changed state from HALF_OPEN to CLOSED [tekrar: toplam 2 kez, 15:52:27-16:03:36] | peer.service=bank-pos-gateway kentops.repeat_count=2
+16:04:02 WARN  ispark-park-service[2.14.0] HikariPool-1 - Pool stats (total=20, active=20, idle=0, waiting=5) [tekrar: toplam 183 kez, 14:57:01-16:04:02] | kentops.repeat_count=183
+16:04:44 INFO  ispark-mobile-bff[3.8.2] incoming request POST /api/v1/sessions [tekrar: toplam 109 kez, 14:25:20-16:04:44] | kentops.repeat_count=109
+16:04:55 ERROR ispark-park-service[2.14.0] POST /sessions failed for park_id=2554: could not create parking session [tekrar: toplam 104 kez, 15:13:11-16:04:55] | error.type=CannotGetJdbcConnectionException kentops.repeat_count=104
+16:04:55 ERROR ispark-mobile-bff[3.8.2] request completed POST /api/v1/sessions 504 10062ms [tekrar: toplam 104 kez, 15:13:11-16:04:55] | error.type=UpstreamTimeout kentops.repeat_count=104
+16:04:56 WARN  ispark-mobile-bff[3.8.2] upstream ispark-park-service returned 500, retrying (attempt 2/2) [tekrar: toplam 228 kez, 15:11:05-16:04:56] | peer.service=ispark-park-service kentops.repeat_count=228
+16:05:00 INFO  ispark-cicd[1.0] Rolling update started: deployment/ispark-park-service 2.14.0 -> 2.13.4 (rollback of dep-482) | deployment.id=dep-483
+16:05:01 WARN  ispark-mobile-bff[3.8.2] request completed GET /api/v1/parks/2918 499 15000ms [tekrar: toplam 221 kez, 15:16:23-16:05:01] | error.type=ClientClosedRequest kentops.repeat_count=221
+16:05:06 ERROR ispark-park-service[2.14.0] HikariPool-1 - Connection is not available, request timed out after 10033ms (total=20, active=20, idle=0, waiting=8) [tekrar: toplam 553 kez, 15:11:05-16:05:06] | error.type=SQLTransientConnectionException kentops.repeat_count=553
+16:05:06 ERROR ispark-park-service[2.14.0] GET /parks/2918 failed: org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection; nested exception is java.sql.SQLTransientConnectionEx | error.type=CannotGetJdbcConnectionException kentops.repeat_count=412
+16:05:25 INFO  ispark-park-service[2.13.4] Started ParkServiceApplication in 17.9 seconds (process running for 18.5) | deployment.id=dep-483
+16:05:50 INFO  ispark-park-service[2.13.4] Started ParkServiceApplication in 17.9 seconds (process running for 18.5) | deployment.id=dep-483
+16:06:15 INFO  ispark-park-service[2.13.4] Started ParkServiceApplication in 17.9 seconds (process running for 18.5) | deployment.id=dep-483
+16:08:21 ERROR ispark-payment-service[1.22.0] PAYMENT_STATE_MISMATCH payment_id=pay_4a75d811a5: bank capture reported by reconciliation but no callback received; queued for manual review [tekrar: toplam 6 kez, 15:50: | error.type=PaymentStateMismatch peer.service=bank-pos-gateway kentops.repeat_count=6
+16:09:48 WARN  ispark-payment-service[1.22.0] duplicate payment attempt detected for park_id=3239 within 20s (idempotency_key=a915e474-13e2-8166-2377-2bad43e16db4) [tekrar: toplam 5 kez, 15:46:48-16:09:48] | peer.service=bank-pos-gateway kentops.repeat_count=5
+16:10:12 WARN  ispark-payment-service[1.22.0] CircuitBreaker 'bankGateway' changed state from CLOSED to OPEN (failureRate=91.7% over last 12 calls) [tekrar: toplam 8 kez, 15:45:36-16:10:12] | peer.service=bank-pos-gateway kentops.repeat_count=8
+16:10:25 ERROR ispark-payment-service[1.22.0] CircuitBreaker 'bankGateway' is OPEN and does not permit further calls [tekrar: toplam 12 kez, 15:47:40-16:10:25] | error.type=CallNotPermittedException peer.service=bank-pos-gateway kentops.repeat_count=12
+16:10:25 ERROR ispark-mobile-bff[3.8.2] request completed POST /api/v1/payments 503 60ms [tekrar: toplam 15 kez, 15:45:36-16:10:25] | error.type=PaymentUnavailable kentops.repeat_count=15
+16:11:19 INFO  ispark-payment-service[1.22.0] CircuitBreaker 'bankGateway' changed state from OPEN to HALF_OPEN [tekrar: toplam 8 kez, 15:46:25-16:11:19] | peer.service=bank-pos-gateway kentops.repeat_count=8
+16:11:38 INFO  ispark-payment-service[1.22.0] payment request received payment_id=pay_a6f3e9cdae amount=300.00 TRY duration=2h35m tier="Tam Gün" park_id=991 3 kez, 15:49:50-16:11:38] | peer.service=bank-pos-gateway kentops.repeat_count=3
+16:14:37 ERROR ispark-payment-service[1.22.0] payment failed payment_id=pay_9f8e17f1a0: bank gateway unavailable after 2 attempts [tekrar: toplam 59 kez, 15:41:16-16:14:37] | error.type=BankGatewayUnavailable peer.service=bank-pos-gateway kentops.repeat_count=59
+16:16:10 WARN  ispark-mobile-bff[3.8.2] request completed POST /api/v1/payments 499 15000ms [tekrar: toplam 58 kez, 15:41:10-16:16:10] | error.type=ClientClosedRequest kentops.repeat_count=58
+16:16:28 INFO  ispark-payment-service[1.22.0] payment request received payment_id=pay_e8a8397dc4 amount=160.00 TRY duration=0h52m tier="0-2 Saat" park_id=2854 21 kez, 15:45:26-16:16:28] | peer.service=bank-pos-gateway kentops.repeat_count=21
+16:17:40 INFO  ispark-payment-service[1.22.0] SMS receipt queued to +90 545 327 94 34 payment_id=pay_96cafb750d [tekrar: toplam 8 kez, 15:43:07-16:17:40] | peer.service=bank-pos-gateway kentops.repeat_count=8
+16:18:35 INFO  ispark-payment-service[1.22.0] payment request received payment_id=pay_5bd041bb0e amount=200.00 TRY duration=2h59m tier="Tam Gün" park_id=1376 41 kez, 15:40:19-16:18:35] | peer.service=bank-pos-gateway kentops.repeat_count=41
+16:18:37 INFO  ispark-mobile-bff[3.8.2] incoming request POST /api/v1/payments [tekrar: toplam 92 kez, 14:58:59-16:18:37] | kentops.repeat_count=92
+16:18:37 DEBUG ispark-mobile-bff[3.8.2] token validated via istanbul-senin-sso (cache=miss) [tekrar: toplam 477 kez, 14:27:42-16:18:37] | peer.service=istanbul-senin-sso kentops.repeat_count=477
+16:18:37 INFO  ispark-payment-service[1.22.0] payment request received payment_id=pay_496b5141fd amount=90.00 TRY duration=1h35m tier="1-2 Saat" park_id=3073 20 kez, 15:42:55-16:18:37] | peer.service=bank-pos-gateway kentops.repeat_count=20
+16:18:47 WARN  ispark-payment-service[1.22.0] bank gateway call failed: java.net.SocketTimeoutException: Read timed out after 10000ms (attempt 1/3) [tekrar: toplam 130 kez, 15:40:29-16:18:47] | error.type=SocketTimeoutException peer.service=bank-pos-gateway kentops.repeat_count=130
+16:18:47 DEBUG ispark-payment-service[1.22.0] POST https://pos.bankgw.ibb.local/3ds/init card=4543-4212-****-7565 amount=90.00 attempt=2/3 [tekrar: toplam 145 kez, 15:40:19-16:18:47] | peer.service=bank-pos-gateway kentops.repeat_count=145
+16:18:48 INFO  ispark-payment-service[1.22.0] bank authorization approved payment_id=pay_496b5141fd [tekrar: toplam 15 kez, 15:40:30-16:18:48] | peer.service=bank-pos-gateway kentops.repeat_count=15
+16:18:48 INFO  ispark-mobile-bff[3.8.2] request completed POST /api/v1/payments 200 11090ms [tekrar: toplam 19 kez, 14:58:59-16:18:48] | kentops.repeat_count=19
+16:20:42 INFO  ispark-occupancy-sync[0.9.4] occupancy updated park_id=1472 capacity=1000 empty=182 district=GÜNGÖREN [tekrar: toplam 287 kez, 14:25:00-16:20:42] | kentops.repeat_count=287
+16:22:40 INFO  ispark-mobile-bff[3.8.2] incoming request GET /api/v1/parks/3328 [tekrar: toplam 295 kez, 14:34:04-16:22:40] | kentops.repeat_count=295
+16:22:40 INFO  ispark-mobile-bff[3.8.2] request completed GET /api/v1/parks/3328 401 24ms [tekrar: toplam 74 kez, 14:34:04-16:22:40] | kentops.repeat_count=74
+16:23:44 INFO  ispark-mobile-bff[3.8.2] incoming request GET /api/v1/parks [tekrar: toplam 9 kez, 14:23:09-16:23:44] | kentops.repeat_count=9
+16:23:44 WARN  ispark-mobile-bff[3.8.2] token validation failed: access token expired (exp skew 34s) [tekrar: toplam 28 kez, 14:23:10-16:23:44] | error.type=TokenExpired peer.service=istanbul-senin-sso kentops.repeat_count=28
+16:23:44 INFO  ispark-mobile-bff[3.8.2] request completed GET /api/v1/parks 401 41ms [tekrar: toplam 9 kez, 14:23:10-16:23:44] | kentops.repeat_count=9
+16:24:02 DEBUG ispark-park-service[2.13.4] HikariPool-1 - Pool stats (total=20, active=2, idle=18, waiting=0) [tekrar: toplam 150 kez, 14:34:02-16:24:02] | kentops.repeat_count=150

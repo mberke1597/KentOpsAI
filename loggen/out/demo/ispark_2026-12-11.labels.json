@@ -1,0 +1,84 @@
+{
+  "app": "ispark-mobil",
+  "date": "2026-12-11",
+  "seed": 42,
+  "load_profile": "traffic",
+  "real_data": [
+    "data/ispark_parks.json (ispark/Park)",
+    "data/ispark_tariffs.json (ispark/ParkDetay, 15 örnek)",
+    "data/traffic_index_hourly.json (tkmservices TrafficIndexHistory 7/H)"
+  ],
+  "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
+  "incidents": [
+    {
+      "id": "INC-A",
+      "root_cause": "ispark-park-service v2.14.0 (deployment dep-482) OccupancyRepository.findDetail bağlantıyı kapatmıyor; Hikari havuzu doluyor",
+      "root_cause_type": "connection_leak_after_deployment",
+      "started": "2026-12-11T14:32:00+03:00",
+      "mitigated": "2026-12-11T16:05:00+03:00",
+      "affected": [
+        "ispark-park-service",
+        "ispark-mobile-bff",
+        "ispark-postgres"
+      ],
+      "affected_routes": [
+        "GET /api/v1/parks/{id}",
+        "POST /api/v1/sessions"
+      ],
+      "evidence": [
+        "Connection leak detection triggered",
+        "HikariPool-1 - Connection is not available",
+        "db.pool.active == db.pool.max",
+        "idle-in-transaction FATAL (ispark-postgres)",
+        "service.version 2.14.0 yalnızca olay penceresinde"
+      ],
+      "not_affected": [
+        "GET /api/v1/parks (cache)",
+        "POST /api/v1/payments"
+      ]
+    },
+    {
+      "id": "INC-B",
+      "root_cause": "bank-pos-gateway (dış bağımlılık) yavaşlaması/zaman aşımı; devre kesici açıldı",
+      "root_cause_type": "external_dependency_timeout",
+      "started": "2026-12-11T15:40:00+03:00",
+      "mitigated": "2026-12-11T16:20:00+03:00",
+      "affected": [
+        "ispark-payment-service",
+        "ispark-mobile-bff"
+      ],
+      "affected_routes": [
+        "POST /api/v1/payments"
+      ],
+      "evidence": [
+        "SocketTimeoutException Read timed out",
+        "CircuitBreaker 'bankGateway' OPEN",
+        "PAYMENT_STATE_MISMATCH",
+        "duplicate payment attempt"
+      ],
+      "not_affected": [
+        "ispark-park-service",
+        "ispark-postgres"
+      ]
+    }
+  ],
+  "overlap_window": [
+    "2026-12-11T15:40:00+03:00",
+    "2026-12-11T16:05:00+03:00"
+  ],
+  "distractors": [
+    "JVM GC pause WARN (ilgisiz)",
+    "TLS sertifika süresi uyarısı",
+    "token süresi doldu 401",
+    "OCR düşük güven",
+    "sensor feed stale (tek park)",
+    "03:00 cache refresh"
+  ],
+  "pii_in_logs": [
+    "vehicle.plate",
+    "telefon (SMS receipt)",
+    "TCKN+e-posta (SubscriptionService debug)",
+    "client.address (IP)"
+  ],
+  "expected_reasoning": "İki olay zamansal olarak çakışır; ödeme hataları park-service havuzundan değil banka geçidinden gelir. Doğru çözüm: A ve B ayrı olaylar, A için rollback, B için dış bağımlılık takibi."
+}

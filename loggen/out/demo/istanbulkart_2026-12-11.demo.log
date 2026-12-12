@@ -1,0 +1,176 @@
+07:00:01 INFO  istanbulkart-redis[7.2.4] memory watch: used_memory=297.0MB maxmemory=512MB (58%) db0 keys=42860 expires=42003 evicted_keys=0 policy=noeviction
+07:01:53 INFO  istanbulkart-qr-service[1.8.6] t=8ad4fd incoming validate jti=f0e3c91ea3ea0cfdbba9 device=MET-34-0861 line=34 | peer.service=belbim-validator-gw
+07:01:53 DEBUG istanbulkart-qr-service[1.8.6] t=8ad4fd redis cmd: GET qr:tok:f0e3c91ea3ea0cfdbba9 hit
+07:01:53 DEBUG istanbulkart-qr-service[1.8.6] t=8ad4fd redis cmd: SET qr:used:f0e3c91ea3ea0cfdbba9 NX EX 120
+07:01:53 WARN  istanbulkart-wallet-service[2.7.3] t=8ad4fd ledger debit refused: insufficient balance card=5808 9404 2158 5854 fare=24.50 balance=19.04 | error.type=InsufficientBalance
+07:01:53 WARN  istanbulkart-qr-service[1.8.6] t=8ad4fd validate completed 402 36ms jti=f0e3c91ea3ea0cfdbba9 | error.type=InsufficientBalance peer.service=belbim-validator-gw
+07:02:26 INFO  istanbulkart-mobile-api[5.3.1] t=5f3d86 incoming request POST /v1/cards
+07:02:26 DEBUG istanbulkart-mobile-api[5.3.1] t=5f3d86 token validated via istanbul-senin-sso (cache=miss) | peer.service=istanbul-senin-sso
+07:02:26 INFO  istanbulkart-wallet-service[2.7.3] t=5f3d86 card link requested card_no="5992 9508 1329 1472" tckn=32803424400 phone=+90 532 433 83 90
+07:02:30 WARN  istanbulkart-wallet-service[2.7.3] t=5f3d86 sms-otp-gateway slow response 4818ms (p95 budget 1200ms) | peer.service=sms-otp-gateway
+07:02:30 INFO  istanbulkart-wallet-service[2.7.3] t=5f3d86 OTP sent to +90 532 433 83 90 (expires in 180s) | peer.service=sms-otp-gateway
+07:02:30 INFO  istanbulkart-mobile-api[5.3.1] t=5f3d86 request completed POST /v1/cards 202 4878ms
+07:03:13 INFO  istanbulkart-mobile-api[5.3.1] t=42d0a4 incoming request POST /v1/qr
+07:03:13 WARN  istanbulkart-mobile-api[5.3.1] t=42d0a4 token validation failed: access token expired | error.type=TokenExpired peer.service=istanbul-senin-sso
+07:03:13 WARN  istanbulkart-mobile-api[5.3.1] t=42d0a4 request completed POST /v1/qr 401 18ms
+07:03:32 INFO  istanbulkart-mobile-api[5.3.1] t=d111c3 incoming request GET /v1/cards/c_770351/balance
+07:03:32 WARN  istanbulkart-mobile-api[5.3.1] t=d111c3 request completed GET /v1/cards/c_770351/balance 401 22ms
+07:05:48 INFO  istanbulkart-postgres[15.6] automatic vacuum of table "istanbulkart.public.ledger_entries": index scans: 1, pages: 0 removed, tuples: 5148 removed
+07:06:00 INFO  istanbulkart-cicd[1.0] Pipeline istanbulkart-qr-service#217 succeeded: image registry.ibb.local/istanbulkart/qr-service:1.9.0 pushed | deployment.id=dep-217
+07:06:02 INFO  istanbulkart-mobile-api[5.3.1] t=491118 incoming request POST /v1/topups
+07:06:02 WARN  istanbulkart-mobile-api[5.3.1] t=491118 request completed POST /v1/topups 401 21ms
+07:06:51 WARN  istanbulkart-qr-service[1.8.6] t=b65d28 qr token expired before validation | error.type=TokenExpired peer.service=belbim-validator-gw
+07:08:20 DEBUG istanbulkart-qr-service[1.8.6] t=c454c7 wallet balance precheck card=5208 0101 4480 8273 balance=16.02 min_fare=20.00 | peer.service=istanbulkart-wallet-service
+07:08:20 WARN  istanbulkart-qr-service[1.8.6] t=c454c7 qr token refused: insufficient balance card=5208 0101 4480 8273 balance=16.02 | error.type=InsufficientBalance
+07:10:00 INFO  istanbulkart-cicd[1.0] Rolling update started: deployment/istanbulkart-qr-service 1.8.6 -> 1.9.0 (maxUnavailable=1, replicas=3) | deployment.id=dep-217
+07:10:28 INFO  istanbulkart-qr-service[1.9.0] qr-service starting version=1.9.0 go=1.22.5 flags={token_store:plain_set janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-217
+07:10:30 INFO  istanbulkart-mobile-api[5.3.1] t=21bc8b incoming request GET /v1/me/cards
+07:10:30 WARN  istanbulkart-mobile-api[5.3.1] t=21bc8b request completed GET /v1/me/cards 401 31ms
+07:10:52 INFO  istanbulkart-qr-service[1.9.0] qr-service starting version=1.9.0 go=1.22.5 flags={token_store:plain_set janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-217
+07:11:16 INFO  istanbulkart-qr-service[1.9.0] qr-service starting version=1.9.0 go=1.22.5 flags={token_store:plain_set janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-217
+07:12:09 INFO  istanbulkart-cicd[1.0] Rollout complete: deployment/istanbulkart-qr-service 3/3 replicas ready (1.9.0) | deployment.id=dep-217
+07:15:04 INFO  istanbulkart-qr-service[1.9.0] qr janitor: feature flag qr.janitor.enabled=false, expiry sweep skipped (scanned=0)
+07:18:56 WARN  istanbulkart-mobile-api[5.3.1] t=ee382d request completed POST /v1/cards 401 26ms
+07:34:37 WARN  istanbulkart-qr-service[1.9.0] t=febfdf qr token rejected: client clock skew 39s (token not yet valid) | error.type=ClockSkew peer.service=belbim-validator-gw
+07:46:53 WARN  istanbulkart-qr-service[1.9.0] t=c31086 replay detected: token jti=ef5e8296451c1846fb69 already used 27s ago | error.type=ReplayDetected peer.service=belbim-validator-gw
+07:49:12 INFO  istanbulkart-mobile-api[5.3.1] t=32143f incoming request GET /v1/cards/c_455739/transactions
+07:49:12 WARN  istanbulkart-mobile-api[5.3.1] t=32143f request completed GET /v1/cards/c_455739/transactions 401 32ms
+07:56:00 WARN  istanbulkart-redis[7.2.4] memory watch: used_memory=438.7MB maxmemory=512MB (86%) db0 keys=178010 expires=42003 evicted_keys=0 policy=noeviction
+08:06:02 ERROR istanbulkart-mobile-api[5.3.1] proxy: write: broken pipe while streaming response to client | error.type=EOF
+08:10:27 ERROR istanbulkart-mobile-api[5.3.1] sso introspect failed: Get "https://sso.istanbulsenin.istanbul/introspect": EOF | error.type=EOF
+08:15:01 WARN  istanbulkart-redis[7.2.4] memory watch: used_memory=505.4MB maxmemory=512MB (99%) db0 keys=241574 expires=42003 evicted_keys=0 policy=noeviction [tekrar: toplam 20 kez, 07:56:00-08:15:01] | kentops.repeat_count=20
+08:16:02 ERROR istanbulkart-redis[7.2.4] memory watch: used_memory=512.0MB maxmemory=512MB (100%) db0 keys=245894 expires=42003 evicted_keys=0 policy=noeviction oom_rejected_commands=1
+08:16:27 WARN  istanbulkart-postgres[15.6] duration: 2938.245 ms  statement: SELECT date_trunc('hour', created_at), count(*) FROM ledger_entries WHERE created_at > now() - interval '7 days' GROUP BY 1
+08:17:07 DEBUG istanbulkart-qr-service[1.9.0] t=0c9f11 redis cmd: SET qr:tok:ee581ee146e16129deaa <payload 412B> ttl=none | redis.ttl=none
+08:17:07 ERROR istanbulkart-qr-service[1.9.0] t=0c9f11 redis SET qr:tok:ee581ee146e16129deaa failed: OOM command not allowed when used memory > 'maxmemory'. | error.type=redis.OOMError peer.service=istanbulkart-redis
+08:17:07 ERROR istanbulkart-qr-service[1.9.0] t=0c9f11 qr generation failed card=5485 5586 4753 4315: token store unavailable | error.type=TokenStoreUnavailable
+08:17:07 WARN  istanbulkart-mobile-api[5.3.1] t=0c9f11 upstream istanbulkart-qr-service returned 500 | peer.service=istanbulkart-qr-service
+08:17:07 ERROR istanbulkart-mobile-api[5.3.1] t=0c9f11 request completed POST /v1/qr 502 72ms | error.type=UpstreamError
+08:17:16 DEBUG istanbulkart-wallet-service[2.7.3] t=37717d balance cache miss card=5279 7321 5242 0119, loaded from postgres in 20ms
+08:17:16 WARN  istanbulkart-wallet-service[2.7.3] t=37717d balance cache set skipped (fail-open): OOM command not allowed when used memory > 'maxmemory'. | error.type=redis.OOMError peer.service=istanbulkart-redis
+08:17:16 INFO  istanbulkart-mobile-api[5.3.1] t=37717d request completed GET /v1/cards/c_420119/balance 200 62ms
+08:17:38 WARN  istanbulkart-redis[7.2.4] # Can't save in background: fork: Cannot allocate memory
+08:17:43 ERROR istanbulkart-qr-service[1.9.0] t=2f230d redis SETNX qr:used:7e76bbc914e06785cd1f failed: OOM command not allowed when used memory > 'maxmemory'. | error.type=redis.OOMError peer.service=istanbulkart-redis
+08:17:43 ERROR istanbulkart-qr-service[1.9.0] t=2f230d validate completed 503 16ms jti=7e76bbc914e06785cd1f | error.type=ReplayGuardUnavailable peer.service=belbim-validator-gw
+08:27:25 ERROR istanbulkart-mobile-api[5.3.1] upstream error: read tcp 10.42.3.17:48212->10.43.8.4:8080: read: connection reset by peer (wallet-service) | error.type=ECONNRESET
+08:38:12 ERROR istanbulkart-topup-service[1.15.0] push notification delivery failed: FCM responded 503 Service Unavailable (will retry in 60s) | error.type=FcmUnavailable peer.service=fcm
+08:41:03 WARN  istanbulkart-wallet-service[2.7.3] goroutine count high: 4117 (threshold 4000), no leak suspected (stable over 10m)
+08:53:32 WARN  istanbulkart-mobile-api[5.3.1] TLS certificate for upstream istanbul-senin-sso expires in 18 days | peer.service=istanbul-senin-sso
+09:15:26 WARN  istanbulkart-redis[7.2.4] # Can't save in background: fork: Cannot allocate memory [tekrar: toplam 21 kez, 08:17:38-09:15:26] | kentops.repeat_count=21
+09:18:00 WARN  istanbulkart-cicd[1.0] Manual rollback requested by oncall (reason: QR generation failing, redis OOM on istanbulkart-redis) | deployment.id=dep-218
+09:20:00 INFO  istanbulkart-cicd[1.0] Rolling update started: deployment/istanbulkart-qr-service 1.9.0 -> 1.8.6 (rollback of dep-217) | deployment.id=dep-218
+09:20:18 INFO  istanbulkart-qr-service[1.9.0] qr janitor: feature flag qr.janitor.enabled=false, expiry sweep skipped (scanned=0) [tekrar: toplam 78 kez, 07:15:04-09:20:18] | kentops.repeat_count=78
+09:20:26 INFO  istanbulkart-qr-service[1.8.6] qr-service starting version=1.8.6 go=1.22.5 flags={token_store:set_ex janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-218
+09:20:53 INFO  istanbulkart-qr-service[1.8.6] qr-service starting version=1.8.6 go=1.22.5 flags={token_store:set_ex janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-218
+09:21:16 INFO  istanbulkart-qr-service[1.8.6] qr-service starting version=1.8.6 go=1.22.5 flags={token_store:set_ex janitor:false} redis=istanbulkart-redis:6379 | deployment.id=dep-218
+09:25:20 INFO  istanbulkart-redis[7.2.4] client list: oncall-istanbulkart@10.42.9.14 cmd=scan match=qr:tok:* count=1000 (keys without TTL: ttl=-1)
+09:26:00 WARN  istanbulkart-redis[7.2.4] purge: UNLINK qr:tok:* (ttl=-1) removed 203034 keys, freed 213.0MB (requested by oncall-istanbulkart)
+09:26:01 ERROR istanbulkart-redis[7.2.4] memory watch: used_memory=512.0MB maxmemory=512MB (100%) db0 keys=245894 expires=42003 evicted_keys=0 policy=noeviction oom_rejected_commands=13 [tekrar: toplam 71 kez, 0 | kentops.repeat_count=71
+09:26:54 DEBUG istanbulkart-qr-service[1.8.6] redis cmd: SET qr:tok:102effc3e283fe7a667d <payload 412B> ttl=90s [tekrar: toplam 509 kez, 08:17:07-09:26:54] | redis.ttl=90s kentops.repeat_count=509
+09:26:54 ERROR istanbulkart-qr-service[1.8.6] redis SET qr:tok:102effc3e283fe7a667d failed: OOM command not allowed when used memory > 'maxmemory'. [tekrar: toplam 509 kez, 08:17:07-09:26:54] | error.type=redis.OOMError peer.service=istanbulkart-redis kentops.repeat_count=509
+09:26:54 ERROR istanbulkart-qr-service[1.8.6] qr generation failed card=5518 1563 3919 8842: token store unavailable [tekrar: toplam 509 kez, 08:17:07-09:26:54] | error.type=TokenStoreUnavailable kentops.repeat_count=509
+09:26:54 WARN  istanbulkart-mobile-api[5.3.1] upstream istanbulkart-qr-service returned 500 [tekrar: toplam 509 kez, 08:17:07-09:26:54] | peer.service=istanbulkart-qr-service kentops.repeat_count=509
+09:26:54 ERROR istanbulkart-mobile-api[5.3.1] request completed POST /v1/qr 502 69ms [tekrar: toplam 509 kez, 08:17:07-09:26:54] | error.type=UpstreamError kentops.repeat_count=509
+09:26:59 DEBUG istanbulkart-wallet-service[2.7.3] balance cache miss card=5201 0337 1208 5100, loaded from postgres in 33ms [tekrar: toplam 202 kez, 08:17:16-09:26:59] | kentops.repeat_count=202
+09:26:59 WARN  istanbulkart-wallet-service[2.7.3] balance cache set skipped (fail-open): OOM command not allowed when used memory > 'maxmemory'. [tekrar: toplam 202 kez, 08:17:16-09:26:59] | error.type=redis.OOMError peer.service=istanbulkart-redis kentops.repeat_count=202
+09:26:59 INFO  istanbulkart-mobile-api[5.3.1] request completed GET /v1/cards/c_085100/balance 200 75ms [tekrar: toplam 202 kez, 08:17:16-09:26:59] | kentops.repeat_count=202
+09:29:53 ERROR istanbulkart-mobile-api[5.3.1] sso introspect failed: Get "https://sso.istanbulsenin.istanbul/introspect": EOF [tekrar: toplam 5 kez, 08:10:27-09:29:53] | error.type=EPIPE kentops.repeat_count=5
+15:42:21 INFO  istanbulkart-topup-service[1.15.0] t=496240 topup request accepted topup_id=tp_c806b7bae6 amount=100.00 TRY card=5252 4054 0979 0897 | peer.service=bank-pos-gateway
+15:42:21 DEBUG istanbulkart-wallet-service[2.7.3] t=496240 pending ledger entry created topup_id=tp_c806b7bae6 state=PENDING | peer.service=bank-pos-gateway
+15:42:21 DEBUG istanbulkart-topup-service[1.15.0] t=496240 bank 3ds init POST https://pos.bankgw.ibb.local/3ds/init card=4025-1653-****-6622 amount=100.00 attempt=1/2 | peer.service=bank-pos-gateway
+15:42:29 WARN  istanbulkart-topup-service[1.15.0] t=496240 bank call failed topup_id=tp_c806b7bae6 attempt=1/2 err="Post \"https://pos.bankgw.ibb.local/3ds/init\": context deadline exceeded (Client.Timeout exceeded while awaiting | error.type=context.DeadlineExceeded peer.service=bank-pos-gateway
+15:42:30 INFO  istanbulkart-topup-service[1.15.0] t=496240 bank authorization approved topup_id=tp_c806b7bae6 | peer.service=bank-pos-gateway
+15:42:30 INFO  istanbulkart-wallet-service[2.7.3] t=496240 ledger credit ok topup_id=tp_c806b7bae6 card=5252 4054 0979 0897 amount=100.00 balance_after=286.37 state=COMPLETED | peer.service=bank-pos-gateway
+15:42:30 DEBUG istanbulkart-wallet-service[2.7.3] t=496240 balance cache invalidated card=5252 4054 0979 0897 | peer.service=bank-pos-gateway
+15:42:30 INFO  istanbulkart-topup-service[1.15.0] t=496240 topup receipt queued to elif28@outlook.com topup_id=tp_c806b7bae6 | peer.service=bank-pos-gateway
+15:42:30 INFO  istanbulkart-mobile-api[5.3.1] t=496240 request completed POST /v1/topups 200 9000ms
+15:44:58 WARN  istanbulkart-wallet-service[2.7.3] t=dfbc9d ledger entry topup_id=tp_d4152854b9 state=PENDING_RECONCILE (bank capture unconfirmed) | peer.service=bank-pos-gateway
+15:44:58 ERROR istanbulkart-topup-service[1.15.0] t=dfbc9d topup failed topup_id=tp_d4152854b9: bank gateway unavailable after 2 attempts | error.type=BankGatewayUnavailable peer.service=bank-pos-gateway
+15:44:58 WARN  istanbulkart-mobile-api[5.3.1] t=dfbc9d upstream istanbulkart-topup-service returned 502 | peer.service=istanbulkart-topup-service
+15:44:58 ERROR istanbulkart-mobile-api[5.3.1] t=dfbc9d request completed POST /v1/topups 504 12342ms | error.type=UpstreamTimeout
+15:46:34 INFO  istanbulkart-wallet-service[2.7.3] t=a1a689 ledger entry topup_id=tp_11c2a9d202 state=FAILED | peer.service=bank-pos-gateway
+15:47:05 INFO  istanbulkart-mobile-api[5.3.1] t=9cf9a4 incoming request POST /v1/topups (client retry,
+15:50:09 ERROR istanbulkart-reconcile-job[1.3.0] PAYMENT_STATE_MISMATCH topup_id=tp_d4152854b9: bank capture reported by reconciliation but ledger=PENDING_RECONCILE age=5m; bank status query timed out, retrying | error.type=TopupStateMismatch peer.service=bank-pos-gateway
+15:51:16 WARN  istanbulkart-qr-service[1.8.6] t=ef45b5 card blacklisted (reported lost) card=5139 2031 8524 5087 | error.type=CardBlacklisted peer.service=belbim-validator-gw
+15:59:07 WARN  istanbulkart-topup-service[1.15.0] t=115e0a gobreaker: state change name=bankGateway from=closed to=open (failures=10/10 in 60s) | peer.service=bank-pos-gateway
+15:59:53 INFO  istanbulkart-topup-service[1.15.0] t=edf369 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+15:59:56 INFO  istanbulkart-topup-service[1.15.0] t=edf369 gobreaker: state change name=bankGateway from=half-open to=closed | peer.service=bank-pos-gateway
+16:00:20 ERROR istanbulkart-reconcile-job[1.3.0] PAYMENT_STATE_MISMATCH topup_id=tp_12478438a3: bank capture reported by reconciliation but ledger=PENDING_RECONCILE age=10m; bank status query timed out, retrying | error.type=TopupStateMismatch peer.service=bank-pos-gateway
+16:00:43 WARN  istanbulkart-topup-service[1.15.0] t=a0ea9d gobreaker: state change name=bankGateway from=closed to=open (failures=8/10 in 60s) | peer.service=bank-pos-gateway
+16:01:00 ERROR istanbulkart-topup-service[1.15.0] t=b6eb77 topup rejected topup_id=tp_bead859a2f: circuit breaker is open (bankGateway) | error.type=gobreaker.ErrOpenState peer.service=bank-pos-gateway
+16:02:12 INFO  istanbulkart-topup-service[1.15.0] t=61da5c gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:02:20 WARN  istanbulkart-topup-service[1.15.0] t=61da5c gobreaker: state change name=bankGateway from=half-open to=open (failures=1/1 in 60s) | peer.service=bank-pos-gateway
+16:03:02 INFO  istanbulkart-topup-service[1.15.0] t=f002ba gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:03:10 WARN  istanbulkart-topup-service[1.15.0] t=f002ba gobreaker: state change name=bankGateway from=half-open to=open (failures=2/2 in 60s) | peer.service=bank-pos-gateway
+16:03:47 INFO  istanbulkart-topup-service[1.15.0] t=6d77e5 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:03:55 WARN  istanbulkart-topup-service[1.15.0] t=6d77e5 gobreaker: state change name=bankGateway from=half-open to=open (failures=2/2 in 60s) | peer.service=bank-pos-gateway
+16:04:26 INFO  istanbulkart-topup-service[1.15.0] t=c68f95 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:04:34 WARN  istanbulkart-topup-service[1.15.0] t=c68f95 gobreaker: state change name=bankGateway from=half-open to=open (failures=2/2 in 60s) | peer.service=bank-pos-gateway
+16:05:37 INFO  istanbulkart-topup-service[1.15.0] t=9e5511 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:05:45 WARN  istanbulkart-topup-service[1.15.0] t=9e5511 gobreaker: state change name=bankGateway from=half-open to=open (failures=1/1 in 60s) | peer.service=bank-pos-gateway
+16:06:24 INFO  istanbulkart-topup-service[1.15.0] t=fb5146 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:06:32 WARN  istanbulkart-topup-service[1.15.0] t=fb5146 gobreaker: state change name=bankGateway from=half-open to=open (failures=2/2 in 60s) | peer.service=bank-pos-gateway
+16:07:11 INFO  istanbulkart-postgres[15.6] automatic vacuum of table "istanbulkart.public.ledger_entries": index scans: 1, pages: 0 removed, tuples: 5222 removed [tekrar: toplam 3 kez, 07:05:48-16:07:11] | kentops.repeat_count=3
+16:07:42 INFO  istanbulkart-topup-service[1.15.0] t=6d7f8a gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:07:43 INFO  istanbulkart-topup-service[1.15.0] t=6d7f8a gobreaker: state change name=bankGateway from=half-open to=closed | peer.service=bank-pos-gateway
+16:08:36 WARN  istanbulkart-wallet-service[2.7.3] ledger entry topup_id=tp_5e0c567866 state=PENDING_RECONCILE (bank capture unconfirmed) [tekrar: toplam 9 kez, 15:44:58-16:08:36] | peer.service=bank-pos-gateway kentops.repeat_count=9
+16:10:07 ERROR istanbulkart-reconcile-job[1.3.0] PAYMENT_STATE_MISMATCH topup_id=tp_912e47057b: bank capture reported by reconciliation but ledger=PENDING_RECONCILE age=11m; bank status query timed out, retrying [tekrar | error.type=TopupStateMismatch peer.service=bank-pos-gateway kentops.repeat_count=4
+16:10:24 ERROR istanbulkart-reconcile-job[1.3.0] PAYMENT_STATE_MISMATCH topup_id=tp_2dcdc6787d: bank capture reported by reconciliation but ledger=PENDING_RECONCILE age=9m; bank status query timed out, retrying [tekrar: | error.type=TopupStateMismatch peer.service=bank-pos-gateway kentops.repeat_count=3
+16:11:33 INFO  istanbulkart-topup-service[1.15.0] bank authorization approved topup_id=tp_75eddbb838 [tekrar: toplam 6 kez, 15:42:30-16:11:33] | peer.service=bank-pos-gateway kentops.repeat_count=6
+16:11:34 INFO  istanbulkart-wallet-service[2.7.3] ledger credit ok topup_id=tp_75eddbb838 card=5804 7349 8250 5206 amount=100.00 balance_after=177.60 state=COMPLETED [tekrar: toplam 6 kez, 15:42:30-16:11:34] | peer.service=bank-pos-gateway kentops.repeat_count=6
+16:11:34 DEBUG istanbulkart-wallet-service[2.7.3] balance cache invalidated card=5804 7349 8250 5206 [tekrar: toplam 6 kez, 15:42:30-16:11:34] | peer.service=bank-pos-gateway kentops.repeat_count=6
+16:11:34 INFO  istanbulkart-mobile-api[5.3.1] request completed POST /v1/topups 200 10755ms [tekrar: toplam 6 kez, 15:42:30-16:11:34] | kentops.repeat_count=6
+16:12:28 WARN  istanbulkart-topup-service[1.15.0] t=9952e9 gobreaker: state change name=bankGateway from=closed to=open (failures=9/10 in 60s) | peer.service=bank-pos-gateway
+16:12:59 INFO  istanbulkart-topup-service[1.15.0] t=3818c4 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:13:07 WARN  istanbulkart-topup-service[1.15.0] t=3818c4 gobreaker: state change name=bankGateway from=half-open to=open (failures=4/4 in 60s) | peer.service=bank-pos-gateway
+16:13:15 INFO  istanbulkart-mobile-api[5.3.1] incoming request POST /v1/topups (client retry, 16 kez, 15:47:05-16:13:15] | kentops.repeat_count=16
+16:13:29 ERROR istanbulkart-topup-service[1.15.0] topup rejected topup_id=tp_53da2a0678: circuit breaker is open (bankGateway) [tekrar: toplam 17 kez, 16:01:00-16:13:29] | error.type=gobreaker.ErrOpenState peer.service=bank-pos-gateway kentops.repeat_count=17
+16:14:24 INFO  istanbulkart-topup-service[1.15.0] t=4c2bfc gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:14:32 WARN  istanbulkart-topup-service[1.15.0] t=4c2bfc gobreaker: state change name=bankGateway from=half-open to=open (failures=1/1 in 60s) | peer.service=bank-pos-gateway
+16:17:02 INFO  istanbulkart-mobile-api[5.3.1] incoming request POST /v1/cards [tekrar: toplam 10 kez, 07:02:26-16:17:02] | kentops.repeat_count=10
+16:17:02 INFO  istanbulkart-wallet-service[2.7.3] card link requested card_no="5072 1832 0001 2563" tckn=11516065612 phone=+90 552 157 54 53 [tekrar: toplam 9 kez, 07:02:26-16:17:02] | kentops.repeat_count=9
+16:17:06 WARN  istanbulkart-wallet-service[2.7.3] sms-otp-gateway slow response 3773ms (p95 budget 1200ms) [tekrar: toplam 9 kez, 07:02:30-16:17:06] | peer.service=sms-otp-gateway kentops.repeat_count=9
+16:17:06 INFO  istanbulkart-wallet-service[2.7.3] OTP sent to +90 552 157 54 53 (expires in 180s) [tekrar: toplam 9 kez, 07:02:30-16:17:06] | peer.service=sms-otp-gateway kentops.repeat_count=9
+16:17:06 INFO  istanbulkart-mobile-api[5.3.1] request completed POST /v1/cards 202 3833ms [tekrar: toplam 9 kez, 07:02:30-16:17:06] | kentops.repeat_count=9
+16:17:13 INFO  istanbulkart-topup-service[1.15.0] t=0ff734 gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:17:13 INFO  istanbulkart-topup-service[1.15.0] topup request accepted topup_id=tp_d47c2e02b1 amount=150.00 TRY card=5117 5183 9722 8926 73 kez, 15:42:21-16:17:13] | peer.service=bank-pos-gateway kentops.repeat_count=73
+16:17:13 DEBUG istanbulkart-wallet-service[2.7.3] pending ledger entry created topup_id=tp_d47c2e02b1 state=PENDING [tekrar: toplam 56 kez, 15:42:21-16:17:13] | peer.service=bank-pos-gateway kentops.repeat_count=56
+16:17:13 DEBUG istanbulkart-topup-service[1.15.0] bank 3ds init POST https://pos.bankgw.ibb.local/3ds/init card=5406-7009-****-8384 amount=150.00 attempt=1/2 [tekrar: toplam 102 kez, 15:42:21-16:17:13] | peer.service=bank-pos-gateway kentops.repeat_count=102
+16:17:14 ERROR istanbulkart-topup-service[1.15.0] push notification delivery failed: FCM responded 503 Service Unavailable (will retry in 60s) [tekrar: toplam 5 kez, 08:38:12-16:17:14] | error.type=FcmUnavailable peer.service=fcm kentops.repeat_count=5
+16:17:21 WARN  istanbulkart-topup-service[1.15.0] t=0ff734 gobreaker: state change name=bankGateway from=half-open to=open (failures=1/1 in 60s) | peer.service=bank-pos-gateway
+16:17:21 WARN  istanbulkart-topup-service[1.15.0] bank call failed topup_id=tp_d47c2e02b1 attempt=1/2 err="Post \"https://pos.bankgw.ibb.local/3ds/init\": context deadline exceeded (Client.Timeout exceeded while awaiting | error.type=context.DeadlineExceeded peer.service=bank-pos-gateway kentops.repeat_count=96
+16:17:21 ERROR istanbulkart-topup-service[1.15.0] topup failed topup_id=tp_d47c2e02b1: bank gateway unavailable after 1 attempts [tekrar: toplam 50 kez, 15:44:58-16:17:21] | error.type=BankGatewayUnavailable peer.service=bank-pos-gateway kentops.repeat_count=50
+16:17:21 INFO  istanbulkart-wallet-service[2.7.3] ledger entry topup_id=tp_d47c2e02b1 state=FAILED [tekrar: toplam 41 kez, 15:46:34-16:17:21] | peer.service=bank-pos-gateway kentops.repeat_count=41
+16:17:21 WARN  istanbulkart-mobile-api[5.3.1] upstream istanbulkart-topup-service returned 502 [tekrar: toplam 67 kez, 15:44:58-16:17:21] | peer.service=istanbulkart-topup-service kentops.repeat_count=67
+16:17:21 ERROR istanbulkart-mobile-api[5.3.1] request completed POST /v1/topups 504 8042ms [tekrar: toplam 67 kez, 15:44:58-16:17:21] | error.type=UpstreamTimeout kentops.repeat_count=67
+16:17:59 INFO  istanbulkart-topup-service[1.15.0] t=13b89c gobreaker: state change name=bankGateway from=open to=half-open | peer.service=bank-pos-gateway
+16:18:01 INFO  istanbulkart-topup-service[1.15.0] t=13b89c gobreaker: state change name=bankGateway from=half-open to=closed | peer.service=bank-pos-gateway
+16:20:11 WARN  istanbulkart-qr-service[1.8.6] qr token expired before validation [tekrar: toplam 8 kez, 07:06:51-16:20:11] | error.type=TokenExpired peer.service=belbim-validator-gw kentops.repeat_count=8
+16:21:17 INFO  istanbulkart-mobile-api[5.3.1] incoming request GET /v1/cards/c_602574/transactions [tekrar: toplam 5 kez, 07:49:12-16:21:17] | kentops.repeat_count=5
+16:21:17 WARN  istanbulkart-mobile-api[5.3.1] request completed GET /v1/cards/c_602574/transactions 401 23ms [tekrar: toplam 5 kez, 07:49:12-16:21:17] | kentops.repeat_count=5
+16:22:26 ERROR istanbulkart-mobile-api[5.3.1] upstream error: read tcp 10.42.3.17:48212->10.43.8.4:8080: read: connection reset by peer (wallet-service) [tekrar: toplam 5 kez, 08:27:25-16:22:26] | error.type=EOF kentops.repeat_count=5
+16:23:08 INFO  istanbulkart-reconcile-job[1.3.0] topup state mismatch resolved topup_id=tp_20fbcc144a: bank=CAPTURED ledger=PENDING_RECONCILE age=34m -> credited 250.00 TRY to card=5989 2946 3336 7398 | peer.service=bank-pos-gateway
+16:23:39 WARN  istanbulkart-wallet-service[2.7.3] goroutine count high: 4383 (threshold 4000), no leak suspected (stable over 10m) [tekrar: toplam 4 kez, 08:41:03-16:23:39] | kentops.repeat_count=4
+16:27:27 ERROR istanbulkart-mobile-api[5.3.1] proxy: write: broken pipe while streaming response to client [tekrar: toplam 5 kez, 08:06:02-16:27:27] | error.type=EPIPE kentops.repeat_count=5
+16:30:01 WARN  istanbulkart-qr-service[1.8.6] qr token rejected: client clock skew 54s (token not yet valid) [tekrar: toplam 7 kez, 07:34:37-16:30:01] | error.type=ClockSkew peer.service=belbim-validator-gw kentops.repeat_count=7
+16:30:52 WARN  istanbulkart-postgres[15.6] duration: 2343.269 ms  statement: SELECT date_trunc('hour', created_at), count(*) FROM ledger_entries WHERE created_at > now() - interval '7 days' GROUP BY 1 [tekrar: top | kentops.repeat_count=5
+16:31:44 INFO  istanbulkart-reconcile-job[1.3.0] topup state mismatch resolved topup_id=tp_cec8c2c23b: bank=CAPTURED ledger=PENDING_RECONCILE age=43m -> credited 500.00 TRY to card=5921 0305 7593 2829 [tekrar: toplam 9  | peer.service=bank-pos-gateway kentops.repeat_count=9
+16:33:53 INFO  istanbulkart-mobile-api[5.3.1] incoming request GET /v1/me/cards [tekrar: toplam 8 kez, 07:10:30-16:33:53] | kentops.repeat_count=8
+16:33:53 WARN  istanbulkart-mobile-api[5.3.1] request completed GET /v1/me/cards 401 25ms [tekrar: toplam 8 kez, 07:10:30-16:33:53] | kentops.repeat_count=8
+16:34:00 INFO  istanbulkart-reconcile-job[1.3.0] reconciliation run finished: credited=9 remaining_pending=0
+16:36:18 INFO  istanbulkart-mobile-api[5.3.1] incoming request POST /v1/topups [tekrar: toplam 68 kez, 07:06:02-16:36:18] | kentops.repeat_count=68
+16:36:18 WARN  istanbulkart-mobile-api[5.3.1] request completed POST /v1/topups 401 16ms [tekrar: toplam 11 kez, 07:06:02-16:36:18] | kentops.repeat_count=11
+16:37:31 INFO  istanbulkart-mobile-api[5.3.1] incoming request GET /v1/cards/c_854371/balance [tekrar: toplam 218 kez, 07:03:32-16:37:31] | kentops.repeat_count=218
+16:37:31 WARN  istanbulkart-mobile-api[5.3.1] request completed GET /v1/cards/c_854371/balance 401 33ms [tekrar: toplam 16 kez, 07:03:32-16:37:31] | kentops.repeat_count=16
+16:39:00 INFO  istanbulkart-redis[7.2.4] memory watch: used_memory=297.0MB maxmemory=512MB (58%) db0 keys=42860 expires=42003 evicted_keys=0 policy=noeviction [tekrar: toplam 130 kez, 07:00:01-16:39:00] | kentops.repeat_count=130
+16:39:19 INFO  istanbulkart-qr-service[1.8.6] incoming validate jti=cff41511a7738b7a1704 device=BUS-E-10-0473 line=E-10 [tekrar: toplam 57 kez, 07:01:53-16:39:19] | peer.service=belbim-validator-gw kentops.repeat_count=57
+16:39:19 DEBUG istanbulkart-qr-service[1.8.6] redis cmd: GET qr:tok:cff41511a7738b7a1704 hit [tekrar: toplam 40 kez, 07:01:53-16:39:19] | kentops.repeat_count=40
+16:39:19 DEBUG istanbulkart-qr-service[1.8.6] redis cmd: SET qr:used:cff41511a7738b7a1704 NX EX 120 [tekrar: toplam 39 kez, 07:01:53-16:39:19] | kentops.repeat_count=39
+16:39:19 WARN  istanbulkart-wallet-service[2.7.3] ledger debit refused: insufficient balance card=5073 7442 4377 9754 fare=20.00 balance=12.43 [tekrar: toplam 39 kez, 07:01:53-16:39:19] | error.type=InsufficientBalance kentops.repeat_count=39
+16:39:19 WARN  istanbulkart-qr-service[1.8.6] validate completed 402 40ms jti=cff41511a7738b7a1704 [tekrar: toplam 56 kez, 07:01:53-16:39:19] | error.type=InsufficientBalance peer.service=belbim-validator-gw kentops.repeat_count=56
+16:39:26 WARN  istanbulkart-mobile-api[5.3.1] token validation failed: access token expired [tekrar: toplam 60 kez, 07:03:13-16:39:26] | error.type=TokenExpired peer.service=istanbul-senin-sso kentops.repeat_count=60
+16:39:42 INFO  istanbulkart-mobile-api[5.3.1] incoming request POST /v1/qr [tekrar: toplam 667 kez, 07:03:13-16:39:42] | kentops.repeat_count=667
+16:39:42 DEBUG istanbulkart-mobile-api[5.3.1] token validated via istanbul-senin-sso (cache=miss) [tekrar: toplam 916 kez, 07:02:26-16:39:42] | peer.service=istanbul-senin-sso kentops.repeat_count=916
+16:39:42 DEBUG istanbulkart-qr-service[1.8.6] wallet balance precheck card=5653 8145 0473 8576 balance=4.67 min_fare=20.00 [tekrar: toplam 648 kez, 07:08:20-16:39:42] | peer.service=istanbulkart-wallet-service kentops.repeat_count=648
+16:39:42 WARN  istanbulkart-qr-service[1.8.6] qr token refused: insufficient balance card=5653 8145 0473 8576 balance=4.67 [tekrar: toplam 139 kez, 07:08:20-16:39:42] | error.type=InsufficientBalance kentops.repeat_count=139
+16:39:42 WARN  istanbulkart-mobile-api[5.3.1] request completed POST /v1/qr 402 48ms [tekrar: toplam 158 kez, 07:03:13-16:39:42] | error.type=InsufficientBalance kentops.repeat_count=158

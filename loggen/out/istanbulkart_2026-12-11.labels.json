@@ -1,0 +1,96 @@
+{
+  "app": "istanbulkart-mobil",
+  "date": "2026-12-11",
+  "seed": 7,
+  "load_profile": "traffic",
+  "real_data": [
+    "data/traffic_index_hourly.json (tkmservices TrafficIndexHistory 7/H) — yalnızca saatlik yük şekli",
+    "BELBİM için canlı API yok (apis.md); ücret, hat ve tutar dağılımları kurgudur"
+  ],
+  "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
+  "incidents": [
+    {
+      "id": "INC-D",
+      "root_cause": "istanbulkart-qr-service v1.9.0 (deployment dep-217) QR token anahtarlarını TTL'siz yazıyor (plain SET, janitor kapalı); istanbulkart-redis maxmemory'ye ulaştı (noeviction) ve yazma komutları OOM ile reddedildi",
+      "root_cause_type": "redis_memory_exhaustion_after_deployment",
+      "started": "2026-12-11T07:10:00+03:00",
+      "mitigated": "2026-12-11T09:26:00+03:00",
+      "rollback_at": "2026-12-11T09:20:00+03:00",
+      "note": "Rollback tek başına çözmez: Redis dolu kalır, qr:tok:* (ttl=-1) anahtarları UNLINK ile temizlenene kadar hata sürer",
+      "affected": [
+        "istanbulkart-qr-service",
+        "istanbulkart-redis",
+        "istanbulkart-mobile-api",
+        "istanbulkart-wallet-service (yalnızca bakiye önbelleği, fail-open)"
+      ],
+      "affected_routes": [
+        "POST /v1/qr (asıl etki)",
+        "POST /v1/qr/validate (yalnızca dolum anında uçuştaki token'lar; yeni token üretilemediği için sınırlı)"
+      ],
+      "evidence": [
+        "OOM command not allowed when used memory > 'maxmemory'",
+        "redis cmd: SET qr:tok:<jti> ttl=none (yalnızca 1.9.0)",
+        "memory watch: keys artıyor, expires sabit (db0)",
+        "qr janitor: feature flag qr.janitor.enabled=false",
+        "qr-service starting version=1.9.0 flags={token_store:plain_set janitor:false}",
+        "hata hızlı (<100ms) 5xx; zaman aşımı/yavaşlık değil",
+        "rollback sonrası hata sürer, purge sonrası biter"
+      ],
+      "not_affected": [
+        "POST /v1/topups",
+        "ödeme geçidi",
+        "istanbulkart-postgres"
+      ]
+    },
+    {
+      "id": "INC-B",
+      "root_cause": "bank-pos-gateway (dış bağımlılık) yavaşlaması/zaman aşımı; gobreaker devre kesici açıldı",
+      "root_cause_type": "external_dependency_timeout",
+      "shared_with": "ispark INC-B (aynı kök neden; iki script birlikte yüklenirse tek olay)",
+      "started": "2026-12-11T15:40:00+03:00",
+      "mitigated": "2026-12-11T16:20:00+03:00",
+      "affected": [
+        "istanbulkart-topup-service",
+        "istanbulkart-mobile-api"
+      ],
+      "affected_routes": [
+        "POST /v1/topups"
+      ],
+      "evidence": [
+        "context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "gobreaker: state change name=bankGateway ... to=open",
+        "state=PENDING_RECONCILE / PAYMENT_STATE_MISMATCH",
+        "aynı idempotency_key ile istemci yeniden denemesi",
+        "toparlanma: reconcile-job 'credited ... after bank capture'"
+      ],
+      "not_affected": [
+        "istanbulkart-qr-service",
+        "istanbulkart-redis",
+        "istanbulkart-postgres",
+        "GET /v1/cards/{id}/balance"
+      ]
+    }
+  ],
+  "overlap_window": null,
+  "distractors": [
+    "yetersiz bakiye 402 (iş kuralı)",
+    "QR saat sapması 422",
+    "QR süresi doldu 410",
+    "replay 409 (güvenlik gürültüsü)",
+    "kara liste kart 403",
+    "goroutine count high (kararlı)",
+    "TLS sertifika süresi uyarısı",
+    "401 token süresi doldu",
+    "FCM 503",
+    "yavaş rapor sorgusu (postgres)",
+    "02:00 settlement job"
+  ],
+  "pii_in_logs": [
+    "card.no (kart numarası)",
+    "TCKN+telefon (card link)",
+    "telefon (OTP)",
+    "e-posta (makbuz)",
+    "client.address (IP)"
+  ],
+  "expected_reasoning": "D ve B zamansal olarak çakışmaz ve ayrı kök nedenlere sahiptir. D: hatalar hızlı 5xx, Redis OOM, tek sürüm (1.9.0) ve TTL'siz anahtar; çözüm rollback + Redis temizliği. B: zaman aşımı, devre kesici, para çekilip bakiye yüklenmeme; çözüm dış bağımlılık takibi + mutabakat. Topup hataları QR/Redis sorunundan, QR hataları ödeme geçidinden kaynaklanmaz."
+}
