@@ -168,7 +168,7 @@ F ve G çakışmaz ve zıt tiptedir: F deployment kaynaklı (rollback çözer); 
 ## Kümede gerçek zamanlı çalıştırma (`--follow`)
 
 Tasarım ve kararlar: `docs/plans/loggen-in-cluster.md`. Kanıt: `docs/research/loggen-in-cluster-test.md`.
-Kurulum: `infra/scripts/steps/50-loggen.ps1` (imajı derler, `demo-city`'ye `loggen` Deployment'ı kurar).
+Kurulum: `infra/scripts/steps/60-loggen.ps1` (imajı derler, `demo-city`'ye `loggen` Deployment'ı kurar).
 
 | Bayrak | Anlamı |
 |---|---|
@@ -178,11 +178,11 @@ Kurulum: `infra/scripts/steps/50-loggen.ps1` (imajı derler, `demo-city`'ye `log
 | `--contract-attrs auto\|on\|off` | `kentops.team`, `kentops.service_type`, `kentops.synthetic`, `deployment.environment=demo` (`--environment`), `event.name`, `kentops.request_id`; `auto`: OTLP/follow'da açık, dosyada kapalı (dosya çıktısı eskisiyle bayt bayt aynı) |
 | `--level-case lower\|upper` | `severityText` harf biçimi; Loki `detected_level` metni olduğu gibi alır (varsayılan `lower`) |
 | `--scheduled-scenarios` | follow'da senaryoları sabit saatlerinde çalıştır |
-| `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083) |
+| `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083, traffic 8084) |
 
-Senaryo tetikleme (küme içi): `GET /scenarios`, `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`, `GET /labels`.
-Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`. Altın etiket log akışına girmez; Pod'da `/var/run/loggen/<app>.jsonl`
-ve `GET /labels` üzerindedir. Servis adları (`ispark-*` vb.) loggen'in kendi adlarıdır ve değişmez; `contracts/topology.yaml` bunları içerir.
+Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`.
+Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`; traffic `H` `I`. Altın etiket log akışına girmez; Pod'da `/var/run/loggen/<app>.jsonl`
+üzerindedir; HTTP ile okunamaz (değerlendirici `kubectl exec deploy/loggen -c ispark -- cat /var/run/loggen/ispark.jsonl` ile okur). Servis adları (`ispark-*` vb.) loggen'in kendi adlarıdır ve değişmez; `contracts/topology.yaml` bunları içerir.
 
 Yeni üreteç eklerken sözleşme: `Sim.run_iter()` (dakika başına yield), `scenarios()`, `start_scenario()`, `stop_scenario()`, `scenario_labels()`
 ve `common.TEAMS` kaydı. Testler: `pytest loggen`; lint: `ruff check loggen`.

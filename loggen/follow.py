@@ -6,9 +6,9 @@ KentOps loggen gerçek zamanlı (follow) modu: ortak altyapı.
   SIGTERM'de kalanı boşaltma.
 - Follower: simülasyonu dakika dakika üretir, kayıtları kendi zaman damgalarında (duvar saati) bırakır. Simüle edilen gün
   "bugün" (Europe/Istanbul) olduğundan zaman damgaları gerçektir; kaydırma gerekmez. Gün bitince bir sonraki gün başlar (sonsuz döngü).
-- ControlServer: yalnızca küme içi HTTP uç noktası (GET /healthz, GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels).
+- ControlServer: yalnızca küme içi HTTP uç noktası (GET /healthz, GET /scenarios, POST /scenarios/{id}/start|stop).
 
-Gizli etiket (ground truth) log akışına GİRMEZ: --labels-file'a (pod'daki emptyDir) ve GET /labels uç noktasına yazılır.
+Gizli etiket (ground truth) log akışına GİRMEZ: --labels-file'a (pod'daki emptyDir) yazılır; HTTP ile OKUNAMAZ (kontrol portuna erişen herkes ajan olabilir).
 Yalnızca Python standart kütüphanesi.
 """
 import heapq
@@ -29,8 +29,12 @@ from common import TZ, OtlpError, enrich, logs_url, post_otlp, to_otlp_batches
 MIN = timedelta(minutes=1)
 
 
-def _jsonable(d):
-    return {k: v.isoformat() if isinstance(v, datetime) else v for k, v in d.items()}
+def _public(info):
+    """HTTP yanıtında yalnızca zamanlama ve süre görünür. Senaryoya özgü parametreler (sızıntı olasılığı, Redis dolum süresi...)
+    kök nedene ipucu verebileceğinden yalnızca etiket dosyasına yazılır."""
+    out = {k: v.isoformat() for k, v in info.items() if isinstance(v, datetime)}
+    out["params"] = {k: v for k, v in info.get("params", {}).items() if k == "duration_min"}
+    return out
 
 
 class Clock:
@@ -148,7 +152,6 @@ class Follower:
         self.cursor = self.day_end = self.floor = None
         self.exhausted = False
         self.runs = {}               # senaryo kimliği -> son çalıştırma bilgisi
-        self.labels = []             # bellekteki etiket günlüğü (aynısı labels_path'e de yazılır)
         self.emitted = 0
         self._last_stats = 0.0
 
@@ -221,8 +224,6 @@ class Follower:
     def _handle(self, op, sid, params, now):
         if op == "list":
             return 200, {"app": self.app, "sim_time": self.cursor.isoformat(), "scenarios": self._scenario_list()}
-        if op == "labels":
-            return 200, {"app": self.app, "runs": self.labels}
         known = {s["id"] for s in self.sim.scenarios()}
         if sid not in known:
             return 404, {"error": f"bilinmeyen senaryo '{sid}'", "known": sorted(known)}
@@ -237,7 +238,7 @@ class Follower:
                               "_end": info["end"]}
             self._label("start", sid, run_id, info)
             self.log(f"loggen[{self.app}]: senaryo {sid} başladı run_id={run_id} {info['start']:%H:%M:%S} -> {info['end']:%H:%M:%S}", flush=True)
-            return 200, {"run_id": run_id, **_jsonable(info)}
+            return 200, {"run_id": run_id, **_public(info)}
         if op == "stop":
             cur = self._state(sid)
             if cur["state"] != "active":
@@ -251,7 +252,7 @@ class Follower:
             run["planned_end"], run["_end"] = info["end"].isoformat(), info["end"]
             self._label("stop", sid, run["run_id"], info)
             self.log(f"loggen[{self.app}]: senaryo {sid} durduruluyor run_id={run['run_id']} bitiş {info['end']:%H:%M:%S}", flush=True)
-            return 200, {"run_id": run["run_id"], **_jsonable(info)}
+            return 200, {"run_id": run["run_id"], **_public(info)}
         return 400, {"error": f"bilinmeyen işlem {op}"}
 
     def _state(self, sid):
@@ -262,13 +263,13 @@ class Follower:
         return {"id": sid, "state": "active" if active else "idle", **{k: v for k, v in run.items() if k != "_end"}}
 
     def _scenario_list(self):
-        return [{**s, **self._state(s["id"])} for s in self.sim.scenarios()]
+        return [{"id": s["id"], "title": s["title"], "params": {"duration_min": s["params"].get("duration_min")}, **self._state(s["id"])}
+                for s in self.sim.scenarios()]
 
     def _label(self, event, sid, run_id, info):
         entry = {"event": event, "run_id": run_id, "app": self.app, "scenario": sid, "at": self.clock.now().isoformat(),
                  "sim_cursor": self.cursor.isoformat(), "params": info.get("params", {}),
                  "incident": self.sim.scenario_labels(sid)}
-        self.labels.append(entry)
         if self.labels_path:
             os.makedirs(os.path.dirname(os.path.abspath(self.labels_path)), exist_ok=True)
             with open(self.labels_path, "a", encoding="utf-8") as fh:
@@ -334,8 +335,6 @@ class ControlServer:
                 q = dict(parse_qsl(u.query))
                 if method == "GET" and parts == ["scenarios"]:
                     return self._send(*f.submit_cmd("list"))
-                if method == "GET" and parts == ["labels"]:
-                    return self._send(*f.submit_cmd("labels"))
                 if method == "POST" and len(parts) == 3 and parts[0] == "scenarios" and parts[2] in ("start", "stop"):
                     n = int(self.headers.get("Content-Length") or 0)
                     params = dict(q)
@@ -348,7 +347,7 @@ class ControlServer:
                     params = {k: float(v) if str(v).replace(".", "", 1).isdigit() else v for k, v in params.items()}
                     return self._send(*f.submit_cmd(parts[2], parts[1], params if parts[2] == "start" else {}))
                 return self._send(404, {"error": "bulunamadı", "routes": [
-                    "GET /healthz", "GET /scenarios", "GET /labels", "POST /scenarios/{id}/start", "POST /scenarios/{id}/stop"]})
+                    "GET /healthz", "GET /scenarios", "POST /scenarios/{id}/start", "POST /scenarios/{id}/stop"]})
 
             def do_GET(self):
                 self._route("GET")

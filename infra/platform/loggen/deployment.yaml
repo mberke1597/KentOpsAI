@@ -1,6 +1,7 @@
-# loggen: sentetik log üreticileri, tek Pod'da üç container (aynı imaj, farklı üreteç). Gerçek zamanlı (--follow) OTLP/HTTP ile Collector'a.
-# Imaj yerelde derlenir, registry yok: docker build -t kentops/loggen:dev loggen  (infra/scripts/steps/50-loggen.ps1)
-# Gizli etiketler (ground truth) log akışına girmez: /var/run/loggen/<app>.jsonl (emptyDir) ve GET /labels (kontrol portu).
+# loggen: sentetik log üreticileri, tek Pod'da dört container (aynı imaj, farklı üreteç). Gerçek zamanlı (--follow) OTLP/HTTP ile Collector'a.
+# Imaj yerelde derlenir, registry yok: docker build -t kentops/loggen:dev loggen  (infra/scripts/steps/60-loggen.ps1)
+# Gizli etiketler (ground truth) log akışına girmez ve HTTP ile okunamaz: yalnızca /var/run/loggen/<app>.jsonl (emptyDir),
+# değerlendirici `kubectl exec deploy/loggen -c <app> -- cat /var/run/loggen/<app>.jsonl` ile okur.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,70 +38,145 @@ spec:
           imagePullPolicy: IfNotPresent
           args: ["generate_ispark.py", "--follow", "--control-port=8081", "--labels-file=/var/run/loggen/ispark.jsonl",
                  "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
-          envFrom: &envFrom
+          envFrom:
             - configMapRef:
                 name: loggen-config
           ports:
-            - {name: ctl-isp, containerPort: 8081}
-          readinessProbe: &probe
-            httpGet: {path: /healthz, port: 8081}
+            - name: ctl-isp
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
             initialDelaySeconds: 5
             periodSeconds: 15
             timeoutSeconds: 3
-          resources: &resources
-            requests: {cpu: 20m, memory: 64Mi}
-            limits: {cpu: 250m, memory: 192Mi}
-          securityContext: &sc
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             capabilities:
               drop: ["ALL"]
-          volumeMounts: &mounts
-            - {name: labels, mountPath: /var/run/loggen}
-            - {name: tmp, mountPath: /tmp}
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
         - name: istanbulkart
           image: kentops/loggen:dev
           imagePullPolicy: IfNotPresent
           args: ["generate_istanbulkart.py", "--follow", "--control-port=8082", "--labels-file=/var/run/loggen/istanbulkart.jsonl",
                  "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
-          envFrom: *envFrom
+          envFrom:
+            - configMapRef:
+                name: loggen-config
           ports:
-            - {name: ctl-ik, containerPort: 8082}
+            - name: ctl-ik
+              containerPort: 8082
           readinessProbe:
-            <<: *probe
-            httpGet: {path: /healthz, port: 8082}
-          resources: *resources
-          securityContext: *sc
-          volumeMounts: *mounts
+            httpGet:
+              path: /healthz
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
         - name: metro
           image: kentops/loggen:dev
           imagePullPolicy: IfNotPresent
           args: ["generate_metro.py", "--follow", "--control-port=8083", "--labels-file=/var/run/loggen/metro.jsonl",
                  "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
-          envFrom: *envFrom
+          envFrom:
+            - configMapRef:
+                name: loggen-config
           ports:
-            - {name: ctl-metro, containerPort: 8083}
+            - name: ctl-metro
+              containerPort: 8083
           readinessProbe:
-            <<: *probe
-            httpGet: {path: /healthz, port: 8083}
-          resources: *resources
-          securityContext: *sc
-          volumeMounts: *mounts
+            httpGet:
+              path: /healthz
+              port: 8083
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
         - name: traffic
           image: kentops/loggen:dev
           imagePullPolicy: IfNotPresent
           args: ["generate_traffic.py", "--follow", "--control-port=8084", "--labels-file=/var/run/loggen/traffic.jsonl",
                  "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
-          envFrom: *envFrom
+          envFrom:
+            - configMapRef:
+                name: loggen-config
           ports:
-            - {name: ctl-traffic, containerPort: 8084}
+            - name: ctl-traffic
+              containerPort: 8084
           readinessProbe:
-            <<: *probe
-            httpGet: {path: /healthz, port: 8084}
-          resources: *resources
-          securityContext: *sc
-          volumeMounts: *mounts
+            httpGet:
+              path: /healthz
+              port: 8084
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: labels
           emptyDir:

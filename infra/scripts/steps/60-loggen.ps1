@@ -1,7 +1,9 @@
 # Step "loggen": builds the loggen image locally (no registry on the dev cluster) and applies infra/platform/loggen to demo-city.
-# loggen = synthetic log generators (ispark, istanbulkart, metro) that stream real-time OTLP logs to the OTel Collector.
+# loggen = synthetic log generators (ispark, istanbulkart, metro, traffic) that stream real-time OTLP logs to the OTel Collector.
 # Only resources named loggen* are touched. Use -SkipBuild when the image kentops/loggen:dev already exists.
 param(
+    [ValidateSet('dev', 'demo')]
+    [string]$Profile = 'dev',
     [switch]$SkipBuild,
     [int]$TimeoutSec = 180
 )

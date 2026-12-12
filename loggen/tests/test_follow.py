@@ -104,7 +104,8 @@ def test_scenario_b_visible_in_stream_labels_hidden(tmp_path):
     lines = [json.loads(x) for x in (tmp_path / "labels" / "run-labels.jsonl").read_text(encoding="utf-8").splitlines()]
     assert lines[0]["event"] == "start" and lines[0]["scenario"] == "B" and lines[0]["incident"]["id"] == "INC-B"
     assert lines[0]["incident"]["root_cause_type"] == "external_dependency_timeout"
-    assert lines[0]["run_id"] == body["run_id"] and f._handle("labels", None, {}, clock.now())[1]["runs"][0]["run_id"] == body["run_id"]
+    assert lines[0]["run_id"] == body["run_id"]
+    assert f._handle("labels", None, {}, clock.now())[0] == 404            # etiketler HTTP ile okunamaz
     # süre bitti: tekrar başlatılabilir
     assert f._state("B")["state"] == "idle"
     assert f._handle("start", "B", {}, clock.now())[0] == 200
@@ -198,8 +199,11 @@ def test_http_control_api(served):
     assert call(base + "/scenarios/Q/start", "POST")[0] == 404
     assert next(x for x in call(base + "/scenarios")[1]["scenarios"] if x["id"] == "B")["state"] == "active"
     assert call(base + "/scenarios/B/stop", "POST")[0] == 200
-    st, body = call(base + "/labels")
-    assert st == 200 and [r["event"] for r in body["runs"]] == ["start", "stop"]
+    assert call(base + "/labels")[0] == 404                                 # ground truth HTTP ile okunamaz
+    assert call(base + "/scenarios/A/start?duration_min=3&leak_p=1", "POST")[0] == 200
+    blob = json.dumps([call(base + "/scenarios")[1], call(base + "/scenarios/A/stop", "POST")[1]], ensure_ascii=False)
+    for secret in ("root_cause", "evidence", "external_dependency", "leak", "fill_min", "INC-", "banka", "sızıntı"):
+        assert secret not in blob, secret
     assert call(base + "/nope")[0] == 404
 
 

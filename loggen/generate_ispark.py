@@ -111,8 +111,8 @@ class Tariffs:
 
 # --------------------------------------------------------------------------- simülasyon
 SCENARIOS = (
-    {"id": "A", "title": "park-service v2.14.0 bağlantı sızıntısı (deploy + rollback)", "params": {"duration_min": 40, "leak_p": None}},
-    {"id": "B", "title": "banka POS geçidi zaman aşımı / devre kesici", "params": {"duration_min": 25}},
+    {"id": "A", "title": "senaryo A", "params": {"duration_min": 40, "leak_p": None}},
+    {"id": "B", "title": "senaryo B", "params": {"duration_min": 25}},
 )
 
 

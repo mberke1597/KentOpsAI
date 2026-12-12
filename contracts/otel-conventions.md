@@ -32,10 +32,10 @@ Attributes: `event.name` (e.g. `db.pool.exhausted`), `error.type`, `http.route`,
 `db.system`, `kentops.request_id`. Only fake PII values may appear in logs.
 
 Loki index labels (only these): `service_name`, `service_namespace`, `kentops_team`. Everything else is structured
-metadata. Loki derives `detected_level` from `SeverityText`; query it as `detected_level` (there is no `level` label).
-Example LogQL: `{service_name="odeme-api"} | detected_level="error"`.
-Loki copies `SeverityText` verbatim into `detected_level` (it does not normalise case), so emit `SeverityText` in lower case
-(`debug|info|warn|error|fatal`); `SeverityNumber` carries the exact OTel level. loggen does this by default (`--level-case lower`).
+metadata. Loki derives `detected_level` from `SeverityText` verbatim (no case normalisation); services that emit upper case get `ERROR`, `WARN`, `INFO`.
+There is no `level` label. Match it case-insensitively so both styles work.
+Example LogQL: `{service_name="odeme-api"} | detected_level=~"(?i)error"`.
+loggen emits `SeverityText` in lower case by default (`--level-case lower`: `debug|info|warn|error|fatal`); `SeverityNumber` carries the exact OTel level.
 `kentops.request_id` is derived from the trace id (`req-` + first 16 hex digits) for every record that has a trace; `event.name`
 uses dotted names such as `db.pool.exhausted`, `payment.gateway.timeout`, `redis.oom` (see `EVENT_RULES` in `loggen/common.py`).
 

@@ -76,9 +76,9 @@ def bank_card(r):
 
 
 SCENARIOS = (
-    {"id": "D", "title": "qr-service v1.9.0 TTL'siz QR token, Redis OOM (deploy + rollback + purge)",
+    {"id": "D", "title": "senaryo D",
      "params": {"duration_min": 30, "fill_min": 15}},
-    {"id": "B", "title": "banka POS geçidi zaman aşımı / devre kesici (bakiye yükleme)", "params": {"duration_min": 25}},
+    {"id": "B", "title": "senaryo B", "params": {"duration_min": 25}},
 )
 
 

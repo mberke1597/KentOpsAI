@@ -50,8 +50,8 @@ from runtime import (
 )
 
 SCENARIOS = (
-    {"id": "H", "title": "AVL veri kaynağı TLS sertifikası süresi doldu (sessiz bayatlama)", "params": {"duration_min": 30}},
-    {"id": "I", "title": "Avcılar toplama anahtarı fiber kopması (bölgesel kavşak kesintisi)", "params": {"duration_min": 20}},
+    {"id": "H", "title": "senaryo H", "params": {"duration_min": 30}},
+    {"id": "I", "title": "senaryo I", "params": {"duration_min": 20}},
 )
 
 SVC = "tkm-"

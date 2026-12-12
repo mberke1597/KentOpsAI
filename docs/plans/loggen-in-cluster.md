@@ -4,7 +4,7 @@ Durum: uygulandı (bu PR). Sahip: Menesay (loggen), uygulama: Claude. Kanıt: `d
 
 ## 1. Amaç
 
-`loggen/` üreteçlerinin (İSPARK, İstanbulkart, Metro) ürettiği korele loglar, kümedeki bir Pod'dan, gerçek zamanlı ve güncel zaman damgalarıyla OTel Collector'a (`otel-collector.observability.svc:4318`) aksın; Loki'de `service_name`, `service_namespace`, `kentops_team` etiketleriyle görünsün. Olaylar (incident) istenince, gizli doğru cevap (ground truth) log akışına sızmadan tetiklensin.
+`loggen/` üreteçlerinin (İSPARK, İstanbulkart, Metro, Trafik/TKM) ürettiği korele loglar, kümedeki bir Pod'dan, gerçek zamanlı ve güncel zaman damgalarıyla OTel Collector'a (`otel-collector.observability.svc:4318`) aksın; Loki'de `service_name`, `service_namespace`, `kentops_team` etiketleriyle görünsün. Olaylar (incident) istenince, gizli doğru cevap (ground truth) log akışına sızmadan tetiklensin.
 
 ## 2. Karar: loggen Pod'da çalışır, yeni uygulama yazılmaz
 
@@ -37,6 +37,10 @@ loggen'in `service.name` ve `service.namespace` değerleri DEĞİŞTİRİLMEZ. `
 | metro-mobile-api, -timetable-service, -status-service | metro-digital | ulasim | api | evet |
 | metro-push-service, -equipment-sync, -cicd | metro-digital | ulasim | worker | evet |
 | metro-postgres / -redis | metro-digital | ulasim | db | evet |
+| tkm-webapi | tkm | ulasim | api | evet |
+| tkm-index-calculator, -probe-ingest, -netmon | tkm | ulasim | worker | evet |
+| tkm-signal-gw | tkm | ulasim | gateway | evet |
+| tkm-postgres | tkm | ulasim | db | evet |
 
 Ödeme servisleri (ispark-payment, istanbulkart-topup/wallet) `odeme` ekibine verildi: banka geçidi (B) olayı iki ekibi (otopark + odeme / ulasim + odeme) birlikte etkiler, bu çok-ekipli olay demosuna uygundur. Ekip ataması bir varsayımdır; Menesay değiştirebilir (tek yer: `TEAMS`).
 
@@ -60,26 +64,25 @@ Follow ayrıntısı: sim dakika dakika üretilir, kayıtlar kendi zaman damgası
 
 ## 6. Kubernetes tasarımı (`infra/platform/loggen/`)
 
-- Namespace `demo-city`; tek Deployment `loggen`, tek Pod, üç container (aynı imaj `kentops/loggen:dev`, `imagePullPolicy: IfNotPresent`): `ispark`, `istanbulkart`, `metro`. Neden tek Pod: ortak NetworkPolicy, tek emptyDir, küçük kaynak; üreteçler bağımsız süreçtir (biri çökerse yalnızca o container yeniden başlar).
+- Namespace `demo-city`; tek Deployment `loggen`, tek Pod, dört container (aynı imaj `kentops/loggen:dev`, `imagePullPolicy: IfNotPresent`): `ispark`, `istanbulkart`, `metro`, `traffic`. Neden tek Pod: ortak NetworkPolicy, tek emptyDir, küçük kaynak; üreteçler bağımsız süreçtir (biri çökerse yalnızca o container yeniden başlar).
 - `ConfigMap loggen-config`: `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc:4318`, `LOGGEN_ENVIRONMENT=demo`, `LOGGEN_PEAK_RPS=0.5`.
 - Kaynak: container başına istek 20m CPU / 64Mi, sınır 250m / 192Mi. Non-root (10001), salt okunur kök dosya sistemi, tüm capability'ler düşük.
 - NetworkPolicy: `default-deny-all` + `allow-dns` zaten var. `loggen-egress`: yalnızca `observability` içindeki Collector Pod'ları, TCP 4318. `loggen-ingress`: 8081-8083 yalnızca `kentops`, `kentops-ai` namespace'lerinden ve `kentops.io/role=smoke` Pod'larından.
 - `Service loggen-control` (ClusterIP; Ingress yok). Pod'da `enableServiceLinks: false` (Service ortam değişkenleri ayarları ezmesin).
-- Betik: `infra/scripts/steps/50-loggen.ps1` (docker build + `kubectl apply -k` + rollout bekleme). Yalnızca `loggen*` kaynaklarına dokunur.
+- Betik: `infra/scripts/steps/60-loggen.ps1` (docker build + `kubectl apply -k` + rollout bekleme). Yalnızca `loggen*` kaynaklarına dokunur.
 
 ## 7. Olay tetikleme ve ground truth
 
-Kontrol API'si (her üreteçte, kendi portunda: 8081 ispark, 8082 istanbulkart, 8083 metro; yalnızca küme içi):
+Kontrol API'si (her üreteçte, kendi portunda: 8081 ispark, 8082 istanbulkart, 8083 metro, 8084 traffic; yalnızca küme içi):
 
 ```
 GET  /scenarios                       senaryolar ve durum (idle|active)
-POST /scenarios/{id}/start?duration_min=..   (A, B | D, B | F, G)
+POST /scenarios/{id}/start?duration_min=..   (A, B | D, B | F, G | H, I)
 POST /scenarios/{id}/stop
-GET  /labels                          bu Pod'un çalıştırma etiketleri
 ```
 Başlatma, simüle saatin o anki dakikasından itibaren senaryoyu yürütür (yaklaşık en çok 1 dk gecikme); olayın canlı akıştaki görünümü dosya moduyla aynı kalıplardır (deploy, havuz dolması, banka zaman aşımı, devre kesici, Redis OOM...). `stop` erken çözümü simüle eder (rollback / banka toparlanması); rollback ve mutabakat olayları zamanı gelince üretilir (önceden değil).
 
-Ground truth log akışına GİRMEZ. Her `start` / `stop`, o çalıştırmanın altın etiketini (kök neden, kanıt, gerçek başlangıç/bitiş, `run_id`) iki yere yazar: Pod'daki `/var/run/loggen/<uygulama>.jsonl` (emptyDir) ve bellek içi `GET /labels`. Değerlendirici `kubectl exec ... cat` veya port-forward ile okur. Ajanlar yalnızca Loki/Prometheus/Grafana sorgular ve kontrol portuna NetworkPolicy ile erişemez; etiketler Loki'ye hiç gönderilmediği için sorgularda "dışlama filtresi" de gerekmez. (Ayrı bir etiket log akışı bilerek kullanılmadı: ajan sorgusunun onu dışlamasına güvenmek zayıf bir sınırdır.) Not: Pod yeniden başlarsa emptyDir silinir; uzun değerlendirmelerde etiketleri hemen kopyalayın.
+Ground truth log akışına GİRMEZ ve HTTP ile OKUNAMAZ. Her `start` / `stop`, o çalıştırmanın altın etiketini (kök neden, kanıt, gerçek başlangıç/bitiş, `run_id`, senaryo parametreleri) yalnızca Pod'daki `/var/run/loggen/<uygulama>.jsonl` dosyasına (emptyDir) yazar. Değerlendirici `kubectl exec deploy/loggen -c <uygulama> -- cat /var/run/loggen/<uygulama>.jsonl` ile okur. `GET /labels` BİLEREK yoktur: bu kümede NetworkPolicy uygulanmıyor, kontrol portuna erişen her Pod (ajanlar dahil) okuyabilirdi. `GET /scenarios` ve start/stop yanıtları yalnızca nötr kimlik, durum, zamanlama ve `duration_min` döndürür; kök neden, kanıt veya ipucu veren parametre (sızıntı olasılığı, Redis dolum süresi) yanıtta yer almaz. Ajanlar yalnızca Loki/Prometheus/Grafana sorgular; etiketler Loki'ye hiç gönderilmez, dolayısıyla sorgularda 'dışlama filtresi' de gerekmez. NetworkPolicy `loggen-ingress` yine de kontrol portlarını yalnızca `kentops` namespace'ine (BFF/chaos tetikleyicisi) ve `kentops.io/role=smoke` Pod'larına açar; `kentops-ai` yoktur. Not: Pod yeniden başlarsa emptyDir silinir; uzun değerlendirmelerde etiketleri hemen kopyalayın.
 
 ## 8. Test planı
 
@@ -91,10 +94,10 @@ Ground truth log akışına GİRMEZ. Her `start` / `stop`, o çalıştırmanın 
 
 - Senaryo A (bağlantı sızıntısı) gece düşük yükte havuzu dolduramayabilir (yük profili trafik indeksidir); `leak_p` ve `--peak-rps` ile ayarlanır.
 - Gün dönüşünde (00:00) etkin senaryo kesilir (yeni gün yeni simülasyondur).
-- Metro `stop G`: önceden planlanan ops-feed/bildirim olayları akışta kalır, yalnızca talep artışı biter.
+- Metro G ve Trafik H/I olayları başlangıçta planlandığı için `stop` ile erken durdurulamaz (409); süre `duration_min` ile verilir. A, D, F ve B `stop` destekler.
 - Loki'nin eski kayıt reddi: follow gerçek zamanlı olduğu için etkilenmez; tek seferlik gönderimde `--shift-to-now` gerekir.
 - Tek Pod: Pod silinirse etiket dosyaları ve çalışan senaryolar kaybolur.
-- Demo hacmi: 3 üreteç x 0.5 rps tepe, yaklaşık 4-6 log satırı/istek; Loki yükü küçük ama sürekli (retention için `loki.yaml` bakın).
+- Demo hacmi: 4 üreteç x 0.5 rps tepe, yaklaşık 4-6 log satırı/istek; Loki yükü küçük ama sürekli (retention için `loki.yaml` bakın).
 
 ## 10. Menesay için kalanlar
 

@@ -43,7 +43,7 @@ def add_runtime_args(ap):
     f.add_argument("--scheduled-scenarios", action="store_true",
                    help="follow'da senaryoları sabit saatlerinde (--deploy-at vb.) çalıştır. Varsayılan: temiz taban çizgisi + isteğe bağlı tetikleme")
     f.add_argument("--control-port", type=int, default=int(os.environ.get("LOGGEN_CTL_PORT", "8081")),
-                   help="Senaryo kontrol HTTP portu (0: kapalı). GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels")
+                   help="Senaryo kontrol HTTP portu (0: kapalı). GET /scenarios, POST /scenarios/{id}/start|stop")
     f.add_argument("--control-token", default=None, help="Verilirse kontrol uç noktası Bearer token ister (yoksa LOGGEN_CONTROL_TOKEN)")
     f.add_argument("--labels-file", default=os.environ.get("LOGGEN_LABELS_FILE", "labels/run-labels.jsonl"),
                    help="Çalıştırma başına gizli etiketin (ground truth) yazıldığı JSONL; log akışına girmez")

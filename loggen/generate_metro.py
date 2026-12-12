@@ -58,8 +58,8 @@ STATUS_POOL_MAX = 20        # status-service Npgsql havuzu
 
 
 SCENARIOS = (
-    {"id": "F", "title": "timetable-service v3.4.0, eksik indeks (deploy + rollback)", "params": {"duration_min": 30}},
-    {"id": "G", "title": "M7 hat arızası: talep artışı + cache stampede", "params": {"duration_min": 20}},
+    {"id": "F", "title": "senaryo F", "params": {"duration_min": 30}},
+    {"id": "G", "title": "senaryo G", "params": {"duration_min": 20}},
 )
 
 
