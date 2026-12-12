@@ -44,7 +44,7 @@ const base = {
   },
   status: {
     health: { ok: 'Sağlıklı', warn: 'Dikkat', bad: 'Kesinti' } satisfies Record<ServiceStatus, string>,
-    up: { up: 'Ayakta', partial: 'Kısmen ayakta', down: 'Çöktü' } satisfies Record<UpState, string>,
+    up: { up: 'Ayakta', partial: 'Kısmen ayakta', down: 'Çöktü', unknown: 'Veri yok' } satisfies Record<UpState, string>,
     summary: {
       ok: 'Her şey yolunda',
       warn: 'Dikkat gerekiyor',
@@ -186,6 +186,7 @@ const base = {
     latSub: 'Son 24 saat, en yavaş %5 isteğin süresi (saniye)',
     chartErr: 'Son 24 saat hata oranı grafiği',
     chartLat: 'Son 24 saat yanıt süresi grafiği',
+    collecting: 'Veri toplanıyor: grafikler henüz 24 saati doldurmadı.',
     deps: 'Bağlantılar',
     allGood: 'Sorunsuz çalışıyor.',
     noOne: 'yok',

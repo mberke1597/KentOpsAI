@@ -17,9 +17,19 @@ public static class OpsReadRegistration
         services.AddHttpClient<IPrometheusClient, PrometheusClient>((sp, http) =>
             http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<PrometheusOptions>>().Value.TimeoutSeconds + 1));
 
+        services.Configure<Kentops.Bff.Domain.Knowledge.ModelGatewayOptions>(configuration.GetSection(Kentops.Bff.Domain.Knowledge.ModelGatewayOptions.SectionName));
+        services.AddHttpClient<IGatewayModels, GatewayModelsClient>((sp, http) =>
+        {
+            http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<Kentops.Bff.Domain.Knowledge.ModelGatewayOptions>>().Value.Url);
+            http.Timeout = TimeSpan.FromSeconds(5);
+        });
+
         services.AddScoped<OpsCatalogReader>();
         services.AddScoped<ServiceMetricsReader>();
         services.AddScoped<OpsReadService>();
+        services.Configure<MapOptions>(configuration.GetSection(MapOptions.SectionName));
+        services.AddSingleton<GeoCatalog>();
+        services.AddScoped<MapFeaturesService>();
         services.AddScoped<OpsStatsService>();
 
         // Hosted only when Workers:Enabled is true, like the outbox publisher and the incidents consumer.

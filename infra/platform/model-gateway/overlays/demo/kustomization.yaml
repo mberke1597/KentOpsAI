@@ -9,6 +9,7 @@ configMapGenerator:
     literals:
       - CHAT_MODEL=qwen2.5:7b
       - EMBED_MODEL=bge-m3
+      - MODEL_PROFILE=q4_K_M, 8 GB VRAM, RTX 4070
 generatorOptions:
   disableNameSuffixHash: true
   labels:

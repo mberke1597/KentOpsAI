@@ -68,6 +68,26 @@ spec:
               value: "http://prometheus.observability.svc:9090"
             - name: ModelGateway__Url
               value: "http://model-gateway.kentops.svc:8080"
+            # Model names and profile text of the ACTIVE profile (dev or demo overlay of model-gateway); the BFF also reads the
+            # gateway's /v1/models at runtime. optional: true keeps the BFF starting when the gateway is not installed yet.
+            - name: AiUsage__ModelName
+              valueFrom:
+                configMapKeyRef:
+                  name: model-gateway-config
+                  key: CHAT_MODEL
+                  optional: true
+            - name: AiUsage__EmbeddingModel
+              valueFrom:
+                configMapKeyRef:
+                  name: model-gateway-config
+                  key: EMBED_MODEL
+                  optional: true
+            - name: AiUsage__ModelProfile
+              valueFrom:
+                configMapKeyRef:
+                  name: model-gateway-config
+                  key: MODEL_PROFILE
+                  optional: true
             - name: Topology__Path
               value: "/etc/kentops/topology/topology.yaml"
             # Webhook shared secrets (generated in-cluster by 50-platform.ps1, never in git).

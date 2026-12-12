@@ -9,7 +9,7 @@ namespace Kentops.Bff.Services.Ops;
 /// <item>warn: an open warning incident, or partial up state, or error rate at least 1 %, or p95 at least 1000 ms</item>
 /// <item>ok: otherwise. Open incidents of severity info do not change the status.</item>
 /// </list>
-/// Pass null for <paramref name="upState"/> when the service is not monitored (no samples, or placeholder): its
+/// Pass null for <paramref name="upState"/> when the service is not monitored (no samples, placeholder, or unknown): its
 /// missing metrics then do not count as a failure.
 /// </summary>
 public static class ServiceHealth
@@ -59,10 +59,13 @@ public static class ServiceHealth
     }
 }
 
-/// <summary>Up states of contract UpState (up | partial | down).</summary>
+/// <summary>Up states of contract UpState (up | partial | down | unknown).</summary>
 public static class UpStates
 {
     public const string Up = "up";
     public const string Partial = "partial";
     public const string Down = "down";
+
+    /// <summary>No telemetry to judge by: the metric source is unreachable, or the service never reported (placeholder, no generator).</summary>
+    public const string Unknown = "unknown";
 }

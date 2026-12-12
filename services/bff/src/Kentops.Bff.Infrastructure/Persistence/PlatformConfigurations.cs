@@ -109,6 +109,7 @@ internal sealed class FixPrConfiguration : IEntityTypeConfiguration<FixPr>
         b.Property(f => f.ChangeSummary).IsRequired();
         b.Property(f => f.Kind).HasConversion(PlatformConverters.SnakeEnum<FixPrKind>()).HasMaxLength(32).IsRequired();
         b.Property(f => f.Status).HasConversion(ColumnConverters.LowerEnum<FixPrStatus>()).HasMaxLength(16).IsRequired();
+        b.Property(f => f.Approver).HasMaxLength(256);
         b.Property(f => f.IdempotencyKey).HasMaxLength(256);
         b.HasOne<Incident>().WithMany().HasForeignKey(f => f.IncidentId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(f => new { f.Repo, f.Number }).IsUnique();

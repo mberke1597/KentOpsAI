@@ -293,6 +293,19 @@ paths:
       parameters: [ { name: range, in: query, required: false, schema: { type: string, enum: [24h, 7d, 30d], default: 24h } } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiUsage' } } } }
+  /bff/map/features:
+    x-status: implemented
+    get:
+      tags: [services]
+      operationId: getMapFeatures
+      summary: Map locations (GeoJSON) with the live status of the service that owns each one.
+      description: |
+        Real coordinates (İBB open data): İSPARK car parks (`park`, service `ispark-payment-service`), Metro İstanbul
+        stations (`station`, `metro-timetable-service`) and signalised junctions (`junction`, `tkm-probe-ingest`).
+        When the owning service is not `ok`, only a stable share of its locations carries that status (a payment incident
+        hits some car parks' terminals, not all); the others stay `ok`.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapFeatureCollection' } } } }
   /bff/chat/sessions:
     x-status: implemented
     post:
@@ -368,7 +381,8 @@ components:
       description: 'ok = no open incident and healthy signals, warn = warning incident or degraded signals, bad = critical incident or service down.'
     UpState:
       type: string
-      enum: [up, partial, down]
+      enum: [up, partial, down, unknown]
+      description: '`unknown` = no telemetry to judge by (the service never reported, or Prometheus is unreachable). It is neutral: it does not turn the status warn or bad.'
     FixPrState:
       type: string
       enum: [waiting, merged, closed]
@@ -416,7 +430,7 @@ components:
       type: object
       required: [percent30d, daily]
       properties:
-        percent30d: { type: number, minimum: 0, maximum: 100 }
+        percent30d: { type: [number, 'null'], minimum: 0, maximum: 100, description: 'Average of the daily points that exist; null when the service has no request data yet (never 0).' }
         daily:
           type: array
           description: 30 daily points, oldest first. `value` is availability percent.
@@ -570,7 +584,7 @@ components:
         upCounts:
           type: object
           required: [up, partial, down]
-          properties: { up: { type: integer }, partial: { type: integer }, down: { type: integer } }
+          properties: { up: { type: integer }, partial: { type: integer }, down: { type: integer }, unknown: { type: integer, description: Services with up state `unknown`. } }
         openIncidents: { type: integer }
         teams: { type: array, items: { $ref: '#/components/schemas/Team' } }
         activeIncidents: { type: array, items: { $ref: '#/components/schemas/IncidentSummary' } }
@@ -975,6 +989,39 @@ components:
         - thisWeek: { opened: 12, closedByAi: 7, closedByTeam: 3, open: 2 }
           weeks: [ { weekStart: '2026-12-07', opened: 120, closed: 110 } ]
           reduction: { alerts: 340, incidents: 10, ratio: 34 }
+    MapFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, const: FeatureCollection }
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, id, geometry, properties]
+            properties:
+              type: { type: string, const: Feature }
+              id: { type: string, examples: ['park-3068'] }
+              geometry:
+                type: object
+                required: [type, coordinates]
+                properties:
+                  type: { type: string, const: Point }
+                  coordinates: { type: array, description: '[longitude, latitude]', minItems: 2, maxItems: 2, items: { type: number } }
+              properties:
+                type: object
+                required: [serviceId, kind, name, status, incidentIds]
+                properties:
+                  serviceId: { type: string }
+                  kind: { type: string, enum: [park, station, junction] }
+                  name: { type: string }
+                  status: { $ref: '#/components/schemas/ServiceStatus' }
+                  incidentIds: { type: array, items: { type: string, format: uuid } }
+                  detail: { type: [string, 'null'] }
+      examples:
+        - type: FeatureCollection
+          features:
+            - { type: Feature, id: 'park-3068', geometry: { type: Point, coordinates: [29.0915, 41.0246] }, properties: { serviceId: ispark-payment-service, kind: park, name: '15 Temmuz Şehitler Meydanı Zeminaltı Otoparkı', status: warn, incidentIds: ['5b0a8d6e-0000-4000-8000-000000000042'], detail: 'ÜMRANİYE, 1029 araçlık kapalı otopark' } }
     AiUsage:
       type: object
       required: [range, model, tokens, requests, gpuSeconds, cost, budget, byAgent, hourly, local]
@@ -985,9 +1032,9 @@ components:
           description: Local models only.
           required: [name, profile, embeddingModel, local]
           properties:
-            name: { type: string, examples: ['qwen2.5:7b'] }
-            profile: { type: string, description: 'e.g. "q4_K_M, 8 GB VRAM, RTX 4070".' }
-            embeddingModel: { type: string, examples: ['bge-m3'] }
+            name: { type: string, description: 'Chat model of the active profile (dev or demo), from the model gateway `/v1/models` and the model-gateway-config ConfigMap. Empty when unknown.', examples: ['qwen2.5:3b'] }
+            profile: { type: string, description: 'Free text from the ConfigMap key MODEL_PROFILE of the active profile, e.g. "q4_K_M, 6 GB VRAM, RTX 4050". Empty when unknown.' }
+            embeddingModel: { type: string, examples: ['nomic-embed-text'] }
             local: { type: boolean, const: true }
         tokens:
           type: object

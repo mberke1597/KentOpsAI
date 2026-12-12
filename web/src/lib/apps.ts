@@ -43,7 +43,8 @@ export type AppView = {
   language: string
   health: ServiceStatus
   upState: UpState
-  availability30d: number
+  /** Lowest 30-day availability of the app's services; null when none of them has data. */
+  availability30d: number | null
   errorRatePct: number
   p95Seconds: number
   openIncidents: number
@@ -74,10 +75,16 @@ const infraLanguages = new Set(['postgresql', 'postgres', 'redis', 'c', 'argo'])
 const langOrder = ['Java', '.NET (C#)', 'Go', 'Python', 'Node.js']
 
 const statusRank: Record<ServiceStatus, number> = { ok: 0, warn: 1, bad: 2 }
-const upRank: Record<UpState, number> = { up: 0, partial: 1, down: 2 }
+const upRank: Record<Exclude<UpState, 'unknown'>, number> = { up: 0, partial: 1, down: 2 }
 
 const worst = <T extends string>(values: T[], rank: Record<T, number>, fallback: T): T =>
   values.reduce((a, b) => (rank[b] > rank[a] ? b : a), fallback)
+
+/** Worst known up state; services without data (`unknown`) do not count, and an app with no data at all is `unknown`. */
+const worstUp = (states: UpState[]): UpState => {
+  const known = states.filter((s): s is Exclude<UpState, 'unknown'> => s !== 'unknown')
+  return known.length ? worst(known, upRank, 'up') : 'unknown'
+}
 
 /** Most common application language of the app's services (ties: first listed). */
 export function primaryLanguage(services: ServiceOverview[]): string {
@@ -98,8 +105,17 @@ export function primaryLanguage(services: ServiceOverview[]): string {
   return languageNames[best] ?? best
 }
 
-const columnMax = (rows: number[][], index: number) => Math.max(...rows.map((r) => r[index] ?? 0))
-const columnMin = (rows: number[][], index: number) => Math.min(...rows.map((r) => r[index] ?? 100))
+/** Merges keyed series (key = ISO timestamp or date, sorted ascending) of several services; a key present in some series is aggregated over those. */
+export function mergeSeries(
+  series: (readonly (readonly [string, number])[])[],
+  pick: (...values: number[]) => number,
+): [string, number][] {
+  const byKey = new Map<string, number[]>()
+  for (const s of series) {
+    for (const [key, value] of s) byKey.set(key, [...(byKey.get(key) ?? []), value])
+  }
+  return [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, values]) => [key, pick(...values)])
+}
 
 /** Aggregates services into apps: worst status, lowest availability, highest error rate and latency. */
 export function buildApps(services: ServiceOverview[], asOf: string): AppView[] {
@@ -108,13 +124,15 @@ export function buildApps(services: ServiceOverview[], asOf: string): AppView[] 
     const own = services.filter((s) => appOfService(s.id) === id)
     if (own.length === 0) return []
     const first = own[0]!
-    const daily = own.map((s) => s.availability.daily.map((d) => d.value))
-    const errors = own.map((s) => s.errorRate.hourly.map((p) => p.value))
-    const latency = own.map((s) => s.latencyP95.hourly.map((p) => p.value))
+    // Services have different amounts of history (and databases have none): merge the series by timestamp / date.
+    const daily = mergeSeries(own.map((s) => s.availability.daily.map((d) => [d.date, d.value] as const)), Math.min)
+    const errors = mergeSeries(own.map((s) => s.errorRate.hourly.map((p) => [p.ts, p.value] as const)), Math.max)
+    const latency = mergeSeries(own.map((s) => s.latencyP95.hourly.map((p) => [p.ts, p.value] as const)), Math.max)
+    const availabilities = own.map((s) => s.availability.percent30d).filter((v): v is number => typeof v === 'number')
     const mttrs = own.map((s) => s.mttrMinutes).filter((m): m is number => typeof m === 'number')
     const external = (refs: { id: string }[]) =>
       refs.map((r) => appOfService(r.id)).filter((a): a is AppId => Boolean(a) && a !== id)
-    const timestamps = first.errorRate.hourly.map((p) => p.ts)
+    const timestamps = errors.map(([ts]) => ts)
     return [
       {
         id,
@@ -123,8 +141,8 @@ export function buildApps(services: ServiceOverview[], asOf: string): AppView[] 
         team: first.teamDisplayName ?? first.team,
         language: primaryLanguage(own),
         health: worst(own.map((s) => s.status), statusRank, 'ok'),
-        upState: worst(own.map((s) => s.up.state), upRank, 'up'),
-        availability30d: Math.min(...own.map((s) => s.availability.percent30d)),
+        upState: worstUp(own.map((s) => s.up.state)),
+        availability30d: availabilities.length ? Math.min(...availabilities) : null,
         errorRatePct: Math.max(...own.map((s) => s.errorRate.now)),
         // Latency is milliseconds on the wire; the dashboard speaks seconds.
         p95Seconds: Math.max(...own.map((s) => s.latencyP95.now)) / 1000,
@@ -135,9 +153,9 @@ export function buildApps(services: ServiceOverview[], asOf: string): AppView[] 
           0,
           Math.round(Math.min(...own.map((s) => asOfMs - Date.parse(s.up.lastCheckAt))) / 1000),
         ),
-        availabilitySeries30d: (daily[0] ?? []).map((_, i) => columnMin(daily, i)),
-        errorRateSeries24h: (errors[0] ?? []).map((_, i) => columnMax(errors, i)),
-        latencySeries24h: (latency[0] ?? []).map((_, i) => columnMax(latency, i) / 1000),
+        availabilitySeries30d: daily.map(([, v]) => v),
+        errorRateSeries24h: errors.map(([, v]) => v),
+        latencySeries24h: latency.map(([, v]) => v / 1000),
         seriesEndsAt: timestamps[timestamps.length - 1] ?? asOf,
         seriesTimestamps: timestamps,
         dependsOn: [...new Set(own.flatMap((s) => external(s.uses)))],
