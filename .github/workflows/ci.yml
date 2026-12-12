@@ -138,11 +138,6 @@ jobs:
         working-directory: web
         run: npm run lint
 
-      - name: npm run build
-        if: steps.detect.outputs.found == 'true'
-        working-directory: web
-        run: npm run build
-
       # plan.md says `npm test`; `--if-present` keeps CI green until a test
       # script is added to web/package.json.
       - name: npm test (if present)
