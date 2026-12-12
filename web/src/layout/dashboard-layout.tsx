@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Outlet, useLocation, useNavigate, useMatch } from 'react-router'
 import { AppShell } from '@astryxdesign/core/AppShell'
@@ -17,6 +17,7 @@ import { groupByLanguage } from '../lib/apps'
 import { appSolid } from '../components/app-icon'
 import { BellGlyph, GridGlyph, LogoGlyph, MoonGlyph, SunGlyph } from '../components/glyphs'
 import { useThemeChoice, type ThemeChoice } from '../components/theme-mode'
+import { isDemo } from '../demo/mode'
 import { dash } from '../i18n/dash'
 import { useOpsHub } from '../realtime/use-ops-hub'
 
@@ -54,6 +55,18 @@ const styles = stylex.create({
   hideNarrow: { display: { default: 'flex', '@media (max-width: 860px)': 'none' } },
 })
 
+/** Presentation mode: running clock, and a plain statement that part of the data is simulated. */
+function LiveClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <>{`● ${dash.liveDemo} · ${clock.format(now)}`}</>
+}
+
+const clock = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'long', timeStyle: 'medium', timeZone: 'Europe/Istanbul' })
+
 function ThemeToggle() {
   const { choice, setChoice } = useThemeChoice()
   const effective: ThemeChoice =
@@ -81,7 +94,8 @@ function Navigation() {
   const match = useMatch('/uygulama/:id')
   const onOverview = useMatch({ path: '/', end: true })
   const onOperator = useLocation().pathname.startsWith('/incidents')
-  const groups = useMemo(() => groupByLanguage(apps.data ?? []), [apps.data])
+  // Ödeme is left out of the menu; its card and table row stay on the overview.
+  const groups = useMemo(() => groupByLanguage((apps.data ?? []).filter((a) => a.id !== 'odeme')), [apps.data])
   return (
     <SideNav
       header={
@@ -163,7 +177,7 @@ function TopBar() {
       endContent={
         <HStack gap={3} align="center">
           <Text type="supporting" color="inherit" xstyle={styles.hideNarrow}>
-            {dash.nowPill}
+            {isDemo ? <LiveClock /> : dash.nowPill}
           </Text>
           <ThemeToggle />
           <Button
