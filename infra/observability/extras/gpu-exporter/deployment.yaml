@@ -1,0 +1,68 @@
+# nvidia_gpu_exporter (utkuozdemir/nvidia_gpu_exporter:1.3.1) for the local GPU, WSL recipe.
+# The host NVIDIA driver is exposed to the container through WSL paths. The container needs privileged mode and the
+# WSL library/driver directories. This is a measured recipe, not a verified one on Docker Desktop Kubernetes.
+# Risk: the image may lack the glibc loader that WSL's nvidia-smi needs. See infra/observability/README.md (fallback).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-exporter
+  labels:
+    app.kubernetes.io/name: gpu-exporter
+    app.kubernetes.io/part-of: kentops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gpu-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gpu-exporter
+        app.kubernetes.io/part-of: kentops
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9835"
+    spec:
+      containers:
+        - name: exporter
+          image: utkuozdemir/nvidia_gpu_exporter:1.3.1
+          args:
+            - --web.listen-address=:9835
+            - --nvidia-smi-command=/usr/lib/wsl/lib/nvidia-smi
+          ports:
+            - name: metrics
+              containerPort: 9835
+          env:
+            - name: LD_LIBRARY_PATH
+              value: /usr/lib/wsl/lib
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: wsl-lib
+              mountPath: /usr/lib/wsl/lib
+              readOnly: true
+            - name: wsl-drivers
+              mountPath: /usr/lib/wsl/drivers
+              readOnly: true
+            - name: dxg
+              mountPath: /dev/dxg
+      volumes:
+        - name: wsl-lib
+          hostPath:
+            path: /usr/lib/wsl/lib
+            type: Directory
+        - name: wsl-drivers
+          hostPath:
+            path: /usr/lib/wsl/drivers
+            type: Directory
+        - name: dxg
+          hostPath:
+            path: /dev/dxg
+            type: CharDevice

@@ -1,0 +1,144 @@
+# Prometheus (chart prometheus-community/prometheus 31.2.0) values for the KentOps observability stack.
+# Server Service "prometheus" (9090), Alertmanager Service "alertmanager" (9093), kube-state-metrics and node-exporter on.
+# Pushgateway is off. Alerting rules below must stay identical to infra/observability/rules/kentops.rules.yml.
+# Apply with: helm upgrade --install prometheus prometheus --repo <repo> --version 31.2.0 -n observability -f this-file
+
+server:
+  # Service name becomes "prometheus" -> http://prometheus.observability.svc:9090
+  fullnameOverride: prometheus
+  service:
+    servicePort: 9090
+  statefulSet:
+    enabled: true
+  # Remote write receiver is used by the OpenTelemetry collector for metrics.
+  extraFlags:
+    - web.enable-remote-write-receiver
+  retention: 24h
+  global:
+    scrape_interval: 10s
+    evaluation_interval: 10s
+  persistentVolume:
+    enabled: true
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+
+configmapReload:
+  prometheus:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: 50m
+        memory: 32Mi
+
+serverFiles:
+  # Mirror of infra/observability/rules/kentops.rules.yml (keep identical).
+  alerting_rules.yml:
+    groups:
+      - name: kentops-infra
+        rules:
+          - alert: NodeHighMemory
+            expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.9
+            for: 5m
+            labels:
+              severity: warning
+              team: platform
+              service: '{{ $labels.instance }}'
+            annotations:
+              summary: "Node bellek kullanımı %90 üzerinde"
+              description: "{{ $labels.instance }} node'unda bellek kullanımı 5 dakikadır %90 üzerinde."
+              runbook_id: RB-INFRA-001
+
+          - alert: PodCrashLooping
+            expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
+            for: 5m
+            labels:
+              severity: warning
+              team: platform
+              service: '{{ $labels.pod }}'
+            annotations:
+              summary: "Pod sık sık yeniden başlatılıyor"
+              description: "{{ $labels.namespace }}/{{ $labels.pod }} container '{{ $labels.container }}' son 15 dakikada 3'ten fazla yeniden başladı."
+              runbook_id: RB-INFRA-002
+
+          - alert: PrometheusTargetDown
+            expr: up == 0
+            for: 3m
+            labels:
+              severity: critical
+              team: platform
+              service: '{{ $labels.job }}'
+            annotations:
+              summary: "Prometheus hedefine ulaşılamıyor"
+              description: "{{ $labels.job }} işinin {{ $labels.instance }} hedefi 3 dakikadır erişilemez."
+              runbook_id: RB-INFRA-003
+
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  enabled: true
+  # Docker Desktop node: the host root filesystem mount is not needed (and is not reliable here).
+  hostRootFsMount:
+    enabled: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+prometheus-pushgateway:
+  enabled: false
+
+alertmanager:
+  enabled: true
+  fullnameOverride: alertmanager
+  persistence:
+    enabled: true
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  configmapReload:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: 50m
+        memory: 32Mi
+  config:
+    route:
+      receiver: kentops-bff
+      group_by:
+        - alertname
+        - service
+      group_wait: 5s
+      group_interval: 10s
+      repeat_interval: 1h
+    receivers:
+      - name: kentops-bff
+        webhook_configs:
+          # 404 until the BFF exposes /internal/alerts/alertmanager (accepted by plan).
+          - url: http://bff.kentops.svc:8080/internal/alerts/alertmanager
+            send_resolved: true

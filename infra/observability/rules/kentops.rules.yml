@@ -1,0 +1,41 @@
+# Readable source of the KentOps Prometheus alerting rules.
+# This exact content is mirrored under serverFiles."alerting_rules.yml" in values/prometheus.yaml
+# (keep both identical; see infra/observability/README.md).
+groups:
+  - name: kentops-infra
+    rules:
+      - alert: NodeHighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          service: '{{ $labels.instance }}'
+        annotations:
+          summary: "Node bellek kullanımı %90 üzerinde"
+          description: "{{ $labels.instance }} node'unda bellek kullanımı 5 dakikadır %90 üzerinde."
+          runbook_id: RB-INFRA-001
+
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+          service: '{{ $labels.pod }}'
+        annotations:
+          summary: "Pod sık sık yeniden başlatılıyor"
+          description: "{{ $labels.namespace }}/{{ $labels.pod }} container '{{ $labels.container }}' son 15 dakikada 3'ten fazla yeniden başladı."
+          runbook_id: RB-INFRA-002
+
+      - alert: PrometheusTargetDown
+        expr: up == 0
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          service: '{{ $labels.job }}'
+        annotations:
+          summary: "Prometheus hedefine ulaşılamıyor"
+          description: "{{ $labels.job }} işinin {{ $labels.instance }} hedefi 3 dakikadır erişilemez."
+          runbook_id: RB-INFRA-003

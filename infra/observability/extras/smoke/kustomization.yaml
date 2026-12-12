@@ -1,0 +1,10 @@
+# End-to-end smoke test for the observability stack. NOT part of extras/: applied only by steps/30-obs.ps1 -RunSmoke.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: observability
+
+resources:
+  - telemetrygen-job.yaml
+  - smoke-verify-job.yaml
+  - networkpolicy.yaml

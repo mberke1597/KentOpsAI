@@ -1,0 +1,16 @@
+# Kustomize component that turns the Grafana dashboard JSON files in this directory into a ConfigMap.
+# Lives next to the JSON files (not in extras/) because kustomize refuses to read files outside its own root.
+# The grafana sidecar picks up ConfigMaps labelled grafana_dashboard=1 in the observability namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+configMapGenerator:
+  - name: grafana-dashboard-kentops-infra
+    files:
+      - kentops-infra.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+        app.kubernetes.io/name: grafana
+        app.kubernetes.io/part-of: kentops
