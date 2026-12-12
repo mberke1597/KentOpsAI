@@ -86,7 +86,20 @@ try {
     [void](Invoke-Curl -Url 'http://127.0.0.1:18080/chaos/reset' -Method 'POST')
     Start-Sleep -Seconds 2
     $baseline = @{}
-    foreach ($i in Get-IncidentList) { $baseline[$i.id] = $true }
+    $newest = [DateTimeOffset]::MinValue
+    foreach ($i in Get-IncidentList) {
+        $baseline[$i.id] = $true
+        $u = [DateTimeOffset]::Parse($i.updatedAt)
+        if ($u -gt $newest) { $newest = $u }
+    }
+    # The agent groups alerts of one service for 60 s; a leak injected right after a previous run would be
+    # attached to that older incident instead of opening a new one. Wait until the window has passed.
+    $age = ([DateTimeOffset]::UtcNow - $newest).TotalSeconds
+    if ($age -lt 75) {
+        $wait = [int](75 - $age)
+        Write-Info "latest incident is only $([int]$age)s old; waiting ${wait}s so the 60 s grouping window expires"
+        Start-Sleep -Seconds $wait
+    }
     Write-Info "existing incidents: $($baseline.Count)"
 
     Write-Step 'inject: POST /chaos/leak'
