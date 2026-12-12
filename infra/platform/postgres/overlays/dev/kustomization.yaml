@@ -1,0 +1,16 @@
+# Dev overlay (laptop, RTX 4050 6 GB): embedding profile nomic-embed-text, dimension 768.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data
+resources:
+  - ../../base
+configMapGenerator:
+  - name: kentops-embedding
+    literals:
+      - EMBED_DIM=768
+      - EMBED_MODEL=nomic-embed-text
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: kentops

@@ -1,0 +1,48 @@
+# One-shot Job that verifies redis: auth, AOF enabled, and a Streams round trip (XADD, XGROUP, XREADGROUP, XACK).
+# Delete-then-apply is done by 20-data.ps1 because Jobs are immutable. Finished Jobs are GC'd after 600 s.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: redis-smoke
+  labels:
+    app.kubernetes.io/name: redis-smoke
+    app.kubernetes.io/part-of: kentops
+    kentops.io/role: smoke
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-smoke
+        app.kubernetes.io/part-of: kentops
+        kentops.io/role: smoke
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: smoke
+          image: redis:7
+          command: ["sh", "/smoke/smoke.sh"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: REDIS_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: smoke-script
+              mountPath: /smoke
+              readOnly: true
+      volumes:
+        - name: smoke-script
+          configMap:
+            name: redis-smoke-script

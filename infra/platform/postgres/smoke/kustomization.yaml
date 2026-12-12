@@ -1,0 +1,15 @@
+# Postgres smoke test (NOT part of base). Applied by 20-data.ps1 after postgres is ready.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data
+resources:
+  - job.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: postgres-smoke-script
+    files:
+      - smoke.sh
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/part-of: kentops

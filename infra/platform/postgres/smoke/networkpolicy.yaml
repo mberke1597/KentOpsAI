@@ -1,0 +1,23 @@
+# Lets the postgres smoke Job (pods labelled kentops.io/role=smoke) reach postgres:5432.
+# DNS is covered by allow-dns from the bootstrap branch.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-smoke-egress
+  labels:
+    app.kubernetes.io/part-of: kentops
+    kentops.io/role: smoke
+spec:
+  podSelector:
+    matchLabels:
+      kentops.io/role: smoke
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432

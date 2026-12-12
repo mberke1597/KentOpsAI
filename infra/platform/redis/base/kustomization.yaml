@@ -1,0 +1,8 @@
+# Kustomize base for Redis 7 (namespace kentops, Streams + SignalR backplane). Profile independent.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - statefulset.yaml
+  - service.yaml
+  - networkpolicy.yaml
