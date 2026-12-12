@@ -109,7 +109,7 @@ export function AgentsPanel() {
     if (u) {
       own.push(
         { id: 'model-gateway', name: dash.agents.gateway.name, tag: dash.agents.platform, text: dash.agents.gateway.text, skills: ['redact_pii'], state: 'running', lastRunAt: asOf, tasks: u.requests },
-        { id: 'local-model', name: `Yerel model (${u.model.name})`, tag: dash.agents.platform, text: dash.agents.model.text, skills: [], state: 'running', lastRunAt: asOf, tasks: u.requests },
+        { id: 'local-model', name: u.model.name ? `Yerel model (${u.model.name})` : 'Yerel model', tag: dash.agents.platform, text: dash.agents.model.text, skills: [], state: 'running', lastRunAt: asOf, tasks: u.requests },
       )
     }
     return own

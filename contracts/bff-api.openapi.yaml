@@ -368,7 +368,8 @@ components:
       description: 'ok = no open incident and healthy signals, warn = warning incident or degraded signals, bad = critical incident or service down.'
     UpState:
       type: string
-      enum: [up, partial, down]
+      enum: [up, partial, down, unknown]
+      description: '`unknown` = no telemetry to judge by (the service never reported, or Prometheus is unreachable). It is neutral: it does not turn the status warn or bad.'
     FixPrState:
       type: string
       enum: [waiting, merged, closed]
@@ -570,7 +571,7 @@ components:
         upCounts:
           type: object
           required: [up, partial, down]
-          properties: { up: { type: integer }, partial: { type: integer }, down: { type: integer } }
+          properties: { up: { type: integer }, partial: { type: integer }, down: { type: integer }, unknown: { type: integer, description: Services with up state `unknown`. } }
         openIncidents: { type: integer }
         teams: { type: array, items: { $ref: '#/components/schemas/Team' } }
         activeIncidents: { type: array, items: { $ref: '#/components/schemas/IncidentSummary' } }
@@ -985,9 +986,9 @@ components:
           description: Local models only.
           required: [name, profile, embeddingModel, local]
           properties:
-            name: { type: string, examples: ['qwen2.5:7b'] }
-            profile: { type: string, description: 'e.g. "q4_K_M, 8 GB VRAM, RTX 4070".' }
-            embeddingModel: { type: string, examples: ['bge-m3'] }
+            name: { type: string, description: 'Chat model of the active profile (dev or demo), from the model gateway `/v1/models` and the model-gateway-config ConfigMap. Empty when unknown.', examples: ['qwen2.5:3b'] }
+            profile: { type: string, description: 'Free text from the ConfigMap key MODEL_PROFILE of the active profile, e.g. "q4_K_M, 6 GB VRAM, RTX 4050". Empty when unknown.' }
+            embeddingModel: { type: string, examples: ['nomic-embed-text'] }
             local: { type: boolean, const: true }
         tokens:
           type: object

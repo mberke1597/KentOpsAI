@@ -42,7 +42,7 @@ export const dash = {
   },
   status: {
     health: { ok: 'Sağlıklı', warn: 'Dikkat', bad: 'Kesinti' } satisfies Record<ServiceStatus, string>,
-    up: { up: 'Ayakta', partial: 'Kısmen ayakta', down: 'Çöktü' } satisfies Record<UpState, string>,
+    up: { up: 'Ayakta', partial: 'Kısmen ayakta', down: 'Çöktü', unknown: 'Veri yok' } satisfies Record<UpState, string>,
     summary: {
       ok: 'Her şey yolunda',
       warn: 'Dikkat gerekiyor',

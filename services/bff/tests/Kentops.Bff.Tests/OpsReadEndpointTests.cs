@@ -161,9 +161,10 @@ public sealed class OpsReadEndpointTests : IDisposable
         // Order matters: the first rule whose text matches wins.
         p.OnInstant("increase(http_server_request_duration_seconds_count{http_response_status_code", FakePrometheusClient.Service("odeme-api", 1200));
         p.OnInstant("histogram_quantile", FakePrometheusClient.Service("odeme-api", 2400));
-        p.OnInstant("time() - timestamp", FakePrometheusClient.Service("odeme-api", 1), FakePrometheusClient.Service("odeme-web", 1), FakePrometheusClient.Service("odeme-db", 1));
-        p.OnInstant("max by (service_name) (timestamp", FakePrometheusClient.Service("odeme-api", lastSeen), FakePrometheusClient.Service("odeme-web", lastSeen), FakePrometheusClient.Service("odeme-db", lastSeen));
-        p.OnInstant("count by (service_name) (http_server_request_duration_seconds_count)", FakePrometheusClient.Service("odeme-api", 2), FakePrometheusClient.Service("odeme-web", 1), FakePrometheusClient.Service("odeme-db", 1));
+        p.OnInstant("time() - (max by", FakePrometheusClient.Service("odeme-api", 1), FakePrometheusClient.Service("odeme-web", 1), FakePrometheusClient.Service("odeme-db", 1));
+        p.OnInstant("max by (service_name) (max by", FakePrometheusClient.Service("odeme-api", lastSeen), FakePrometheusClient.Service("odeme-web", lastSeen), FakePrometheusClient.Service("odeme-db", lastSeen));
+        p.OnInstant("last_over_time", FakePrometheusClient.Service("odeme-api", 1), FakePrometheusClient.Service("odeme-web", 1), FakePrometheusClient.Service("odeme-db", 1), FakePrometheusClient.Service("odeme-silent", 1));
+        p.OnInstant("count by (service_name) (max by", FakePrometheusClient.Service("odeme-api", 2), FakePrometheusClient.Service("odeme-web", 1), FakePrometheusClient.Service("odeme-db", 1));
         p.OnInstant("kentops_llm_external_calls_total", FakePrometheusClient.Labelled(0));
         p.OnInstant("kentops_llm_requests_total", FakePrometheusClient.Labelled(96, ("agent", "monitoring"), ("model", "qwen2.5:7b")));
         p.OnInstant("kentops_llm_tokens_total", FakePrometheusClient.Labelled(180000, ("agent", "monitoring"), ("model", "qwen2.5:7b"), ("direction", "prompt")), FakePrometheusClient.Labelled(22000, ("agent", "monitoring"), ("model", "qwen2.5:7b"), ("direction", "completion")));
@@ -333,7 +334,7 @@ public sealed class OpsReadEndpointTests : IDisposable
         // Database facts stay; metric fields fall back.
         var api = await GetAsync("/bff/services/odeme-api");
         Assert.Equal("bad", api.GetProperty("status").GetString());
-        Assert.Equal("down", api.GetProperty("up").GetProperty("state").GetString());
+        Assert.Equal("unknown", api.GetProperty("up").GetProperty("state").GetString());   // metric source unreachable: unknown, never down
         Assert.Equal(0, api.GetProperty("errorRate").GetProperty("now").GetDouble());
         Assert.Empty(api.GetProperty("errorRate").GetProperty("hourly").EnumerateArray());
 

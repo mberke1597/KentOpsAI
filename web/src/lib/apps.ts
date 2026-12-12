@@ -75,10 +75,16 @@ const infraLanguages = new Set(['postgresql', 'postgres', 'redis', 'c', 'argo'])
 const langOrder = ['Java', '.NET (C#)', 'Go', 'Python', 'Node.js']
 
 const statusRank: Record<ServiceStatus, number> = { ok: 0, warn: 1, bad: 2 }
-const upRank: Record<UpState, number> = { up: 0, partial: 1, down: 2 }
+const upRank: Record<Exclude<UpState, 'unknown'>, number> = { up: 0, partial: 1, down: 2 }
 
 const worst = <T extends string>(values: T[], rank: Record<T, number>, fallback: T): T =>
   values.reduce((a, b) => (rank[b] > rank[a] ? b : a), fallback)
+
+/** Worst known up state; services without data (`unknown`) do not count, and an app with no data at all is `unknown`. */
+const worstUp = (states: UpState[]): UpState => {
+  const known = states.filter((s): s is Exclude<UpState, 'unknown'> => s !== 'unknown')
+  return known.length ? worst(known, upRank, 'up') : 'unknown'
+}
 
 /** Most common application language of the app's services (ties: first listed). */
 export function primaryLanguage(services: ServiceOverview[]): string {
@@ -124,7 +130,7 @@ export function buildApps(services: ServiceOverview[], asOf: string): AppView[] 
         team: first.teamDisplayName ?? first.team,
         language: primaryLanguage(own),
         health: worst(own.map((s) => s.status), statusRank, 'ok'),
-        upState: worst(own.map((s) => s.up.state), upRank, 'up'),
+        upState: worstUp(own.map((s) => s.up.state)),
         availability30d: Math.min(...own.map((s) => s.availability.percent30d)),
         errorRatePct: Math.max(...own.map((s) => s.errorRate.now)),
         // Latency is milliseconds on the wire; the dashboard speaks seconds.

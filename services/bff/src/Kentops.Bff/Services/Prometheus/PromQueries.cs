@@ -43,8 +43,8 @@ public static class PromQueries
     /// <summary>Instances seen in the last 5 minutes per service.</summary>
     public static string InstancesTotal => $"count by (service_name) ({LastSeenPerInstance})";
 
-    /// <summary>Instances that reported in the last 60 seconds per service.</summary>
-    public static string InstancesUp => $"count by (service_name) ((time() - ({LastSeenPerInstance})) < 60)";
+    /// <summary>Instances that reported in the last 120 seconds (loggen pushes every 15 s) per service.</summary>
+    public static string InstancesUp => $"count by (service_name) ((time() - ({LastSeenPerInstance})) < 120)";
 
     /// <summary>
     /// Services that reported anything in the last day. A service that is in the topology but absent here has no telemetry at

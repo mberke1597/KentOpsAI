@@ -16,7 +16,7 @@ import { HealthLabel } from '../../components/health-label'
 import { QueryBoundary } from '../../components/query-boundary'
 import { Sparkline } from '../../charts'
 import { dash } from '../../i18n/dash'
-import { formatNumber, formatPercent } from '../../lib/format'
+import { formatNumber, formatPercent, formatTokens } from '../../lib/format'
 import { groupByLanguage } from '../../lib/apps'
 import { LanguageTag } from '../../components/language-tag'
 
@@ -36,6 +36,7 @@ const styles = stylex.create({
   up: { backgroundColor: 'var(--kentops-up-bg)', color: 'var(--kentops-ok)' },
   part: { backgroundColor: 'var(--kentops-part-bg)', color: 'var(--kentops-warn)' },
   down: { backgroundColor: 'var(--kentops-down-bg)', color: 'var(--kentops-bad)' },
+  unknown: { backgroundColor: 'color-mix(in srgb, currentColor 8%, transparent)', color: 'inherit' },
   wave: {
     position: 'relative',
     color: 'var(--kentops-on-solid)',
@@ -55,7 +56,7 @@ const styles = stylex.create({
   glyph: { opacity: 0.85, marginInlineStart: 'auto', flexShrink: 0 },
 })
 
-const upStyle: Record<UpState, StyleXStyles> = { up: styles.up, partial: styles.part, down: styles.down }
+const upStyle: Record<UpState, StyleXStyles> = { up: styles.up, partial: styles.part, down: styles.down, unknown: styles.unknown }
 
 function AppCard({ app }: { app: AppView }) {
   const upText = dash.status.up[app.upState]
@@ -195,7 +196,7 @@ export function SummaryTiles() {
       {usage.data ? (
         <Tile
           tone="tile3"
-          value={dash.tiles.aiTokens(formatNumber(usage.data.tokens.total / 1_000_000, 2) + ' milyon')}
+          value={dash.tiles.aiTokens(formatTokens(usage.data.tokens.total))}
           title={dash.tiles.ai}
           note={dash.tiles.aiNote(
             formatNumber(usage.data.gpuSeconds / 3600, 0),
