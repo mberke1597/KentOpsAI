@@ -19,7 +19,7 @@ Example: `ai/fix-3f6b1d8e-image-revert`.
 
 ## Title
 `[KentOps AI] <service>: <short change in Turkish> (INC-<number, 4 digits>)`
-Examples: `[KentOps AI] odeme-api: image 1.4.2 -> 1.4.1 geri al (INC-0042)`, `[KentOps AI] otopark-api: DB_POOL_MAX 20 -> 50 (INC-0057)`.
+Examples: `[KentOps AI] odeme-api: image 1.4.2 -> 1.4.1 geri al (INC-0042)`, `[KentOps AI] ispark-park-service: DB_POOL_MAX 20 -> 50 (INC-0057)`.
 
 ## Body (Turkish, Markdown, these headings in this order)
 ```

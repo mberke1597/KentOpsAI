@@ -220,7 +220,7 @@ def test_metro_scenarios_in_follow(tmp_path):
     advance(f, clock, 8 * 60)
     texts = [r["body"] for r in sender.recs]
     assert any("ops-feed event received line=M7" in t for t in texts)
-    assert all(r["res"]["service.namespace"] == "metro-digital" and r["res"]["kentops.team"] == "ulasim" for r in sender.recs)
+    assert all(r["res"]["service.namespace"] == "metro-digital" and r["res"]["kentops.team"] == "metro" for r in sender.recs)
     assert f._handle("start", "F", {"duration_min": 4}, clock.now())[0] == 200
     advance(f, clock, 10 * 60)
     assert any("3.4.0" in r["body"] and "Rolling update" in r["body"] for r in sender.recs)

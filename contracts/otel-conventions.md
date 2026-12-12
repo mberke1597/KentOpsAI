@@ -20,7 +20,7 @@ via remote write, logs in Loki via native OTLP.
 `loggen/` keeps its own names: `service.name` is `ispark-*`, `istanbulkart-*` or `metro-*`, and `service.namespace` is
 `ispark`, `istanbulkart` or `metro-digital` (not `demo-city`). That is a deliberate decision: the contracts follow loggen, not the
 other way round. Every service is listed in `topology.yaml` with a `namespace` field. loggen adds the attributes above as
-**additional** resource attributes: `kentops.team` (`otopark|odeme|ulasim`), `kentops.service_type`, `kentops.synthetic=true`
+**additional** resource attributes: `kentops.team` (`odeme|ispark|istanbulkart|metro|traffic|environment`), `kentops.service_type`, `kentops.synthetic=true`
 and `deployment.environment=demo`. Alert rules and dashboards that select by team should match on `kentops_team`, and on
 `service_namespace=~"demo-city|ispark|istanbulkart|metro-digital"` when they need "all city apps". `k8s.*` resource attributes
 stay fictional (`ispark-prod` etc.).
@@ -63,7 +63,7 @@ v1 is additive over v0 (nothing above changed). The rules below are binding for 
 for Berke's alert rules and dashboards, and for what Mirac's agents may rely on.
 
 ### Team and service ids
-`kentops.team` is one of `odeme`, `otopark`, `ulasim`, `vatandas`, `su` (list and display names in `topology.yaml` under `teams`).
+`kentops.team` is one of `odeme`, `ispark`, `istanbulkart`, `metro`, `traffic`, `environment` (list and display names in `topology.yaml` under `teams`).
 `service.name` must exist in `topology.yaml`; an unknown service is shown as "bilinmeyen servis" and cannot be correlated.
 `service.version` equals the image tag in `infra/city-manifests/<app>/kustomization.yaml`; the BFF compares it with deploy events.
 

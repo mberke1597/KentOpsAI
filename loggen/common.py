@@ -230,25 +230,28 @@ def send_otlp(recs, endpoint, batch=2000, max_span_s=30, retries=5, sleep=time.s
 # Sözleşmenin (contracts/otel-conventions.md) istediği alanlar EK öznitelik olarak eklenir. Kayıt üretimi (Rng akışı) etkilenmez:
 # zenginleştirme, kayıt üretildikten sonra uygulanır.
 TEAMS = {
-    # service.name -> (kentops.team, kentops.service_type)
-    "ispark-mobile-bff": ("otopark", "api"), "ispark-park-service": ("otopark", "api"),
-    "ispark-payment-service": ("odeme", "api"), "ispark-occupancy-sync": ("otopark", "worker"),
-    "ispark-postgres": ("otopark", "db"), "ispark-cicd": ("otopark", "worker"),
-    "istanbulkart-mobile-api": ("ulasim", "api"), "istanbulkart-qr-service": ("ulasim", "api"),
-    "istanbulkart-wallet-service": ("odeme", "api"), "istanbulkart-topup-service": ("odeme", "api"),
-    "istanbulkart-redis": ("ulasim", "db"), "istanbulkart-postgres": ("ulasim", "db"),
-    "istanbulkart-cicd": ("ulasim", "worker"), "istanbulkart-settlement-job": ("odeme", "worker"),
-    "istanbulkart-reconcile-job": ("odeme", "worker"),
-    "metro-mobile-api": ("ulasim", "api"), "metro-timetable-service": ("ulasim", "api"),
-    "metro-status-service": ("ulasim", "api"), "metro-push-service": ("ulasim", "worker"),
-    "metro-postgres": ("ulasim", "db"), "metro-redis": ("ulasim", "db"),
-    "metro-cicd": ("ulasim", "worker"), "metro-equipment-sync": ("ulasim", "worker"),
-    "tkm-webapi": ("ulasim", "api"), "tkm-index-calculator": ("ulasim", "worker"),
-    "tkm-probe-ingest": ("ulasim", "worker"), "tkm-signal-gw": ("ulasim", "gateway"),
-    "tkm-netmon": ("ulasim", "worker"), "tkm-postgres": ("ulasim", "db"),
+    # service.name -> (kentops.team, kentops.service_type). Takım adı = loggen uygulama adı (contracts/topology.yaml `teams`).
+    "ispark-mobile-bff": ("ispark", "api"), "ispark-park-service": ("ispark", "api"),
+    "ispark-payment-service": ("ispark", "api"), "ispark-occupancy-sync": ("ispark", "worker"),
+    "ispark-postgres": ("ispark", "db"), "ispark-cicd": ("ispark", "worker"),
+    "istanbulkart-mobile-api": ("istanbulkart", "api"), "istanbulkart-qr-service": ("istanbulkart", "api"),
+    "istanbulkart-wallet-service": ("istanbulkart", "api"), "istanbulkart-topup-service": ("istanbulkart", "api"),
+    "istanbulkart-redis": ("istanbulkart", "db"), "istanbulkart-postgres": ("istanbulkart", "db"),
+    "istanbulkart-cicd": ("istanbulkart", "worker"), "istanbulkart-settlement-job": ("istanbulkart", "worker"),
+    "istanbulkart-reconcile-job": ("istanbulkart", "worker"),
+    "metro-mobile-api": ("metro", "api"), "metro-timetable-service": ("metro", "api"),
+    "metro-status-service": ("metro", "api"), "metro-push-service": ("metro", "worker"),
+    "metro-postgres": ("metro", "db"), "metro-redis": ("metro", "db"),
+    "metro-cicd": ("metro", "worker"), "metro-equipment-sync": ("metro", "worker"),
+    "tkm-webapi": ("traffic", "api"), "tkm-index-calculator": ("traffic", "worker"),
+    "tkm-probe-ingest": ("traffic", "worker"), "tkm-signal-gw": ("traffic", "gateway"),
+    "tkm-netmon": ("traffic", "worker"), "tkm-postgres": ("traffic", "db"),
+    "env-aqi-api": ("environment", "api"), "env-aqi-calculator": ("environment", "worker"),
+    "env-station-ingest": ("environment", "worker"), "env-advisory-service": ("environment", "worker"),
+    "env-postgres": ("environment", "db"), "env-cicd": ("environment", "worker"),
 }
 # generate_metro.py için ön ek tabanlı yedek eşleme (follow modu yok, yalnızca --contract-attrs)
-TEAM_PREFIX = (("metro-", "ulasim"), ("tkm-", "ulasim"), ("ispark-", "otopark"), ("istanbulkart-", "ulasim"))
+TEAM_PREFIX = (("metro-", "metro"), ("tkm-", "traffic"), ("ispark-", "ispark"), ("istanbulkart-", "istanbulkart"), ("env-", "environment"))
 
 
 def team_of(svc):
