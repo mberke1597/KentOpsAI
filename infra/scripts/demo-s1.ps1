@@ -128,7 +128,7 @@ try {
     Mark 'alerts firing' ($firing -join ', ')
     $incident = Wait-Until {
         foreach ($i in ((Invoke-CurlExe -Url 'http://kentops.localhost/bff/incidents' -HostName 'kentops.localhost') | ConvertFrom-Json)) {
-            if (-not $baseline.ContainsKey($i.id) -and $i.latestAnalysis -and $i.latestAnalysis.plainSummaryTr) { return $i } } } $AlertTimeoutSec 3
+            if (($i.services -contains 'odeme-api') -and -not $i.resolvedAt -and $i.latestAnalysis -and $i.latestAnalysis.plainSummaryTr) { return $i } } } $AlertTimeoutSec 3
     if (-not $incident) { throw 'no new incident with analysis' }
     Mark "incident INC-$($incident.number) with analysis" ("confidence {0:P0}" -f [double]$incident.latestAnalysis.confidence)
     Write-Info ("analysis: " + $incident.latestAnalysis.plainSummaryTr)
@@ -140,9 +140,12 @@ try {
         '--image', 'kentops/stub-odeme', '--from-tag', '1.4.2', '--to-tag', '1.4.1',
         '--hypothesis', 'odeme-api 1.4.2 surumundeki baglanti sizintisi veritabani baglanti havuzunu tuketiyor. 1.4.2 deploy''u alarmlardan hemen once yapildi.',
         '--confidence', ([string]([math]::Max([double]$incident.latestAnalysis.confidence, 0.5))))
+    $env:PYTHONPATH = $agentsDir
     Push-Location $agentsDir
-    try { $prJson = (& py -3.12 -P @cli) -join "`n" } finally { Pop-Location; $env:GITEA_BOT_TOKEN = $null }
-    $pr = ($prJson -split "`n" | Where-Object { $_ -like '{*' } | Select-Object -Last 1) | ConvertFrom-Json
+    try { $prJson = (& py -3.12 -P @cli) -join "`n" } finally { Pop-Location; $env:GITEA_BOT_TOKEN = $null; $env:PYTHONPATH = $null }
+    $prLine = ($prJson -split "`n" | Where-Object { $_ -like '{*' } | Select-Object -Last 1)
+    if (-not $prLine) { throw "fix PR was not created: $prJson" }
+    $pr = $prLine | ConvertFrom-Json
     if (-not $pr.number) { throw "fix PR was not created: $prJson" }
     Mark "fix PR #$($pr.number) opened by kentops-bot" $pr.url
 
