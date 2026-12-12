@@ -29,11 +29,11 @@ function renderAt(path: string) {
 
 describe('buildApps', () => {
   const apps = buildApps(services, '2026-12-12T11:30:30.000Z')
-  it('derives the five apps from service prefixes', () => {
-    expect(apps.map((a) => a.id).sort()).toEqual(['istanbulkart', 'ispark', 'metro', 'odeme', 'trafik'].sort())
+  it('derives the four apps from service prefixes', () => {
+    expect(apps.map((a) => a.id).sort()).toEqual(['istanbulkart', 'ispark', 'metro', 'trafik'].sort())
   })
   it('takes the worst status per app', () => {
-    expect(apps.find((a) => a.id === 'odeme')?.health).toBe('bad')
+    expect(apps.find((a) => a.id === 'ispark')?.health).toBe('warn')
   })
   it('groups by language', () => {
     expect(groupByLanguage(apps).map((g) => g.language)).toEqual(['Java', '.NET (C#)', 'Go'])
@@ -48,8 +48,8 @@ describe('executive dashboard routes', () => {
   })
 
   it('renders a per-app tab', async () => {
-    renderAt('/uygulama/odeme')
-    expect(await screen.findByText('%98,71')).toBeInTheDocument()
+    renderAt('/uygulama/ispark')
+    expect(await screen.findByText('%99,71')).toBeInTheDocument()
   })
 
   it('toggles the theme', async () => {
