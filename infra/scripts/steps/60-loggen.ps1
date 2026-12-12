@@ -23,5 +23,5 @@ Invoke-Kustomize "$script:RepoRoot\infra\platform\loggen"
 Wait-Rollout -Namespace demo-city -Kind deployment -Name loggen -TimeoutSec $TimeoutSec
 
 Write-Info "Control API (cluster-internal): kubectl --context docker-desktop -n demo-city port-forward svc/loggen-control 18081:8081"
-Write-Info "  GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels   (ports: 8081 ispark, 8082 istanbulkart, 8083 metro)"
+Write-Info "  GET /scenarios, POST /scenarios/{id}/start|stop   (ports: 8081 ispark, 8082 istanbulkart, 8083 metro, 8084 traffic). Etiketler: kubectl exec deploy/loggen -c <app> -- cat /var/run/loggen/<app>.jsonl"
 Write-Step "loggen: done"
