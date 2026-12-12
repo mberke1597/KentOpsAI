@@ -1,5 +1,6 @@
 using Kentops.Bff.Auth;
 using Kentops.Bff.Domain.Model;
+using Kentops.Bff.Endpoints;
 using Kentops.Bff.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 
@@ -86,7 +87,11 @@ public sealed class InternalAuditMiddleware(RequestDelegate next, ILogger<Intern
         {
             return header.Length > MaxActorLength ? header[..MaxActorLength] : header;
         }
-        return context.Request.Path.Equals(AlertmanagerPath, StringComparison.OrdinalIgnoreCase) ? "alertmanager" : "unknown";
+        var path = context.Request.Path;
+        if (path.Equals(AlertmanagerPath, StringComparison.OrdinalIgnoreCase)) return "alertmanager";
+        if (path.Equals(WebhookEndpoints.GiteaPath, StringComparison.OrdinalIgnoreCase)) return "gitea";
+        if (path.Equals(WebhookEndpoints.ArgoCdPath, StringComparison.OrdinalIgnoreCase)) return "argocd";
+        return "unknown";
     }
 
     /// <summary>Reads the incident id from /internal/incidents/{id}/... or /bff/incidents/{id}/... (path based, so it does not depend on routing state).</summary>
