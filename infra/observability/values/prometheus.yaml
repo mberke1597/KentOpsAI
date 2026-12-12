@@ -80,6 +80,45 @@ serverFiles:
               description: "{{ $labels.job }} işinin {{ $labels.instance }} hedefi 3 dakikadır erişilemez."
               runbook_id: RB-INFRA-003
 
+      - name: demo-city
+        rules:
+          - alert: OdemeDbPoolSaturation
+            expr: 'max(db_client_connection_count{service_name="odeme-api",db_client_connection_state="used"}) / max(db_client_connection_max{service_name="odeme-api"}) > 0.9'
+            for: 15s
+            labels:
+              severity: critical
+              team: odeme
+              service: odeme-api
+              service_type: api
+            annotations:
+              summary: "Ödeme veritabanı bağlantı havuzu %90 üzerinde dolu"
+              description: "odeme-api bağlantı havuzunun kullanım oranı {{ $value | humanizePercentage }} ve 15 saniyedir %90 üzerinde. Yeni ödemeler 503 alabilir."
+              runbook_id: RB-ODEME-001
+          - alert: OdemeHighErrorRate
+            expr: 'sum(rate(http_server_request_duration_seconds_count{service_name="odeme-api",http_response_status_code=~"5.."}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name="odeme-api"}[1m])) > 0.1'
+            for: 30s
+            labels:
+              severity: warning
+              team: odeme
+              service: odeme-api
+              service_type: api
+            annotations:
+              summary: "odeme-api 5xx hata oranı %10 üzerinde"
+              description: "odeme-api son 1 dakikada gelen isteklerin {{ $value | humanizePercentage }} kadarını 5xx ile yanıtladı."
+              runbook_id: RB-ODEME-002
+          - alert: OdemeLatencyHigh
+            expr: 'histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name="odeme-api"}[1m]))) > 1'
+            for: 30s
+            labels:
+              severity: warning
+              team: odeme
+              service: odeme-api
+              service_type: api
+            annotations:
+              summary: "odeme-api p95 gecikmesi 1 saniyenin üzerinde"
+              description: "odeme-api isteklerinin p95 gecikmesi son 1 dakikada {{ $value | humanizeDuration }} seviyesinde."
+              runbook_id: RB-ODEME-003
+
 kube-state-metrics:
   enabled: true
   resources:
