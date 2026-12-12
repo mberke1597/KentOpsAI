@@ -1,6 +1,5 @@
-# Kustomize base: NVIDIA device plugin DaemonSet plus its time-slicing ConfigMap (kube-system).
+# Kustomize base: NVIDIA device plugin DaemonSet (kube-system). Time-slicing is NOT enabled: see README.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - time-slicing-configmap.yaml
   - daemonset.yaml

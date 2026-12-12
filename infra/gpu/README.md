@@ -7,7 +7,7 @@
 ## Contents
 
 - `nvidia-device-plugin/base/`: DaemonSet `nvidia-device-plugin-daemonset` (kube-system, image `nvcr.io/nvidia/k8s-device-plugin:v0.20.2`)
-  plus the time-slicing ConfigMap `nvidia-device-plugin-config` (one GPU advertised as 2 `nvidia.com/gpu`: Ollama and gpu-exporter).
+  (Time-slicing is NOT enabled: with the replicas-2 ConfigMap the node advertised nvidia.com/gpu: 0 on Docker Desktop WSL, measured 2026-12-12; the file time-slicing-configmap.yaml is kept only as an unapplied reference. The gpu-exporter does not request nvidia.com/gpu and reads the GPU through hostPath instead.)
 - `nvidia-device-plugin/overlays/wsl` (default): WSL driver access for Docker Desktop (see below).
 - `nvidia-device-plugin/overlays/nvidia-runtime`: alternative for a node whose default runtime is nvidia. Needs a
   RuntimeClass named `nvidia`. Not used by `scripts/steps/40-ai.ps1`.
@@ -46,6 +46,5 @@ kubectl get nodes -o jsonpath="{.items[0].status.allocatable.nvidia\.com/gpu}"
 
 - `allowPrivilegeEscalation: true` is set in the wsl patch on purpose: Kubernetes rejects `privileged: true` together with
   `allowPrivilegeEscalation: false`.
-- The time-slicing config (replicas 2) is in the base, so both overlays use it. Its exact effect on the WSL node is
-  **to verify at apply time** (check that the node reports `nvidia.com/gpu: 2`).
+- Time-slicing is disabled: the replicas-2 config (time-slicing-configmap.yaml, not part of the kustomization) made the WSL node report nvidia.com/gpu 0.
 - Pod requests and limits are small because the Docker Desktop VM has about 10.7 GiB RAM and 14 CPUs.

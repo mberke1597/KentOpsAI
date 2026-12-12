@@ -31,8 +31,6 @@ spec:
           env:
             - name: FAIL_ON_INIT_ERROR
               value: "false"
-            - name: CONFIG_FILE
-              value: /etc/nvidia-device-plugin/config.yaml
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -47,12 +45,7 @@ spec:
           volumeMounts:
             - name: device-plugin
               mountPath: /var/lib/kubelet/device-plugins
-            - name: time-slicing-config
-              mountPath: /etc/nvidia-device-plugin
       volumes:
         - name: device-plugin
           hostPath:
             path: /var/lib/kubelet/device-plugins
-        - name: time-slicing-config
-          configMap:
-            name: nvidia-device-plugin-config
