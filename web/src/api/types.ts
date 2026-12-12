@@ -76,7 +76,8 @@ export type ServiceOverview = {
   synthetic: boolean
   status: ServiceStatus
   up: UpInfo
-  availability: { percent30d: number; daily: DailyPoint[] }
+  /** percent30d is null while there is no data to average (never 0). */
+  availability: { percent30d: number | null; daily: DailyPoint[] }
   errorRate: HourlySeries
   latencyP95: HourlySeries
   openIncidents: number

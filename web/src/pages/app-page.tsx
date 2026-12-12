@@ -18,7 +18,7 @@ import { Panel } from '../components/panel'
 import { QueryBoundary } from '../components/query-boundary'
 import { dash } from '../i18n/dash'
 import { appConfig, appOfService, appsOfIncident, isAppId, type AppId, type AppView } from '../lib/apps'
-import { formatNumber, formatPercent, hourLabel } from '../lib/format'
+import { formatAvailability, formatNumber, formatPercent, hourLabel } from '../lib/format'
 import { DependencyGraph } from '../map/dependency-graph'
 import { MapPanel } from '../map/map-panel'
 import { TwoColumns } from './overview/sections'
@@ -102,7 +102,7 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
   const xLabels = app.seriesTimestamps.map(hourLabel)
   const errBad = app.errorRatePct > 5
   const latBad = app.p95Seconds > 3
-  const availOk = app.availability30d >= 99.9
+  const availOk = app.availability30d === null || app.availability30d >= 99.9
   const first = mine[0]
   const note = first ? (first.summaryTr ?? first.title) : dash.app.allGood
   return (
@@ -110,7 +110,7 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
       <Hero app={app} note={note} />
       <VStack xstyle={styles.kpis}>
         <Kpi
-          value={formatPercent(app.availability30d)}
+          value={formatAvailability(app.availability30d)}
           label={dash.app.kpiAvail}
           note={availOk ? dash.app.kpiAvailGood : dash.app.kpiAvailBad}
           isBad={!availOk}
@@ -133,6 +133,7 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
           note={dash.app.kpiMttrNote}
         />
       </VStack>
+      {app.errorRateSeries24h.length < 24 ? <Text type="supporting">{dash.app.collecting}</Text> : null}
       <TwoColumns>
         <Panel id="hata" title={errBad ? dash.app.errTitleBad : dash.app.errTitleGood} note={dash.app.errSub}>
           <AreaChart values={app.errorRateSeries24h} xLabels={xLabels} color={color} unit="%" label={dash.app.chartErr} />

@@ -417,7 +417,7 @@ components:
       type: object
       required: [percent30d, daily]
       properties:
-        percent30d: { type: number, minimum: 0, maximum: 100 }
+        percent30d: { type: [number, 'null'], minimum: 0, maximum: 100, description: 'Average of the daily points that exist; null when the service has no request data yet (never 0).' }
         daily:
           type: array
           description: 30 daily points, oldest first. `value` is availability percent.

@@ -34,7 +34,7 @@ public sealed record UpInfoDto(string State, DateTimeOffset LastCheckAt, int? In
 
 public sealed record DailyPointDto(DateOnly Date, double Value);
 
-public sealed record AvailabilityDto(double Percent30d, IReadOnlyList<DailyPointDto> Daily);
+public sealed record AvailabilityDto(double? Percent30d, IReadOnlyList<DailyPointDto> Daily);
 
 public sealed record SeriesPointDto(DateTimeOffset Ts, double Value);
 

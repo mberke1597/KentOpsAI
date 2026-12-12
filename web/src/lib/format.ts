@@ -7,6 +7,9 @@ export { formatNumber }
 export const formatTokens = (n: number) =>
   n >= 1_000_000 ? `${formatNumber(n / 1_000_000, 2)} milyon` : n >= 1000 ? `${formatNumber(n / 1000, 1)} bin` : formatNumber(n, 0)
 
+/** Availability for display: a missing value is "Veri yok", never 0. */
+export const formatAvailability = (value: number | null) => (value === null ? 'Veri yok' : formatPercent(value))
+
 export const formatPercent = (value: number, decimals = 2) => `%${formatNumber(value, decimals)}`
 
 const dateTime = new Intl.DateTimeFormat('tr-TR', {

@@ -82,7 +82,9 @@ public sealed class ServiceMetricsReader(IPrometheusClient prometheus)
     {
         var hourEnd = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero);
         var hourStart = hourEnd.AddHours(-23);
-        var dayEnd = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
+        // Daily points are 24-hour windows ending at the point. The last window ends at the current hour, so a service with
+        // only a few hours of data already has a value; days without data stay out of the series (no zero fill).
+        var dayEnd = hourEnd;
         var dayStart = dayEnd.AddDays(-29);
 
         var errorNow = prometheus.InstantAsync(PromQueries.ErrorRatePercent, cancellationToken);

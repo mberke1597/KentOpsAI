@@ -16,7 +16,7 @@ import { HealthLabel } from '../../components/health-label'
 import { QueryBoundary } from '../../components/query-boundary'
 import { Sparkline } from '../../charts'
 import { dash } from '../../i18n/dash'
-import { formatNumber, formatPercent, formatTokens } from '../../lib/format'
+import { formatAvailability, formatNumber, formatTokens } from '../../lib/format'
 import { groupByLanguage } from '../../lib/apps'
 import { LanguageTag } from '../../components/language-tag'
 
@@ -60,8 +60,9 @@ const upStyle: Record<UpState, StyleXStyles> = { up: styles.up, partial: styles.
 
 function AppCard({ app }: { app: AppView }) {
   const upText = dash.status.up[app.upState]
-  const min = Math.min(...app.availabilitySeries30d)
-  const max = Math.max(...app.availabilitySeries30d)
+  const hasSeries = app.availabilitySeries30d.length > 0
+  const min = hasSeries ? Math.min(...app.availabilitySeries30d) : null
+  const max = hasSeries ? Math.max(...app.availabilitySeries30d) : null
   return (
     <ClickableCard
       href={`/uygulama/${app.id}`}
@@ -86,7 +87,7 @@ function AppCard({ app }: { app: AppView }) {
           </VStack>
           <VStack xstyle={styles.right} hAlign="end">
             <Text size="3xl" hasTabularNumbers>
-              {formatPercent(app.availability30d)}
+              {formatAvailability(app.availability30d)}
             </Text>
             <Text type="supporting" size="2xs">
               {dash.card.availability}
@@ -96,10 +97,10 @@ function AppCard({ app }: { app: AppView }) {
         <VStack xstyle={[styles.wave, appSolid[app.id]]}>
           <VStack xstyle={styles.right} hAlign="end">
             <Text type="inherit" size="2xs">
-              {`${dash.card.minDay}: ${formatPercent(min)}`}
+              {`${dash.card.minDay}: ${formatAvailability(min)}`}
             </Text>
             <Text type="inherit" size="2xs">
-              {`${dash.card.maxDay}: ${formatPercent(max)}`}
+              {`${dash.card.maxDay}: ${formatAvailability(max)}`}
             </Text>
           </VStack>
           <Sparkline values={app.availabilitySeries30d.slice(-14)} label={dash.card.sparkLabel} stroke="currentColor" />

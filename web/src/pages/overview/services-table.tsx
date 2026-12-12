@@ -11,7 +11,7 @@ import { LanguageTag } from '../../components/language-tag'
 import { Panel } from '../../components/panel'
 import { QueryBoundary } from '../../components/query-boundary'
 import { dash } from '../../i18n/dash'
-import { formatPercent } from '../../lib/format'
+import { formatAvailability } from '../../lib/format'
 import { groupByLanguage, type AppView } from '../../lib/apps'
 
 /** Tiny bar strip of the last 12 hours; bars above 5 percent errors turn red. */
@@ -88,7 +88,7 @@ export function ServicesTable() {
                       key: 'availability30d',
                       header: dash.services.colAvail,
                       align: 'end',
-                      renderCell: (app) => <Text hasTabularNumbers>{formatPercent(app.availability30d)}</Text>,
+                      renderCell: (app) => <Text hasTabularNumbers>{formatAvailability(app.availability30d)}</Text>,
                     },
                     { key: 'errorRateSeries24h', header: dash.services.colErrors, renderCell: (app) => <ErrorBars app={app} /> },
                     {

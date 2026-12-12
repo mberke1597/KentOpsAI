@@ -296,7 +296,7 @@ public sealed class OpsReadService(
 
             var daily = metrics.AvailabilityDaily.TryGetValue(service.Id, out var days) ? days : Array.Empty<DailyPointDto>();
             var availability = new AvailabilityDto(
-                daily.Count == 0 ? 0 : Round(daily.Average(d => d.Value)),
+                daily.Count == 0 ? null : Round(daily.Average(d => d.Value)),
                 daily);
 
             var resolvedRecent = catalog.Incidents
