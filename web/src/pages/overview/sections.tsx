@@ -25,6 +25,7 @@ import { DonutChart, GroupedBarChart, TrendChart } from '../../charts'
 import { FixList, IncidentList, KnowledgeList } from '../../components/lists'
 import { Panel } from '../../components/panel'
 import { QueryBoundary } from '../../components/query-boundary'
+import { isDemo } from '../../demo/mode'
 import { dash } from '../../i18n/dash'
 import { formatNumber, minutesBetween, weekLabels } from '../../lib/format'
 
@@ -255,10 +256,10 @@ export function buildMetrics(kpis: Kpis): Metric[] {
   const ai = col((w) => w.aiResponseSeconds)
   const f = (v: number, d: number) => formatNumber(v, d)
   return [
-    { key: 'cozum', name: 'Çözüm süresi', unit: ' dk', decimals: 0, values: mttr, headline: `Çözüm süresi ${n} haftada ${f(first(mttr), 0)} dakikadan ${f(last(mttr), 0)} dakikaya ${last(mttr) <= first(mttr) ? 'indi' : 'çıktı'}` },
-    { key: 'fark', name: 'Fark etme süresi', unit: ' dk', decimals: 1, values: ttd, headline: `Sorunlar bu hafta ${f(last(ttd), 1)} dakikada fark edildi, geçen hafta ${f(ttd[n - 2] ?? 0, 1)} dakikaydı` },
-    { key: 'olay', name: 'Olay sayısı', unit: '', decimals: 0, values: inc, headline: `Haftalık olay sayısı ${f(first(inc), 0)}’dan ${f(last(inc), 0)}’e ${last(inc) <= first(inc) ? 'düştü' : 'çıktı'}` },
-    { key: 'ai', name: 'Yapay zekâ yanıt süresi', unit: ' sn', decimals: 1, values: ai, headline: last(ai) <= first(ai) ? 'Yapay zekâ her hafta biraz daha hızlı yanıt veriyor' : 'Yapay zekâ yanıt süresi uzadı' },
+    { key: 'cozum', name: 'Çözüm süresi', unit: ' dk', decimals: 0, values: mttr, headline: `Çözüm süresi ${isDemo ? 'bugün' : `${n} haftada`} ${f(first(mttr), 0)} dakikadan ${f(last(mttr), 0)} dakikaya ${last(mttr) <= first(mttr) ? 'indi' : 'çıktı'}` },
+    { key: 'fark', name: 'Fark etme süresi', unit: ' dk', decimals: 1, values: ttd, headline: `Sorunlar ${isDemo ? 'şu an' : 'bu hafta'} ${f(last(ttd), 1)} dakikada fark edildi, ${isDemo ? 'bir saat önce' : 'geçen hafta'} ${f(ttd[n - 2] ?? 0, 1)} dakikaydı` },
+    { key: 'olay', name: 'Olay sayısı', unit: '', decimals: 0, values: inc, headline: isDemo ? `Şu anki saatte ${f(last(inc), 0)} olay var` : `Haftalık olay sayısı ${f(first(inc), 0)}’dan ${f(last(inc), 0)}’e ${last(inc) <= first(inc) ? 'düştü' : 'çıktı'}` },
+    { key: 'ai', name: 'Yapay zekâ yanıt süresi', unit: ' sn', decimals: 1, values: ai, headline: last(ai) <= first(ai) ? isDemo ? 'Yapay zekâ gün içinde daha hızlı yanıt veriyor' : 'Yapay zekâ her hafta biraz daha hızlı yanıt veriyor' : 'Yapay zekâ yanıt süresi uzadı' },
   ]
 }
 

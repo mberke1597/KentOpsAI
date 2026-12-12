@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { buildApps, type AppView } from '../lib/apps'
 import { getJson, listIncidents } from './client'
+import { demoAgents, demoAiUsage, demoAlarms, demoKpis, demoServices, demoSummary } from '../demo/live'
+import { DEMO_REFRESH_MS, isDemo } from '../demo/mode'
 import type {
   AgentStatus,
   AiUsage,
@@ -25,40 +27,44 @@ export const dashKey = 'dash'
 export const resourceKey = (resource: string) => [dashKey, resource] as const
 
 const get =
-  <T>(path: string) =>
-  (signal?: AbortSignal) =>
-    getJson(path, signal) as Promise<T>
+  <T>(path: string, demo?: (real: T, now: number) => T) =>
+  async (signal?: AbortSignal) => {
+    const real = (await getJson(path, signal)) as T
+    return isDemo && demo ? demo(real, Date.now()) : real
+  }
+
+const live = isDemo ? { refetchInterval: DEMO_REFRESH_MS } : {}
 
 export const dashApi = {
-  overview: get<Overview>('/bff/overview'),
-  summary: get<ExecutiveSummary>('/bff/summary'),
-  services: get<ServiceOverview[]>('/bff/services'),
+  overview: get<Overview>('/bff/overview', (real, now) => ({ ...real, generatedAt: new Date(now).toISOString() })),
+  summary: get<ExecutiveSummary>('/bff/summary', demoSummary),
+  services: get<ServiceOverview[]>('/bff/services', demoServices),
   fixPrs: get<FixPr[]>('/bff/fix-prs'),
   skillCards: get<SkillCardSummary[]>('/bff/skill-cards'),
-  agents: get<AgentStatus[]>('/bff/agents'),
-  kpis: get<Kpis>('/bff/stats/kpis?weeks=8'),
-  alarms: get<AlarmStats>('/bff/stats/alarms?weeks=8'),
-  aiUsage: get<AiUsage>('/bff/stats/ai-usage?range=30d'),
+  agents: get<AgentStatus[]>('/bff/agents', demoAgents),
+  kpis: get<Kpis>('/bff/stats/kpis?weeks=8', demoKpis),
+  alarms: get<AlarmStats>('/bff/stats/alarms?weeks=8', demoAlarms),
+  aiUsage: get<AiUsage>(`/bff/stats/ai-usage?range=${isDemo ? '24h' : '30d'}`, demoAiUsage),
   mapFeatures: get<MapFeatureCollection>('/bff/map/features'),
   topology: get<Topology>('/bff/services/topology'),
 }
 
 export const useOverview = () =>
-  useQuery({ queryKey: resourceKey('overview'), queryFn: ({ signal }) => dashApi.overview(signal) })
+  useQuery({ ...live, queryKey: resourceKey('overview'), queryFn: ({ signal }) => dashApi.overview(signal) })
 export const useSummary = () =>
-  useQuery({ queryKey: resourceKey('summary'), queryFn: ({ signal }) => dashApi.summary(signal) })
+  useQuery({ ...live, queryKey: resourceKey('summary'), queryFn: ({ signal }) => dashApi.summary(signal) })
 export const useServices = () =>
-  useQuery({ queryKey: resourceKey('services'), queryFn: ({ signal }) => dashApi.services(signal) })
-export const useFixPrs = () => useQuery({ queryKey: resourceKey('fix-prs'), queryFn: ({ signal }) => dashApi.fixPrs(signal) })
+  useQuery({ ...live, queryKey: resourceKey('services'), queryFn: ({ signal }) => dashApi.services(signal) })
+export const useFixPrs = () => useQuery({ ...live, queryKey: resourceKey('fix-prs'), queryFn: ({ signal }) => dashApi.fixPrs(signal) })
 export const useSkillCards = () =>
-  useQuery({ queryKey: resourceKey('skill-cards'), queryFn: ({ signal }) => dashApi.skillCards(signal) })
+  useQuery({ ...live, queryKey: resourceKey('skill-cards'), queryFn: ({ signal }) => dashApi.skillCards(signal) })
 export const useAgents = () =>
-  useQuery({ queryKey: resourceKey('agents'), queryFn: ({ signal }) => dashApi.agents(signal) })
-export const useKpis = () => useQuery({ queryKey: resourceKey('kpis'), queryFn: ({ signal }) => dashApi.kpis(signal) })
+  useQuery({ ...live, queryKey: resourceKey('agents'), queryFn: ({ signal }) => dashApi.agents(signal) })
+export const useKpis = () => useQuery({ ...live, queryKey: resourceKey('kpis'), queryFn: ({ signal }) => dashApi.kpis(signal) })
 export const useAlarmStats = () =>
-  useQuery({ queryKey: resourceKey('alarms'), queryFn: ({ signal }) => dashApi.alarms(signal) })
+  useQuery({ ...live, queryKey: resourceKey('alarms'), queryFn: ({ signal }) => dashApi.alarms(signal) })
 export const useAiUsage = () =>
-  useQuery({ queryKey: resourceKey('ai-usage'), queryFn: ({ signal }) => dashApi.aiUsage(signal) })
+  useQuery({ ...live, queryKey: resourceKey('ai-usage'), queryFn: ({ signal }) => dashApi.aiUsage(signal) })
 
 /** Minimal query shape shared by useQuery results and the derived app list. */
 export interface QueryLike<T> {
@@ -87,6 +93,7 @@ export function useApps(): QueryLike<AppView[]> {
 /** Open (not resolved) incidents; shares its key with the operator page, so hub events refresh both. */
 export const useOpenIncidents = () =>
   useQuery({
+    ...live,
     queryKey: ['incidents'],
     queryFn: ({ signal }) => listIncidents(signal),
     select: (list: IncidentSummary[]) => list.filter((incident) => incident.status !== 'resolved'),
@@ -99,4 +106,4 @@ export function useFallbackNow(): string {
 export const useMapFeatures = () =>
   useQuery({ queryKey: resourceKey('map'), queryFn: ({ signal }) => dashApi.mapFeatures(signal) })
 export const useTopology = () =>
-  useQuery({ queryKey: resourceKey('topology'), queryFn: ({ signal }) => dashApi.topology(signal) })
+  useQuery({ ...live, queryKey: resourceKey('topology'), queryFn: ({ signal }) => dashApi.topology(signal) })
