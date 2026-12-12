@@ -536,6 +536,11 @@ namespace Kentops.Bff.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Approver")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("approver");
+
                     b.Property<string>("Branch")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -565,6 +570,10 @@ namespace Kentops.Bff.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("MergedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("merged_at");
 
                     b.Property<int>("Number")
                         .HasColumnType("integer")

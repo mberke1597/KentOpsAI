@@ -101,7 +101,7 @@ public sealed class ArgoCdWebhookService(KentOpsDbContext db, TimeProvider clock
         var alreadySynced = await db.Deployments.AnyAsync(
             d => d.Service == app
                 && d.Source == DeploymentSource.Argocd
-                && d.DeployedAt >= fix.UpdatedAt
+                && d.DeployedAt >= (fix.MergedAt ?? fix.UpdatedAt)
                 && d.DeployedAt < deployedAt,
             cancellationToken);
         if (alreadySynced)
@@ -118,7 +118,7 @@ public sealed class ArgoCdWebhookService(KentOpsDbContext db, TimeProvider clock
             IncidentEventV1.From(incident) with { Sync = new SyncBlock(app, revision, notification.Health?.Trim()) },
             now));
 
-        var resolved = await TryResolveAsync(incident, now, cancellationToken);
+        var resolved = await new IncidentResolver(db).TryResolveAsync(incident, now, syncJustRecorded: true, cancellationToken);
         await SaveAsync(cancellationToken);
         return new WebhookResultDto("synced", resolved ? "incident_resolved" : null);
     }
@@ -135,43 +135,16 @@ public sealed class ArgoCdWebhookService(KentOpsDbContext db, TimeProvider clock
         var candidates = await (from f in db.FixPrs
                                 join i in db.Incidents on f.IncidentId equals i.Id
                                 where f.Status == FixPrStatus.Merged
-                                    && f.UpdatedAt <= deployedAt
+                                    && (f.MergedAt ?? f.UpdatedAt) <= deployedAt
                                     && i.Status != IncidentStatus.Resolved
                                 select new { Fix = f, Incident = i })
             .ToListAsync(cancellationToken);
 
         var match = candidates
             .Where(c => c.Fix.Service is { } service ? service == app : c.Incident.Services.Contains(app))
-            .OrderByDescending(c => c.Fix.UpdatedAt)
+            .OrderByDescending(c => c.Fix.MergedAt ?? c.Fix.UpdatedAt)
             .FirstOrDefault();
         return match is null ? null : (match.Fix, match.Incident);
-    }
-
-    /// <summary>Resolves the incident only when it has linked alerts and all of them are resolved; otherwise nothing changes.</summary>
-    private async Task<bool> TryResolveAsync(Incident incident, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var alertStatuses = await (from l in db.IncidentAlerts
-                                   join a in db.Alerts on l.AlertId equals a.Id
-                                   where l.IncidentId == incident.Id
-                                   select a.Status)
-            .ToListAsync(cancellationToken);
-        if (alertStatuses.Count == 0
-            || alertStatuses.Any(s => s != AlertStatus.Resolved)
-            || !IncidentStatusRules.CanTransition(incident.Status, IncidentStatus.Resolved))
-        {
-            return false;
-        }
-
-        incident.Status = IncidentStatus.Resolved;
-        incident.ResolvedAt = now;
-        incident.Touch(now);
-        db.Outbox.Add(OutboxMessageFactory.Create(
-            StreamNames.IncidentsEvents,
-            StreamSchemas.IncidentEvent,
-            StreamSchemas.IncidentResolved,
-            IncidentEventV1.From(incident),
-            now));
-        return true;
     }
 
     private Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);

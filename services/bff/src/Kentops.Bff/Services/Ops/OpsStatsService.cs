@@ -11,6 +11,7 @@ public sealed class OpsStatsService(
     OpsCatalogReader catalogReader,
     IPrometheusClient prometheus,
     IOptions<AiUsageOptions> aiOptions,
+    IGatewayModels gatewayModels,
     TimeProvider clock)
 {
     public async Task<KpisDto> GetKpisAsync(int weeks, CancellationToken cancellationToken)
@@ -90,7 +91,10 @@ public sealed class OpsStatsService(
             days == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromDays(1),
             cancellationToken);
 
-        await Task.WhenAll(requests, tokens, gpu, pii, external, hourly);
+        var served = gatewayModels.ListAsync(cancellationToken);
+
+        await Task.WhenAll(requests, tokens, gpu, pii, external, hourly, served);
+        var (chatModel, embeddingModel) = AiModelResolver.Resolve(options, served.Result);
 
         var requestRows = requests.Result ?? Array.Empty<PromSample>();
         var tokenRows = tokens.Result ?? Array.Empty<PromSample>();
@@ -120,7 +124,7 @@ public sealed class OpsStatsService(
 
         return new AiUsageDto(
             Range: range,
-            Model: new AiModelDto(options.ModelName, options.ModelProfile, options.EmbeddingModel, true),
+            Model: new AiModelDto(chatModel, options.ModelProfile, embeddingModel, true),
             Tokens: new AiTokensDto(promptTokens, completionTokens, promptTokens + completionTokens),
             Requests: requestRows.Sum(s => s.Value),
             GpuSeconds: gpuSeconds,

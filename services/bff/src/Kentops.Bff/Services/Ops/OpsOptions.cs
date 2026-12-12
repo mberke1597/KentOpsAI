@@ -3,6 +3,7 @@ namespace Kentops.Bff.Services.Ops;
 /// <summary>
 /// AI usage settings (`AiUsage` section, env AiUsage__*). The cost is NOTIONAL: GPU seconds x a configured TRY rate.
 /// No money is billed and no external pricing is used; local inference has no real cost.
+/// The model fields (ModelName, ModelProfile, EmbeddingModel) are filled from the active profile's ConfigMap by the Deployment.
 /// </summary>
 public sealed class AiUsageOptions
 {
@@ -14,9 +15,11 @@ public sealed class AiUsageOptions
     /// <summary>Configured GPU-second budget per 30 days. A range gets the prorated share of it.</summary>
     public double BudgetGpuSecondsPerMonth { get; set; } = 108000;
 
-    public string ModelName { get; set; } = "qwen2.5:7b";
-    public string ModelProfile { get; set; } = "q4_K_M, 8 GB VRAM, RTX 4070";
-    public string EmbeddingModel { get; set; } = "bge-m3";
+    // No defaults on purpose: the active profile decides (infra/platform/model-gateway/overlays/<dev|demo>, ConfigMap
+    // model-gateway-config: CHAT_MODEL, EMBED_MODEL, MODEL_PROFILE), and the gateway's /v1/models says what is served.
+    public string ModelName { get; set; } = string.Empty;
+    public string ModelProfile { get; set; } = string.Empty;
+    public string EmbeddingModel { get; set; } = string.Empty;
 }
 
 /// <summary>One AI agent known to the platform (contracts/bff-api.openapi.yaml, AgentStatus).</summary>

@@ -17,6 +17,13 @@ public static class OpsReadRegistration
         services.AddHttpClient<IPrometheusClient, PrometheusClient>((sp, http) =>
             http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<PrometheusOptions>>().Value.TimeoutSeconds + 1));
 
+        services.Configure<Kentops.Bff.Domain.Knowledge.ModelGatewayOptions>(configuration.GetSection(Kentops.Bff.Domain.Knowledge.ModelGatewayOptions.SectionName));
+        services.AddHttpClient<IGatewayModels, GatewayModelsClient>((sp, http) =>
+        {
+            http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<Kentops.Bff.Domain.Knowledge.ModelGatewayOptions>>().Value.Url);
+            http.Timeout = TimeSpan.FromSeconds(5);
+        });
+
         services.AddScoped<OpsCatalogReader>();
         services.AddScoped<ServiceMetricsReader>();
         services.AddScoped<OpsReadService>();

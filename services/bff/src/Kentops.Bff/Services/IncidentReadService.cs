@@ -354,11 +354,11 @@ public sealed class IncidentReadService(KentOpsDbContext db)
         f.IncidentId,
         incident?.Number,
         PublicFixPrState(f.Status),
-        Approver: null,
+        Approver: f.Status == FixPrStatus.Merged ? f.Approver : null,
         f.Url,
         f.ChangeSummary,
         f.CreatedAt,
-        MergedAt: f.Status == FixPrStatus.Merged ? f.UpdatedAt : null,
+        MergedAt: f.Status == FixPrStatus.Merged ? f.MergedAt ?? f.UpdatedAt : null,
         ClosedAt: f.Status == FixPrStatus.Closed ? f.UpdatedAt : null,
         SyncedAt: null);
 
@@ -416,7 +416,7 @@ public sealed class IncidentReadService(KentOpsDbContext db)
             entries.Add(new(fixPr.CreatedAt, "fix_pr_opened", $"Düzeltme PR'ı açıldı: #{fixPr.Number}", fixPr.ChangeSummary, "ai"));
             if (fixPr.Status == FixPrStatus.Merged)
             {
-                entries.Add(new(fixPr.UpdatedAt, "fix_pr_merged", $"Düzeltme PR'ı birleştirildi: #{fixPr.Number}", null, "operator"));
+                entries.Add(new(fixPr.MergedAt ?? fixPr.UpdatedAt, "fix_pr_merged", $"Düzeltme PR'ı birleştirildi: #{fixPr.Number}", fixPr.Approver is { } who ? $"Onaylayan: {who}" : null, "operator"));
             }
         }
         if (incident.ResolvedAt is { } resolvedAt)

@@ -7,7 +7,7 @@ namespace Kentops.Bff.Services.Ops;
 
 public sealed record ServiceCountsDto(int Total, int Ok, int Warn, int Bad);
 
-public sealed record UpCountsDto(int Up, int Partial, int Down);
+public sealed record UpCountsDto(int Up, int Partial, int Down, int Unknown = 0);
 
 public sealed record KpiValueDto(double? Value, double? Previous, string Unit);
 
@@ -130,6 +130,7 @@ public sealed record FixPrDto(
     Guid IncidentId,
     int IncidentNumber,
     string State,
+    string? Approver,
     string Url,
     string? ChangeSummary,
     DateTimeOffset CreatedAt,
@@ -192,7 +193,7 @@ public sealed record SummaryItemDto(string Id, string Tone, string TextTr, Guid?
 
 public sealed record ExecutiveSummaryDto(DateTimeOffset GeneratedAt, string GeneratedBy, IReadOnlyList<SummaryItemDto> Items);
 
-/// <summary>Fix PR as the dashboard lists it. `approver` is not stored (no column), so it is not sent.</summary>
+/// <summary>Fix PR states of the dashboard (contract FixPrState).</summary>
 public static class FixPrStates
 {
     public const string Waiting = "waiting";

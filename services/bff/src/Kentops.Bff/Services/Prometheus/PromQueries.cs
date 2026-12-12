@@ -12,6 +12,16 @@ public static class PromQueries
     private const string Requests5xx = "http_server_request_duration_seconds_count{http_response_status_code=~\"5..\"}";
     private const string Buckets = "http_server_request_duration_seconds_bucket";
 
+    /// <summary>
+    /// `process.cpu.utilization` (contracts/otel-conventions.md, required for every service). It is the liveness signal of
+    /// services that do not serve HTTP (databases, workers) and of any service that has not served a request yet.
+    /// </summary>
+    private const string Cpu = "process_cpu_utilization_ratio";
+
+    /// <summary>Unix seconds of the newest sample per instance (request or CPU series), looking back at most 5 minutes.</summary>
+    private const string LastSeenPerInstance =
+        $"max by (service_name, service_instance_id) (timestamp({Requests}) or timestamp({Cpu}))";
+
     /// <summary>Error ratio as a fraction (0..1) per service, over 5 minutes.</summary>
     public static string ErrorRatio =>
         $"(sum by (service_name) (rate({Requests5xx}[5m])) or sum by (service_name) (rate({Requests}[5m])) * 0)"
@@ -27,14 +37,21 @@ public static class PromQueries
     /// <summary>Daily availability in percent: share of 1-minute samples where the 5xx ratio stays below 5 %. Use with a daily range step.</summary>
     public static string AvailabilityPercentDaily => $"100 * avg_over_time((({ErrorRatio}) < bool 0.05)[1d:1m])";
 
-    /// <summary>Unix seconds of the last request sample per service (the "last seen" signal).</summary>
-    public static string LastSeen => $"max by (service_name) (timestamp({Requests}))";
+    /// <summary>Unix seconds of the last sample per service (the "last seen" signal).</summary>
+    public static string LastSeen => $"max by (service_name) ({LastSeenPerInstance})";
 
-    /// <summary>Instances (series) seen in the last 5 minutes per service.</summary>
-    public static string InstancesTotal => $"count by (service_name) ({Requests})";
+    /// <summary>Instances seen in the last 5 minutes per service.</summary>
+    public static string InstancesTotal => $"count by (service_name) ({LastSeenPerInstance})";
 
     /// <summary>Instances that reported in the last 60 seconds per service.</summary>
-    public static string InstancesUp => $"count by (service_name) ((time() - timestamp({Requests})) < 60)";
+    public static string InstancesUp => $"count by (service_name) ((time() - ({LastSeenPerInstance})) < 60)";
+
+    /// <summary>
+    /// Services that reported anything in the last day. A service that is in the topology but absent here has no telemetry at
+    /// all (up state unknown); one that is present here but silent now is down.
+    /// </summary>
+    public static string SeenLastDay =>
+        $"count by (service_name) (last_over_time({Requests}[1d]) or last_over_time({Cpu}[1d]))";
 
     /// <summary>Failed requests in the last hour per service. Used as the users-affected estimate.</summary>
     public static string Failed1h => $"sum by (service_name) (increase({Requests5xx}[1h]))";

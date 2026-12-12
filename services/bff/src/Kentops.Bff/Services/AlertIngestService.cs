@@ -26,6 +26,7 @@ public sealed record NormalizedAlert(
 /// Dedupe key: (fingerprint, startsAt). A repeated firing alert is not stored or published again.
 /// A resolved alert updates the stored row and is published with the same alertId.
 /// Events go through the outbox (same SaveChanges as the alert rows), see OutboxPublisher.
+/// After alerts resolve, the incidents they belong to are checked for resolution (IncidentResolver).
 /// </summary>
 public sealed class AlertIngestService(KentOpsDbContext db, TimeProvider clock)
 {
@@ -123,6 +124,36 @@ public sealed class AlertIngestService(KentOpsDbContext db, TimeProvider clock)
             db.Outbox.Add(OutboxMessageFactory.Create(StreamNames.AlertsIn, StreamSchemas.Alert, type, AlertV1.From(alert), now));
         }
         await db.SaveChangesAsync(cancellationToken);
+        await ResolveIncidentsAsync(events.Where(e => e.Type == StreamSchemas.AlertResolved).Select(e => e.Alert.Id).ToList(), now, cancellationToken);
+    }
+
+    /// <summary>
+    /// The last resolved alert of an incident may complete its resolution (see <see cref="IncidentResolver"/>). Runs after the
+    /// alert rows are saved, so the resolver sees the new statuses.
+    /// </summary>
+    private async Task ResolveIncidentsAsync(IReadOnlyList<Guid> resolvedAlertIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (resolvedAlertIds.Count == 0)
+        {
+            return;
+        }
+
+        var incidents = await (from l in db.IncidentAlerts
+                               join i in db.Incidents on l.IncidentId equals i.Id
+                               where resolvedAlertIds.Contains(l.AlertId) && i.Status != IncidentStatus.Resolved
+                               select i)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var resolver = new IncidentResolver(db);
+        var any = false;
+        foreach (var incident in incidents)
+        {
+            any |= await resolver.TryResolveAsync(incident, now, syncJustRecorded: false, cancellationToken);
+        }
+        if (any)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private static Alert NewAlert(NormalizedAlert incoming, DateTimeOffset startsAt, DateTimeOffset now) => new()

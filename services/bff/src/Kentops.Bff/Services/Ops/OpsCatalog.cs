@@ -57,6 +57,7 @@ public sealed record ServiceMetrics(
     IReadOnlyDictionary<string, double> ErrorPercentNow,
     IReadOnlyDictionary<string, double> LatencyP95MsNow,
     IReadOnlyDictionary<string, long> LastSeenUnix,
+    IReadOnlySet<string> SeenLastDay,
     IReadOnlyDictionary<string, int> InstancesUp,
     IReadOnlyDictionary<string, int> InstancesTotal,
     IReadOnlyDictionary<string, double> Failed1h,
@@ -66,7 +67,7 @@ public sealed record ServiceMetrics(
 {
     public static ServiceMetrics Unavailable { get; } = new(
         false,
-        Empty<double>(), Empty<double>(), Empty<long>(),
+        Empty<double>(), Empty<double>(), Empty<long>(), new HashSet<string>(),
         Empty<int>(), Empty<int>(), Empty<double>(),
         Empty<IReadOnlyList<SeriesPointDto>>(), Empty<IReadOnlyList<SeriesPointDto>>(), Empty<IReadOnlyList<DailyPointDto>>());
 
@@ -89,14 +90,15 @@ public sealed class ServiceMetricsReader(IPrometheusClient prometheus)
         var lastSeen = prometheus.InstantAsync(PromQueries.LastSeen, cancellationToken);
         var instancesTotal = prometheus.InstantAsync(PromQueries.InstancesTotal, cancellationToken);
         var instancesUp = prometheus.InstantAsync(PromQueries.InstancesUp, cancellationToken);
+        var seenLastDay = prometheus.InstantAsync(PromQueries.SeenLastDay, cancellationToken);
         var failed = prometheus.InstantAsync(PromQueries.Failed1h, cancellationToken);
         var errorHourly = prometheus.RangeAsync(PromQueries.ErrorRatePercent, hourStart, hourEnd, TimeSpan.FromHours(1), cancellationToken);
         var latencyHourly = prometheus.RangeAsync(PromQueries.LatencyP95Ms, hourStart, hourEnd, TimeSpan.FromHours(1), cancellationToken);
         var availability = prometheus.RangeAsync(PromQueries.AvailabilityPercentDaily, dayStart, dayEnd, TimeSpan.FromDays(1), cancellationToken);
 
-        await Task.WhenAll(errorNow, latencyNow, lastSeen, instancesTotal, instancesUp, failed, errorHourly, latencyHourly, availability);
+        await Task.WhenAll(errorNow, latencyNow, lastSeen, seenLastDay, instancesTotal, instancesUp, failed, errorHourly, latencyHourly, availability);
 
-        var instants = new[] { errorNow.Result, latencyNow.Result, lastSeen.Result, instancesTotal.Result, instancesUp.Result, failed.Result };
+        var instants = new[] { errorNow.Result, latencyNow.Result, lastSeen.Result, seenLastDay.Result, instancesTotal.Result, instancesUp.Result, failed.Result };
         if (instants.Any(r => r is null))
         {
             return ServiceMetrics.Unavailable;
@@ -107,6 +109,7 @@ public sealed class ServiceMetricsReader(IPrometheusClient prometheus)
             ErrorPercentNow: Values(errorNow.Result!),
             LatencyP95MsNow: Values(latencyNow.Result!),
             LastSeenUnix: Values(lastSeen.Result!, s => (long)Math.Round(s.Value)),
+            SeenLastDay: Values(seenLastDay.Result!).Keys.ToHashSet(StringComparer.Ordinal),
             InstancesUp: Values(instancesUp.Result!, s => (int)Math.Round(s.Value)),
             InstancesTotal: Values(instancesTotal.Result!, s => (int)Math.Round(s.Value)),
             Failed1h: Values(failed.Result!),

@@ -93,6 +93,13 @@ public sealed class FixPr
     public FixPrStatus Status { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>When the PR was merged (Gitea `merged_at`, else the webhook arrival time). Null while not merged.</summary>
+    public DateTimeOffset? MergedAt { get; set; }
+
+    /// <summary>Gitea login of the human who merged the PR (`merged_by.login`). Null while not merged or when Gitea sent none.</summary>
+    public string? Approver { get; set; }
+
     public string? IdempotencyKey { get; set; }
 }
 

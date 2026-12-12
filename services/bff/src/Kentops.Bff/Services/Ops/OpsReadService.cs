@@ -51,7 +51,8 @@ public sealed class OpsReadService(
             UpCounts: new UpCountsDto(
                 cityServices.Count(c => c.Up.State == UpStates.Up),
                 cityServices.Count(c => c.Up.State == UpStates.Partial),
-                cityServices.Count(c => c.Up.State == UpStates.Down)),
+                cityServices.Count(c => c.Up.State == UpStates.Down),
+                cityServices.Count(c => c.Up.State == UpStates.Unknown)),
             OpenIncidents: catalog.OpenIncidents.Count(),
             Teams: BuildTeams(catalog, computed),
             ActiveIncidents: active,
@@ -265,11 +266,17 @@ public sealed class OpsReadService(
         {
             var open = catalog.OpenIncidents.Where(i => OpsCatalog.Touches(i, service.Id)).ToList();
             var seen = metrics.Available && metrics.LastSeenUnix.ContainsKey(service.Id);
-            var monitored = seen && !service.Placeholder;
             var instancesUp = metrics.InstancesUp.GetValueOrDefault(service.Id);
             var instancesTotal = metrics.InstancesTotal.GetValueOrDefault(service.Id);
 
-            var upState = seen ? UpStateFor(instancesUp, instancesTotal) : UpStates.Down;
+            // unknown: metric source unreachable, or the service never reported (placeholder, no generator). down: it reported
+            // within the last day but is silent now.
+            var upState = seen
+                ? UpStateFor(instancesUp, instancesTotal)
+                : metrics.Available && !service.Placeholder && metrics.SeenLastDay.Contains(service.Id)
+                    ? UpStates.Down
+                    : UpStates.Unknown;
+            var monitored = !service.Placeholder && upState != UpStates.Unknown;
             var lastCheck = seen
                 ? DateTimeOffset.FromUnixTimeSeconds((long)metrics.LastSeenUnix[service.Id])
                 : now;
@@ -465,10 +472,11 @@ public sealed class OpsReadService(
             fixPr.IncidentId,
             incident?.Number ?? 0,
             FixPrStates.From(fixPr.Status),
+            fixPr.Status == FixPrStatus.Merged ? fixPr.Approver : null,
             fixPr.Url,
             fixPr.ChangeSummary,
             fixPr.CreatedAt,
-            fixPr.Status == FixPrStatus.Merged ? fixPr.UpdatedAt : null,
+            fixPr.Status == FixPrStatus.Merged ? fixPr.MergedAt ?? fixPr.UpdatedAt : null,
             fixPr.Status == FixPrStatus.Closed ? fixPr.UpdatedAt : null);
     }
 
