@@ -27,6 +27,9 @@ Write-Step 'gitops: Argo CD (helm)'
 Invoke-Kustomize 'infra\gitops\argocd'      # NetworkPolicies + git config ConfigMap (mounted by the repo-server)
 Ensure-Secret -Namespace gitops -Name gitea-webhook-secret -Keys SECRET
 $hook = Get-SecretValue -Namespace gitops -Name gitea-webhook-secret -Key SECRET
+# Argo notifications authenticate to the BFF with ARGO_SECRET of kentops/bff-webhook-secrets (copied in-cluster, never into git).
+$notifSecret = $hook
+if (Test-SecretExists -Namespace kentops -Name bff-webhook-secrets) { $notifSecret = Get-SecretValue -Namespace kentops -Name bff-webhook-secrets -Key ARGO_SECRET }
 # Argo's Go client resolves gitea.localhost through /etc/hosts (hostAlias = Service ClusterIP); the git CLI uses url.insteadOf.
 $giteaIp = ((Invoke-Kubectl @('get', 'svc', 'gitea-http', '-n', 'gitops', '-o', 'jsonpath={.spec.clusterIP}')) | Out-String).Trim()
 # Secret values go through a temp values file (never git, never the command line).
@@ -44,7 +47,7 @@ try {
         '  secret:',
         '    create: true',
         '    items:',
-        "      webhook-secret: `"$hook`""
+        "      webhook-secret: `"$notifSecret`""
     )
     Set-Content -Path $tmpValues -Value $lines -Encoding ascii
     Invoke-Helm @('repo', 'add', 'argo', (Get-HelmRepo 'argo-cd'), '--force-update') | Out-Null
