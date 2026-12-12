@@ -8,6 +8,7 @@ using Kentops.Bff.Infrastructure.Persistence;
 using Kentops.Bff.Infrastructure.Redis;
 using Kentops.Bff.Observability;
 using Kentops.Bff.Services;
+using Kentops.Bff.Webhooks;
 using Kentops.Bff.Workers;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Json;
@@ -31,6 +32,7 @@ builder.Services.AddScoped<IncidentService>();
 builder.Services.AddScoped<IncidentArtifactService>();
 builder.Services.AddScoped<OpsRecordService>();
 builder.Services.AddScoped<BffQueries>();
+builder.Services.AddKentOpsWebhooks(builder.Configuration);
 // Always registered so tests can drain deterministically; hosted only when Workers:Enabled is true.
 builder.Services.AddSingleton<OutboxPublisher>();
 builder.Services.AddSingleton<IncidentCreationGate>();
@@ -70,6 +72,7 @@ app.MapHealthChecks("/readyz").ExcludeFromDescription();
 app.MapMetrics().ExcludeFromDescription();
 
 app.MapInternalEndpoints();
+app.MapWebhookEndpoints();
 app.MapBffEndpoints();
 app.MapHub<OpsHub>(OpsHub.Route);
 
