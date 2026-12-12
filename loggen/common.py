@@ -368,7 +368,7 @@ _NORM = [(_re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
          (_re.compile(r"\d+(?:[.,]\d+)?"), "#")]
 ALWAYS_KEEP = ("state change", "starting version", "purge", "Rollout", "Rolling update", "rollback", "Pipeline ", "Manual rollback")
 KEY_ATTRS = ("error.type", "peer.service", "deployment.id", "redis.ttl", "site", "kentops.repeat_count", "kentops.distinct_junction_no", "kentops.distinct_site")
-ENTITY_ATTRS = ("junction.no", "site")      # özet satırında kaç farklı varlık etkilendi
+ENTITY_ATTRS = ("junction.no", "site", "station.name")      # özet satırında kaç farklı varlık etkilendi
 
 
 def _template(rec):

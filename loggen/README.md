@@ -12,6 +12,7 @@ sahte PII) `common.py` içindedir; her app'in script'i `generate_<app>.py`.
 | İstanbulkart Mobil | `generate_istanbulkart.py` | hazır | D (QR token TTL'siz, Redis OOM), B (banka geçidi) |
 | Metro İstanbul (dijital servisler) | `generate_metro.py` | hazır | F (timetable v3.4.0, eksik indeks), G (hat arızası talep artışı + cache stampede) |
 | İBB Trafik Yönetimi (TKM) | `generate_traffic.py` | hazır | H (AVL kaynağı sertifikası doldu, sessiz bayatlama), I (Avcılar fiber kopması, 39 kavşak) |
+| İBB Çevre / Hava Kalitesi | `generate_environment.py` | hazır | J (aqi-calculator v2.3.0 NullPointerException, bayat AQI), K (meşru PM10 yükselişi, halk trafiği x6) |
 | İstanbul Senin, Mobiett, Beyaz Masa | – | yok | – |
 
 (Metro İstanbul ve Trafik Yönetimi, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek örneklerdir.)
@@ -126,6 +127,7 @@ python generate_ispark.py       --demo --out out/demo/   # ~95 satır, ~16 KB
 python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~30 KB (iki olay, iki pencere)
 python generate_metro.py        --demo --out out/demo/   # ~80 satır, ~14 KB (iki olay, iki pencere)
 python generate_traffic.py      --demo --out out/demo/   # ~45 satır, ~8 KB (iki olay, iki pencere)
+python generate_environment.py  --demo --out out/demo/   # ~53 satır, ~9 KB (iki olay, iki pencere)
 ```
 
 Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo.log` (LLM için tek satırlık kompakt metin) yazar;
@@ -210,3 +212,32 @@ ayırıp her hücreyi bir toplama anahtarı/site sayar), `traffic_index_hourly.j
 I'nın ayırt edici izi **coğrafi/zamansal kümelenme** ve ortak `site`; gürültüdeki tekil kopmalar farklı siteler ve farklı zamanlardır. H'nin izi, hata değil
 **kapsama/throughput düşüşü** ve bir gün önceki "sertifika 26 saat içinde bitiyor" uyarısıdır. İki olay çakışmaz, diğer app'lerden bağımsızdır. `*.labels.json` AI'a verilmez.
 Gerçek `TrafficIndexHistory/1/5M` yanıtı son 24 saati 5 dk çözünürlükle verir (XML); script şimdilik saatlik veriyi kullanır, 5 dk verisi eklenmedi.
+
+## 5. İBB Çevre / Hava Kalitesi (`generate_environment.py`)
+
+```bash
+python generate_environment.py --date 2026-12-11 --out out/          # tam gün: ~43 bin satır JSONL + altın etiket
+python generate_environment.py --demo --out out/demo/                # kompakt demo (~53 satır, ~9 KB)
+python generate_environment.py --no-scenarios --out out/baseline/    # yalnızca normal gün
+python generate_environment.py --sink otlp --otlp-endpoint http://localhost:4318
+```
+
+Simüle edilen hava değil, `OpenDataPortalHandler` API'sinin arkasındaki dijital katman (hepsi kurgusal): `env-station-ingest` (Go, 10 dk'lık istasyon paketleri) → `env-aqi-calculator` (Java, 10 dk'da bir kayan AQI) →
+`env-postgres` ← `env-aqi-api` (.NET, halka açık REST); `env-advisory-service` (Python, FCM ile halk uyarısı), `env-cicd`. `service.namespace=environment`.
+
+**Gerçek veri** (`data/air_quality.json`, anlık görüntü 2026-12-12, script ağa çıkmaz; kaynak `apis.md` §5): `GetAQIStations` (28 istasyon) ve `GetAQIByStationId` ile çekilen 2026-12-05..11 saatlik
+PM10/SO2/O3/NO2/CO ölçümleri. Ölçüm, hedef günün aynı gün-saatinden gelir; **gerçek eksikler loglara yansır** (CO hiçbir istasyonda yok, Bağcılar'ın neredeyse hiç verisi yok, bazı saatlerde istasyonlar çevrimdışı).
+AQI, Türkiye HKDYY benzeri kırılma noktalarıyla hesaplanır (PM10 son 3 saat ortalaması). API rotaları gerçektir: `GetAQIStations`, `GetAQIByStationId?StationId&StartDate&EndDate`.
+
+| Olay | Zaman | Özet |
+|---|---|---|
+| J | 10:20 deploy, ~11:20'den itibaren bayatlık görünür, 12:05 rollback | aqi-calculator v2.3.0 girdi doğrulamasını sıkılaştırır; CO her yerde null olduğundan her istasyonda `NullPointerException`, AQI satırı yazılmaz. API 200 döner ama en yeni saatler eksik (`stale data`), %6 istek NaN serileştirme hatasıyla 500. Rollback + backfill çözer |
+| K | 14:30 - 17:30 (+50 dk rampa) | meşru PM10 yükselişi (toz taşınımı): çok sayıda istasyon aynı anda AQI > 100, API trafiği x6 (429), uyarı servisi bildirim yayınlar. **Hata değil**; deployment yok, veri taze, rollback çözmez |
+| Gürültü | gün boyu | gerçek istasyon boşlukları (StationOffline), CO kalibrasyon uyarısı, TLS uyarısı, yavaş rapor sorgusu, tekil 404, 10:00-11:00 toplu istemci 429, K sırasında Kandilli 1 sıkışmış sensör (ilgisiz tekil arıza) |
+
+J ve K çakışmaz ve zıt tiptedir: J deployment kaynaklıdır (rollback çözer); K'de platform sağlıklıdır, belirti gerçek bir çevresel olaydır. Kandilli 1'in düz çizgi PM10'u toz olayını çürütmez, tekil sensör arızasıdır.
+`city AQI state change` satırları (demoda hiç atılmaz) K'nin şehir geneli olduğunu gösterir. `*.labels.json` AI'a verilmez.
+
+Sınırlar: servis topolojisi, sürümler ve hata biçimleri kurgudur; AQI formülü sadeleştirilmiştir (resmî `AQIIndex` ile birebir değil). Toz yükselişi gerçek PM10'a çarpan uygulanarak üretilir.
+OTLP gönderimi biçim olarak üretilir, gerçek Collector'a karşı denenmedi. Anlık görüntüyü yenilemek için iki uç elle çağrılıp `data/air_quality.json` güncellenir.
+Not: `common.reduce_demo` artık `station.name` varlıklarını da sayar (`kentops.distinct_station_name`); mevcut dört app'in demo çıktıları değişmedi.
