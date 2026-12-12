@@ -30,11 +30,15 @@ export const keptServices = (services: ServiceOverview[]): ServiceOverview[] =>
 export function keptOverview(overview: Overview): Overview {
   const activeIncidents = keptIncidents(overview.activeIncidents)
   const hidden = overview.activeIncidents.length - activeIncidents.length
+  const teams = overview.teams.filter((t) => !(t.serviceIds.length > 0 && t.serviceIds.every(isRemoved)))
+  const has = (status: string) => teams.some((t) => t.status === status)
   return {
     ...overview,
+    // The server's city status includes the removed services.
+    cityStatus: has('bad') ? 'bad' : has('warn') ? 'warn' : 'ok',
     activeIncidents,
     openIncidents: Math.max(0, overview.openIncidents - hidden),
-    teams: overview.teams.filter((t) => !(t.serviceIds.length > 0 && t.serviceIds.every(isRemoved))),
+    teams,
   }
 }
 
