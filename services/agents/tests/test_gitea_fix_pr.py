@@ -9,7 +9,6 @@ from typing import Any
 
 import httpx
 import pytest
-
 from kentops_agents.contracts import EvidenceItem, RootCauseResult
 from kentops_agents.skills.gitea_fix_pr import (
     ChangeError,
