@@ -1,0 +1,129 @@
+# Smoke test Job for Ollama: health, chat (tokens/s), GPU residency (api/ps), embedding dimension.
+# Run through scripts/steps/40-ai.ps1 -RunSmoke or apply smoke/ by hand after pull-models.ps1. Models must be pulled.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-smoke
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: ollama-smoke
+    app.kubernetes.io/part-of: kentops
+    kentops.io/role: smoke
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama-smoke
+        app.kubernetes.io/part-of: kentops
+        kentops.io/role: smoke
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: smoke
+          image: curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              BASE="http://ollama:11434"
+              MIN_TPS="${MIN_TPS:-20}"
+
+              echo "== waiting for $BASE/api/tags"
+              i=0
+              until curl -fsS --max-time 10 "$BASE/api/tags" > /tmp/tags.json 2>/dev/null; do
+                i=$((i + 1))
+                if [ "$i" -ge 60 ]; then
+                  echo "FAIL: ollama is not reachable at $BASE"
+                  exit 1
+                fi
+                sleep 5
+              done
+
+              for m in "$CHAT_MODEL" "$EMBED_MODEL"; do
+                if ! grep -Eq "\"name\":\"$m(:latest)?\"" /tmp/tags.json; then
+                  echo "FAIL: model $m is not pulled. Run infra/scripts/pull-models.ps1 first."
+                  exit 1
+                fi
+              done
+
+              echo "== chat ($CHAT_MODEL), num_predict=64"
+              curl -fsS --max-time 300 "$BASE/api/chat" -H 'Content-Type: application/json' \
+                -d "{\"model\":\"$CHAT_MODEL\",\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"Bir cumleyle Kubernetes nedir?\"}],\"options\":{\"num_predict\":64}}" \
+                > /tmp/chat.json
+              REPLY=$(sed -n 's/.*"content":"\([^"]*\)".*/\1/p' /tmp/chat.json)
+              echo "reply: $REPLY"
+              EVAL_COUNT=$(sed -n 's/.*"eval_count":\([0-9]*\).*/\1/p' /tmp/chat.json)
+              EVAL_DUR=$(sed -n 's/.*"eval_duration":\([0-9]*\).*/\1/p' /tmp/chat.json)
+              TPS=$(awk -v c="$EVAL_COUNT" -v d="$EVAL_DUR" 'BEGIN { if (d + 0 == 0) print 0; else printf "%.1f", c / (d / 1000000000) }')
+              echo "tokens/s: $TPS (eval_count=$EVAL_COUNT eval_duration_ns=$EVAL_DUR)"
+              if awk -v t="$TPS" -v m="$MIN_TPS" 'BEGIN { exit !(t + 0 >= m + 0) }'; then
+                echo "OK: throughput >= $MIN_TPS tokens/s"
+              else
+                echo "WARN: throughput below MIN_TPS=$MIN_TPS (hardware differs per profile; check GPU residency below)"
+              fi
+
+              echo "== loaded models (api/ps)"
+              curl -fsS --max-time 10 "$BASE/api/ps" > /tmp/ps.json
+              cat /tmp/ps.json
+              echo
+              sed 's/},{/\n/g' /tmp/ps.json | grep "\"name\":\"$CHAT_MODEL\"" > /tmp/chat_ps.txt || true
+              if [ -s /tmp/chat_ps.txt ]; then
+                SIZE=$(sed -n 's/.*"size":\([0-9]*\).*/\1/p' /tmp/chat_ps.txt)
+                VRAM=$(sed -n 's/.*"size_vram":\([0-9]*\).*/\1/p' /tmp/chat_ps.txt)
+                if [ -n "$VRAM" ] && [ "$VRAM" = "$SIZE" ]; then
+                  echo "GPU: $CHAT_MODEL is 100% in VRAM (size=$SIZE size_vram=$VRAM)"
+                else
+                  echo "WARN: $CHAT_MODEL is not fully in VRAM (size=$SIZE size_vram=${VRAM:-0})"
+                fi
+              else
+                echo "WARN: $CHAT_MODEL is not listed in api/ps"
+              fi
+
+              echo "== embedding ($EMBED_MODEL), expected dimension $EMBED_DIM"
+              curl -fsS --max-time 120 "$BASE/api/embed" -H 'Content-Type: application/json' \
+                -d "{\"model\":\"$EMBED_MODEL\",\"input\":\"kubernetes\"}" > /tmp/embed.json
+              VEC=$(sed -n 's/.*"embeddings":\[\[\([^]]*\)\]\].*/\1/p' /tmp/embed.json)
+              if [ -z "$VEC" ]; then
+                echo "FAIL: no embeddings in response"
+                cat /tmp/embed.json
+                exit 1
+              fi
+              DIM=$(printf '%s' "$VEC" | awk -F, '{ print NF }')
+              echo "embedding dimension: $DIM"
+              if [ "$DIM" != "$EMBED_DIM" ]; then
+                echo "FAIL: dimension $DIM does not match EMBED_DIM=$EMBED_DIM"
+                exit 1
+              fi
+
+              echo "OLLAMA SMOKE OK"
+          env:
+            - name: CHAT_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: kentops-models
+                  key: CHAT_MODEL
+            - name: EMBED_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: kentops-models
+                  key: EMBED_MODEL
+            - name: EMBED_DIM
+              valueFrom:
+                configMapKeyRef:
+                  name: kentops-models
+                  key: EMBED_DIM
+            - name: MIN_TPS
+              value: "20"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

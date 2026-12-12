@@ -1,0 +1,18 @@
+# Native-fallback mode: Service "ollama" WITHOUT selector, so its traffic goes to the Endpoints object that points at
+# Ollama running on the Windows host. Applying this REPLACES platform/ollama/base/service.yaml (same name). Only one mode
+# may be applied at a time; ollama-native-fallback.ps1 -Disable re-applies the in-cluster Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: kentops
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 11434
+      targetPort: 11434
+      protocol: TCP

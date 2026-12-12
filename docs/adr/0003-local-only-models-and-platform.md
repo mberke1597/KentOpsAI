@@ -1,6 +1,6 @@
 # ADR-0003: Local-only models on Docker Desktop Kubernetes with an RTX 4070
 
-**Status:** Proposed
+**Status:** Proposed (spike results added 2026-12-12; stays Proposed until the 7B measurement on the demo machine)
 **Date:** 2026-12-12
 **Deciders:** KentOps team (backend, frontend, platform)
 
@@ -131,3 +131,31 @@ Argo CD in 16 GB of RAM (R3). These are what spikes S1 to S3 test.
 5. [ ] `pull-models.ps1` with a temporary NetworkPolicy exception, or models loaded from local disk (risk R11).
 6. [ ] `model-gateway` configuration: the only place that holds the Ollama address.
 7. [ ] Set `ADR-0003` to `Accepted` only after S1 to S3 results are written into this document.
+
+## Spike results (2026-12-12)
+
+Details and evidence: `docs/spikes/phase1-spikes.md`.
+
+- **S1 (cluster mode): kubeadm confirmed.** A locally built image runs with `imagePullPolicy: IfNotPresent` without a
+  registry.
+- **S2 (NetworkPolicy): not enforced** by Docker Desktop's networking. Calico v3.33.1 was tried and does not become the
+  pod network on Docker Desktop (and its `mount-bpffs` init container fails), so it was removed. The risk R2 fallback
+  applies: write and validate the policies with kubeconform, and state clearly in the demo that Calico or Cilium
+  enforces them in production. `netpol-test.ps1` reports "not enforced" as a known result.
+- **S3 (GPU): works in the cluster, without the native fallback**, but not with the stock device plugin. Docker
+  Desktop's default runtime is `runc` and there is no `RuntimeClass nvidia`. The plugin and the Ollama pod both need
+  hostPath mounts of `/usr/lib/wsl/lib`, `/usr/lib/wsl/drivers` and `/dev/dxg`, `privileged: true` and
+  `LD_LIBRARY_PATH=/usr/lib/wsl/lib`. Ollama then reports `library=CUDA` and the node advertises `nvidia.com/gpu: 1`.
+  The native Windows Ollama fallback (decision 4) stays documented for machines where this does not work.
+- **Hardware correction (dev machine):** the RTX 4050 Laptop has **6 GB VRAM**, not 12 GB. Measured: `qwen2.5:3b`
+  76.7 tokens/s, 2.2 GB; `nomic-embed-text` 768 dimensions, 0.34 GB. The 12 GB assumption holds only on the demo
+  machine.
+- **Model profiles:** `dev` (this laptop): `qwen2.5:3b` + `nomic-embed-text` (768). `demo` (teammate's RTX 4070, 12
+  GB): `qwen2.5:7b` + `bge-m3` (1024). Model names, Ollama resources and the vector dimension are configuration, not
+  hard-coded.
+- **Open decision:** pgvector column size. `vector(768)` (dev) and `vector(1024)` (demo) are incompatible, so the
+  knowledge-base schema must take the dimension from configuration and the index must be rebuilt when the profile
+  changes. The 7B measurement (target at least 20 tokens/s) is still to be taken on the demo machine.
+- **New risk R-VRAM:** VRAM on the development machine is half the plan's assumption. Mitigation: the profile switch,
+  and always setting `num_predict` (an unbounded generation looped at about 230 tokens/s).
+- Docker Desktop VM memory is 11 GB here (`.wslconfig`), below the recommended 16 GB (R3).

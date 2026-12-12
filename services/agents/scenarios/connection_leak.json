@@ -1,0 +1,50 @@
+{
+  "scenario_id": "connection_leak",
+  "description": "14:32 payment deployment sonrasi veritabani baglanti havuzu sizintisi ve zincirleme gecikme.",
+  "topology": {
+    "services": {
+      "payment": {
+        "name": "payment",
+        "team": "odeme",
+        "dependsOn": ["postgres-main"],
+        "sharedInfra": ["postgres-main", "ingress-public"]
+      },
+      "parking": {
+        "name": "parking",
+        "team": "otopark",
+        "dependsOn": ["payment"],
+        "sharedInfra": ["ingress-public"]
+      },
+      "citizen-app": {
+        "name": "citizen-app",
+        "team": "vatandas",
+        "dependsOn": ["payment", "parking"],
+        "sharedInfra": ["ingress-public"]
+      }
+    }
+  },
+  "alerts": [
+    {"id": "cl-1", "service": "payment", "alertName": "DbPoolUtilizationHigh", "metric": "db_pool_used", "value": 19, "threshold": 16, "severity": "warning", "summary": "payment DB baglanti havuzu %95 dolu", "timestamp": "2026-12-12T14:34:00Z"},
+    {"id": "cl-2", "service": "payment", "alertName": "DbPoolExhausted", "metric": "db_pool_waiting", "value": 14, "threshold": 2, "severity": "critical", "summary": "payment baglanti havuzunda bekleyen istekler artiyor", "timestamp": "2026-12-12T14:34:30Z"},
+    {"id": "cl-3", "service": "payment", "alertName": "HighLatency", "metric": "http_p95_ms", "value": 2400, "threshold": 800, "severity": "warning", "summary": "payment p95 yanit suresi 2400ms", "timestamp": "2026-12-12T14:35:00Z"},
+    {"id": "cl-4", "service": "payment", "alertName": "HighErrorRate", "metric": "http_5xx_rate", "value": 0.18, "threshold": 0.02, "severity": "critical", "summary": "payment 5xx hata orani %18", "timestamp": "2026-12-12T14:35:20Z"},
+    {"id": "cl-5", "service": "parking", "alertName": "UpstreamPaymentTimeout", "metric": "http_p95_ms", "value": 3100, "threshold": 900, "severity": "warning", "summary": "parking odeme cagrilari zaman asimina ugruyor", "timestamp": "2026-12-12T14:35:40Z"},
+    {"id": "cl-6", "service": "parking", "alertName": "HighErrorRate", "metric": "http_5xx_rate", "value": 0.12, "threshold": 0.02, "severity": "warning", "summary": "parking odeme adiminda 504 hatalari", "timestamp": "2026-12-12T14:36:00Z"},
+    {"id": "cl-7", "service": "citizen-app", "alertName": "HighErrorRate", "metric": "http_5xx_rate", "value": 0.14, "threshold": 0.02, "severity": "critical", "summary": "citizen-app odeme ve otopark islemlerinde hata", "timestamp": "2026-12-12T14:36:20Z"},
+    {"id": "cl-8", "service": "citizen-app", "alertName": "HighLatency", "metric": "http_p95_ms", "value": 2800, "threshold": 1000, "severity": "warning", "summary": "citizen-app yanit suresi 2.8s", "timestamp": "2026-12-12T14:36:40Z"},
+    {"id": "cl-9", "service": "payment", "alertName": "ThreadPoolQueue", "metric": "queue_depth", "value": 120, "threshold": 30, "severity": "warning", "summary": "payment istek kuyrugu birikiyor", "timestamp": "2026-12-12T14:37:00Z"},
+    {"id": "cl-10", "service": "parking", "alertName": "RetryStorm", "metric": "retry_rate", "value": 45, "threshold": 10, "severity": "warning", "summary": "parking yeniden deneme sayisi artti", "timestamp": "2026-12-12T14:37:20Z"},
+    {"id": "cl-11", "service": "citizen-app", "alertName": "UserSessionTimeout", "metric": "session_timeouts", "value": 32, "threshold": 5, "severity": "warning", "summary": "vatandas oturum islemleri zaman asimi", "timestamp": "2026-12-12T14:37:40Z"}
+  ],
+  "telemetry": [
+    {"layer": "change_event", "service": "payment", "timestamp": "2026-12-12T14:32:00Z", "level": "INFO", "message": "Deployment payment v2.4.1 rolled out"},
+    {"layer": "app_log", "service": "payment", "timestamp": "2026-12-12T14:34:10Z", "level": "ERROR", "message": "HikariPool-1 - Connection is not available, timeout waiting for connection from pool"},
+    {"layer": "app_log", "service": "parking", "timestamp": "2026-12-12T14:35:45Z", "level": "ERROR", "message": "Upstream payment call failed with 504 Gateway Timeout"},
+    {"layer": "trace", "service": "citizen-app", "timestamp": "2026-12-12T14:36:10Z", "level": "ERROR", "message": "span payment.charge failed after 10000ms"},
+    {"layer": "infra_event", "service": "postgres-main", "timestamp": "2026-12-12T14:34:25Z", "level": "WARN", "message": "Active connections reached max_connections=100 (98 active from payment)"}
+  ],
+  "expected": {
+    "incident_count": 1,
+    "root_cause_category": "connection_leak"
+  }
+}

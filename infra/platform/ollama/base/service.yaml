@@ -1,0 +1,18 @@
+# In-cluster Service for Ollama (ClusterIP). Native-fallback mode replaces it with platform/ollama-native/service.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: kentops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ollama
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+      protocol: TCP

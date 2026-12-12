@@ -1,0 +1,7 @@
+# Kustomize for the Ollama smoke test (kentops-ai): Job plus its egress policy. Apply with kubectl apply -k after pulling models.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops-ai
+resources:
+  - networkpolicy.yaml
+  - job.yaml

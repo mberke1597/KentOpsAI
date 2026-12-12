@@ -1,0 +1,23 @@
+# Native mode egress: model-gateway (namespace kentops) may reach the Windows host Ollama on TCP 11434.
+# __HOST_CIDR__ is rendered by ollama-native-fallback.ps1 as <host-ip>/32. Enforced only on a CNI that supports it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-gateway-to-host-ollama
+  namespace: kentops
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: model-gateway
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: __HOST_CIDR__
+      ports:
+        - protocol: TCP
+          port: 11434
