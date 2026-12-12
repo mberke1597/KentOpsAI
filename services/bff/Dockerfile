@@ -14,6 +14,8 @@ WORKDIR /app
 COPY --from=build /app/publish ./
 # Knowledge corpus (Knowledge:Path defaults to /app/knowledge). Read by --reindex and POST /internal/knowledge/reindex.
 COPY docs/knowledge/ /app/knowledge/
+# Real coordinates for GET /bff/map/features (same files the web bundles; Map:GeoPath defaults to /app/geo).
+COPY web/src/data/geo/ /app/geo/
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_RUNNING_IN_CONTAINER=true

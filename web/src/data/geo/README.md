@@ -1,6 +1,6 @@
 # Konum verisi (GeoJSON)
 
-Bu dosyalar yalnızca MSW mock'larında (`GET /bff/map/features`) kullanılır; gerçek BFF aynı şekli kendi verisinden üretir.
+Bu dosyalar MSW mock'larında ve gerçek BFF'te (`GET /bff/map/features`) kullanılır: BFF imajı bu dizini `/app/geo` olarak kopyalar (`services/bff/Dockerfile`) ve durumu servislerden ekler.
 Koordinatlar `loggen/data/*.json` dosyalarındaki gerçek İBB açık veri çekimlerinden alınmıştır (uydurma koordinat yoktur).
 Lisans: İBB Açık Veri Lisansı. Koordinatlar 5 ondalığa yuvarlanmıştır.
 
