@@ -246,10 +246,10 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
   - [ ] `.github/CODEOWNERS` (`apps/** @menesay`, `services/agents/** @mirac`, `contracts/** @berke @menesay @mirac`, geri kalanı `@berke`; gerçek GitHub kullanıcı adlarıyla doldurulacak)
   - [ ] `.github/PULL_REQUEST_TEMPLATE.md` (TR: Ne değişti, Neden, Nasıl test edildi, Ekran görüntüsü, Kontrat etkisi var mı)
   - [ ] `.gitignore`, `.editorconfig`, `.gitattributes` (LF; `*.ps1` CRLF)
-  - [ ] `docs/adr/0002-gitops-remediation.md`: Seçenekler: (a) executor + K8s API, (b) GitOps PR (seçilen), (c) yalnızca öneri. Gerekçe: insan onayı = merge, audit = git geçmişi, AI'ın cluster'a yazma yetkisi yok.
-  - [ ] `docs/adr/0003-local-only-models-and-platform.md`: Docker Desktop K8s, RTX 4070, `qwen2.5:7b` + `bge-m3`, dış LLM yok, Ollama yedek stratejisi. ADR-0001 tablosundaki k3d/3b/CPU varsayımlarını geçersiz kılar.
-  - [ ] ADR-0001 durumunu `Accepted, partially superseded by ADR-0002/0003` yap, `executor` ve dış LLM satırlarına not düş
-  - [ ] `docs/api-architecture.html` ve `spec.md` başına "Bu sayfa ADR-0002/0003 ile kısmen geçersizdir, güncel tasarım: plan.md" bandı ekle (tam güncelleme Phase 8'de)
+  - [x] `docs/adr/0002-gitops-remediation.md`: Seçenekler: (a) executor + K8s API, (b) GitOps PR (seçilen), (c) yalnızca öneri. Gerekçe: insan onayı = merge, audit = git geçmişi, AI'ın cluster'a yazma yetkisi yok.
+  - [x] `docs/adr/0003-local-only-models-and-platform.md`: Docker Desktop K8s, RTX 4070, `qwen2.5:7b` + `bge-m3`, dış LLM yok, Ollama yedek stratejisi. ADR-0001 tablosundaki k3d/3b/CPU varsayımlarını geçersiz kılar.
+  - [x] ADR-0001 durumunu `Accepted, partially superseded by ADR-0002/0003` yap, `executor` ve dış LLM satırlarına not düş
+  - [x] `docs/api-architecture.html` ve `spec.md` başına "Bu sayfa ADR-0002/0003 ile kısmen geçersizdir, güncel tasarım: plan.md" bandı ekle (tam güncelleme Phase 8'de)
   - [ ] GitHub'da `master` için branch protection (PR zorunlu, 1 onay, CI yeşil). Bunu Berke elle yapar.
   - [ ] `ci.yml`: `dotnet build/test` (services/bff, services/model-gateway), `npm ci && npm run lint && npm test` (web), `kustomize build` + `kubeconform` (infra), `ruff` + `pytest` (services/agents, varsa), JSON Schema örnek doğrulama (contracts)
 - **Çıktılar:** iskelet, ADR-0002/0003, CI, sahiplik dosyaları
