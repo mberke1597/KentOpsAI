@@ -7,8 +7,9 @@ using Microsoft.AspNetCore.Routing;
 namespace Kentops.Bff.Auditing;
 
 /// <summary>
-/// Writes one audit_log row for every /internal call, including rejected (401/400/404) ones.
-/// Actor = X-KentOps-Agent header; the Alertmanager webhook without a header is recorded as "alertmanager".
+/// Writes one audit_log row for every /internal call, including rejected (401/400/404) ones, and for every mutating
+/// /bff call (POST, PUT, PATCH, DELETE). Actor = X-KentOps-Agent header on /internal (the Alertmanager webhook without a
+/// header is recorded as "alertmanager"); on /bff the demo identity "role/team" from X-KentOps-Role and X-KentOps-Team.
 /// Audit failures are logged and do not change the response.
 /// </summary>
 public sealed class InternalAuditMiddleware(RequestDelegate next, ILogger<InternalAuditMiddleware> logger)
@@ -18,7 +19,7 @@ public sealed class InternalAuditMiddleware(RequestDelegate next, ILogger<Intern
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!context.Request.Path.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase))
+        if (!IsAudited(context))
         {
             await next(context);
             return;
@@ -60,8 +61,27 @@ public sealed class InternalAuditMiddleware(RequestDelegate next, ILogger<Intern
         }
     }
 
+    private static bool IsAudited(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (path.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return path.StartsWithSegments("/bff", StringComparison.OrdinalIgnoreCase)
+            && !HttpMethods.IsGet(context.Request.Method)
+            && !HttpMethods.IsHead(context.Request.Method)
+            && !HttpMethods.IsOptions(context.Request.Method);
+    }
+
     internal static string ResolveActor(HttpContext context)
     {
+        if (context.Request.Path.StartsWithSegments("/bff", StringComparison.OrdinalIgnoreCase))
+        {
+            var demo = DemoHeaders.Actor(context.Request.Headers);
+            return demo.Length > MaxActorLength ? demo[..MaxActorLength] : demo;
+        }
+
         var header = context.Request.Headers[InternalOptions.AgentHeader].ToString().Trim();
         if (header.Length > 0)
         {
@@ -74,12 +94,13 @@ public sealed class InternalAuditMiddleware(RequestDelegate next, ILogger<Intern
         return "unknown";
     }
 
-    /// <summary>Reads the incident id from /internal/incidents/{id}/... (path based, so it does not depend on routing state).</summary>
+    /// <summary>Reads the incident id from /internal/incidents/{id}/... or /bff/incidents/{id}/... (path based, so it does not depend on routing state).</summary>
     internal static Guid? ParseIncidentId(string path)
     {
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return segments.Length >= 3
-            && segments[0].Equals("internal", StringComparison.OrdinalIgnoreCase)
+            && (segments[0].Equals("internal", StringComparison.OrdinalIgnoreCase)
+                || segments[0].Equals("bff", StringComparison.OrdinalIgnoreCase))
             && segments[1].Equals("incidents", StringComparison.OrdinalIgnoreCase)
             && Guid.TryParse(segments[2], out var id)
                 ? id

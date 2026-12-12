@@ -13,6 +13,10 @@
 | `teardown.ps1` | Yalnızca bu projenin 6 namespace'ini ve `ingress-nginx` Helm release'ini siler | Evet | `-Yes` (zorunlu), `-KeepData` (`data` ve `kentops-ai` kalır) |
 | `netpol-test.ps1` | Geçici `netpol-test` namespace'inde izinli ve yasak yolları dener; `ENFORCED` ya da `NOT ENFORCED` raporlar. Namespace her durumda silinir | Evet | `-ExpectEnforced` (enforce edilmiyorsa exit 1) |
 
+| `gitea-seed.ps1` | Gitea'da kullanıcı, org `ibb`, takım `operators`, repolar, `main` koruması, etiketler ve bot token Secret'larını kurar (idempotent) | Evet | `-SkipApps` |
+| `gitea-protection-test.ps1` | Bot token ile `main`'e push/merge'ün reddedildiğini, branch + PR'ın çalıştığını kanıtlar | Evet | yok |
+| `gitops-lib.ps1` | GitOps script'lerinin ortak yardımcıları (Gitea REST, port-forward, Secret okuma/yazma) | - | - |
+
 Hiçbir script `kube-system` veya başka bir context'e dokunmaz. `doctor.ps1` hiçbir şeyi değiştirmez (`.wslconfig` dahil).
 
 Örnekler:

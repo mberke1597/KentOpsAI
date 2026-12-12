@@ -10,6 +10,9 @@ import type {
   IncidentDetail,
   IncidentSummary,
   Kpis,
+  MapFeature,
+  MapFeatureCollection,
+  MapFeatureKind,
   Overview,
   ServiceOverview,
   ServiceRef,
@@ -519,4 +522,49 @@ export const aiUsage: AiUsage = {
   ],
   hourly: Array.from({ length: 24 }, (_, i) => ({ ts: hourTs(i), value: 1200 + ((i * 37) % 11) * 300 })),
   local: { externalCalls: 0, piiMasked: 312 },
+}
+
+// --- Map (proposed GET /bff/map/features) ---------------------------------------------------------
+// Real coordinates (İBB open data, see src/data/geo/README.md). Status comes from the owning service; the
+// mock lets an incident touch only part of the locations (e.g. some car parks' payment terminals).
+type GeoPoints = { features: { geometry: { coordinates: number[] }; properties: Record<string, string | number> }[] }
+
+const locationStatus = (serviceId: string, key: number, share: number): ServiceStatus =>
+  statusOf(serviceId) === 'ok' || key % 100 >= share * 100 ? 'ok' : statusOf(serviceId)
+
+export function buildMapFeatures(parks: GeoPoints, stations: GeoPoints, junctions: GeoPoints): MapFeatureCollection {
+  const open = incidentSummaries.filter((i) => i.status !== 'resolved')
+  const make = (
+    src: GeoPoints,
+    kind: MapFeatureKind,
+    serviceId: string,
+    share: number,
+    detail: (p: Record<string, string | number>) => string,
+  ) =>
+    src.features.map((f): MapFeature => {
+      const p = f.properties
+      const status = locationStatus(serviceId, Number(p.id) * 37, share)
+      const [lng = 0, lat = 0] = f.geometry.coordinates
+      return {
+        type: 'Feature',
+        id: `${kind}-${p.id}`,
+        geometry: { type: 'Point', coordinates: [lng, lat] },
+        properties: {
+          serviceId,
+          kind,
+          name: String(p.name),
+          status,
+          incidentIds: status === 'ok' ? [] : open.filter((i) => i.services.includes(serviceId)).map((i) => i.id),
+          detail: detail(p),
+        },
+      }
+    })
+  return {
+    type: 'FeatureCollection',
+    features: [
+      ...make(parks, 'park', 'ispark-payment-service', 0.45, (p) => `${p.district}, ${p.capacity} araçlık ${String(p.type).toLowerCase()}`),
+      ...make(stations, 'station', 'metro-timetable-service', 1, (p) => `${p.line} hattı istasyonu`),
+      ...make(junctions, 'junction', 'tkm-probe-ingest', 0.25, () => 'Sinyalize kavşak'),
+    ],
+  }
 }

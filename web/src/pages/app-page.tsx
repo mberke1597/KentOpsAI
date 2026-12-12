@@ -19,6 +19,8 @@ import { QueryBoundary } from '../components/query-boundary'
 import { dash } from '../i18n/dash'
 import { appConfig, appOfService, appsOfIncident, isAppId, type AppId, type AppView } from '../lib/apps'
 import { formatNumber, formatPercent, hourLabel } from '../lib/format'
+import { DependencyGraph } from '../map/dependency-graph'
+import { MapPanel } from '../map/map-panel'
 import { TwoColumns } from './overview/sections'
 
 const styles = stylex.create({
@@ -139,6 +141,12 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
           <AreaChart values={app.latencySeries24h} xLabels={xLabels} color={color} unit=" sn" label={dash.app.chartLat} />
         </Panel>
       </TwoColumns>
+      <MapPanel appId={app.id} />
+      <DependencyGraph
+        focusIds={app.services.map((s) => s.id)}
+        failingIds={mine.flatMap((i) => i.services)}
+        title={dash.app.deps}
+      />
       <TwoColumns>
         <Panel title={dash.incidents.title}>
           <IncidentList incidents={mine} asOf={overview.data?.generatedAt ?? app.seriesEndsAt} />

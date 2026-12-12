@@ -74,6 +74,7 @@ app.MapMetrics().ExcludeFromDescription();
 app.MapInternalEndpoints();
 app.MapWebhookEndpoints();
 app.MapBffEndpoints();
+app.MapIncidentReadEndpoints();
 app.MapHub<OpsHub>(OpsHub.Route);
 
 app.Run();

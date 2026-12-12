@@ -212,3 +212,21 @@ export type Topology = {
   nodes: { id: string; displayName: string; team: string; serviceType: string; status: ServiceStatus }[]
   edges: { from: string; to: string }[]
 }
+
+// Proposed (not yet in contracts v1): GET /bff/map/features, a GeoJSON FeatureCollection of live-status locations.
+export type MapFeatureKind = 'park' | 'station' | 'junction'
+export type MapFeatureProperties = {
+  serviceId: string
+  kind: MapFeatureKind
+  name: string
+  status: ServiceStatus
+  incidentIds: string[]
+  detail?: string
+}
+export type MapFeature = {
+  type: 'Feature'
+  id: string
+  geometry: { type: 'Point'; coordinates: [number, number] }
+  properties: MapFeatureProperties
+}
+export type MapFeatureCollection = { type: 'FeatureCollection'; features: MapFeature[] }
