@@ -213,5 +213,4 @@ export const appNames: Record<AppId, string> = {
   istanbulkart: 'İstanbulkart',
   metro: 'Metro İstanbul',
   trafik: 'Trafik (TKM)',
-  odeme: 'Ödeme',
 }

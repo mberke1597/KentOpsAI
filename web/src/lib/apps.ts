@@ -5,7 +5,7 @@ import type {
   UpState,
 } from '../api/types'
 
-export type AppId = 'ispark' | 'istanbulkart' | 'metro' | 'trafik' | 'odeme'
+export type AppId = 'ispark' | 'istanbulkart' | 'metro' | 'trafik'
 
 // The dashboard's "applications" (İSPARK, İstanbulkart, ...) are a UI grouping of services:
 // BFF contract v1 has services and teams but no application entity, so the grouping is derived
@@ -15,7 +15,6 @@ export const appConfig: Record<AppId, { name: string; initial: string; prefix: s
   istanbulkart: { name: 'İstanbulkart', initial: 'K', prefix: 'istanbulkart-' },
   metro: { name: 'Metro İstanbul', initial: 'M', prefix: 'metro-' },
   trafik: { name: 'Trafik (TKM)', initial: 'T', prefix: 'tkm-' },
-  odeme: { name: 'Ödeme', initial: 'Ö', prefix: 'odeme-' },
 }
 
 export const appIds = Object.keys(appConfig) as AppId[]
