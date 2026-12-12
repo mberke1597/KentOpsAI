@@ -1,0 +1,52 @@
+[
+  {
+    "id": "PI-101",
+    "occurredAt": "2026-11-18T11:20:00Z",
+    "team": "ulasim",
+    "services": ["mobiett-api", "ulasim-postgres"],
+    "symptomSummary": "Veritabani sorgu suresi artti, aktif baglanti sayisi tavana vurdu ve istekler beklemede kaldi.",
+    "rootCauseCategory": "connection_leak",
+    "resolutionSummary": "Son surumde acik birakilan DB oturumu tespit edildi, onceki imaja geri alindi.",
+    "approved": true
+  },
+  {
+    "id": "PI-102",
+    "occurredAt": "2026-11-24T09:10:00Z",
+    "team": "platform",
+    "services": ["beyazmasa-api", "ingress-gateway"],
+    "symptomSummary": "Ara katman proxy baglanti kuramadi, istemciler 502 ve el sikisma hatasi aldi.",
+    "rootCauseCategory": "tls_cert_change",
+    "resolutionSummary": "Yenilenen kok sertifika zinciri truststore'a eklendi ve servisler yeniden baslatildi.",
+    "approved": true
+  },
+  {
+    "id": "PI-103",
+    "occurredAt": "2026-12-01T16:45:00Z",
+    "team": "ulasim",
+    "services": ["metro-api"],
+    "symptomSummary": "Yogun saatlerde islemci kullanimi %100'e dayandi ve yanit sureleri 3 saniyeyi asti.",
+    "rootCauseCategory": "cpu_saturation",
+    "resolutionSummary": "Yatay olcekleme ile pod sayisi artirildi.",
+    "approved": true
+  },
+  {
+    "id": "PI-104",
+    "occurredAt": "2026-12-04T08:30:00Z",
+    "team": "odeme",
+    "services": ["istanbulkart-api"],
+    "symptomSummary": "Harici banka gecidi yanit vermedigi icin devre kesici acildi ve bakiye yuklemeleri durdu.",
+    "rootCauseCategory": "upstream_5xx",
+    "resolutionSummary": "Banka gecidi bakimi bitene kadar fallback mesaji ve timeout ayari uygulandi.",
+    "approved": true
+  },
+  {
+    "id": "PI-105-DRAFT",
+    "occurredAt": "2026-12-10T10:00:00Z",
+    "team": "su",
+    "services": ["su-fatura-api"],
+    "symptomSummary": "Onaysiz taslak olay: bellek tuketimi artisi ve OOMKilled.",
+    "rootCauseCategory": "memory_oom",
+    "resolutionSummary": "Henuz insan tarafindan onaylanmamis taslak cozum.",
+    "approved": false
+  }
+]

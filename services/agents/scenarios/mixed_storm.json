@@ -1,0 +1,57 @@
+{
+  "scenario_id": "mixed_storm",
+  "description": "Ayni saat diliminde iki bagimsiz olay: parking CPU doygunlugu + water-billing bellek tukenmesi.",
+  "topology": {
+    "services": {
+      "parking": {
+        "name": "parking",
+        "team": "otopark",
+        "dependsOn": [],
+        "sharedInfra": ["parking-db"]
+      },
+      "water-billing": {
+        "name": "water-billing",
+        "team": "su",
+        "dependsOn": [],
+        "sharedInfra": ["water-db"]
+      }
+    }
+  },
+  "alerts": [
+    {"id": "ms-1", "service": "parking", "alertName": "CpuHigh", "metric": "cpu_pct", "value": 98, "threshold": 80, "severity": "critical", "summary": "parking CPU kullanimi %98", "timestamp": "2026-12-12T16:00:00Z"},
+    {"id": "ms-2", "service": "parking", "alertName": "CpuThrottle", "metric": "cpu_throttle_pct", "value": 65, "threshold": 15, "severity": "warning", "summary": "parking CPU throttling artti", "timestamp": "2026-12-12T16:00:15Z"},
+    {"id": "ms-3", "service": "parking", "alertName": "HighLatency", "metric": "http_p95_ms", "value": 1950, "threshold": 600, "severity": "warning", "summary": "parking gecikme 1950ms", "timestamp": "2026-12-12T16:00:30Z"},
+    {"id": "ms-4", "service": "parking", "alertName": "CpuHigh", "metric": "cpu_pct", "value": 99, "threshold": 80, "severity": "critical", "summary": "parking pod CPU doygunlugu", "timestamp": "2026-12-12T16:00:45Z"},
+    {"id": "ms-5", "service": "parking", "alertName": "WorkerQueueBacklog", "metric": "queue_len", "value": 240, "threshold": 50, "severity": "warning", "summary": "parking kuyruk birikmesi", "timestamp": "2026-12-12T16:01:00Z"},
+    {"id": "ms-6", "service": "parking", "alertName": "HighLatency", "metric": "http_p95_ms", "value": 2200, "threshold": 600, "severity": "warning", "summary": "parking p95 2200ms", "timestamp": "2026-12-12T16:01:15Z"},
+    {"id": "ms-7", "service": "parking", "alertName": "CpuThrottle", "metric": "cpu_throttle_pct", "value": 72, "threshold": 15, "severity": "warning", "summary": "parking CPU kisitlamasi", "timestamp": "2026-12-12T16:01:30Z"},
+    {"id": "ms-8", "service": "parking", "alertName": "SlowResponse", "metric": "http_p99_ms", "value": 3400, "threshold": 1000, "severity": "warning", "summary": "parking p99 yanit suresi yuksek", "timestamp": "2026-12-12T16:01:45Z"},
+    {"id": "ms-9", "service": "parking", "alertName": "CpuHigh", "metric": "cpu_pct", "value": 97, "threshold": 80, "severity": "critical", "summary": "parking CPU %97", "timestamp": "2026-12-12T16:02:00Z"},
+    {"id": "ms-10", "service": "parking", "alertName": "ThreadContention", "metric": "runnable_threads", "value": 64, "threshold": 16, "severity": "warning", "summary": "parking thread cekismesi", "timestamp": "2026-12-12T16:02:15Z"},
+    {"id": "ms-11", "service": "parking", "alertName": "HighLatency", "metric": "http_p95_ms", "value": 2100, "threshold": 600, "severity": "warning", "summary": "parking gecikme devam ediyor", "timestamp": "2026-12-12T16:02:30Z"},
+    {"id": "ms-12", "service": "parking", "alertName": "CpuSpike", "metric": "cpu_pct", "value": 99, "threshold": 80, "severity": "critical", "summary": "parking ani CPU sicramasi", "timestamp": "2026-12-12T16:02:45Z"},
+    {"id": "ms-13", "service": "parking", "alertName": "HealthProbeSlow", "metric": "probe_ms", "value": 950, "threshold": 200, "severity": "warning", "summary": "parking healthz yavas", "timestamp": "2026-12-12T16:03:00Z"},
+    {"id": "ms-14", "service": "water-billing", "alertName": "MemoryHigh", "metric": "mem_pct", "value": 96, "threshold": 80, "severity": "critical", "summary": "water-billing bellek kullanimi %96", "timestamp": "2026-12-12T16:00:10Z"},
+    {"id": "ms-15", "service": "water-billing", "alertName": "PodOOMKilled", "metric": "oom_kills", "value": 3, "threshold": 0, "severity": "critical", "summary": "water-billing pod OOMKilled ile kapandi", "timestamp": "2026-12-12T16:00:35Z"},
+    {"id": "ms-16", "service": "water-billing", "alertName": "GcPauseHigh", "metric": "gc_pause_ms", "value": 1800, "threshold": 250, "severity": "warning", "summary": "water-billing heap ve GC duraksamasi", "timestamp": "2026-12-12T16:01:05Z"},
+    {"id": "ms-17", "service": "water-billing", "alertName": "PodRestarting", "metric": "restarts", "value": 4, "threshold": 1, "severity": "critical", "summary": "water-billing bellek yetersizligi nedeniyle yeniden basliyor", "timestamp": "2026-12-12T16:01:25Z"},
+    {"id": "ms-18", "service": "water-billing", "alertName": "MemoryHigh", "metric": "mem_pct", "value": 98, "threshold": 80, "severity": "critical", "summary": "water-billing RAM %98", "timestamp": "2026-12-12T16:01:50Z"},
+    {"id": "ms-19", "service": "water-billing", "alertName": "HeapExhausted", "metric": "heap_pct", "value": 99, "threshold": 85, "severity": "critical", "summary": "water-billing JVM heap doldu", "timestamp": "2026-12-12T16:02:10Z"},
+    {"id": "ms-20", "service": "water-billing", "alertName": "PodOOMKilled", "metric": "oom_kills", "value": 5, "threshold": 0, "severity": "critical", "summary": "water-billing tekrar OOMKilled", "timestamp": "2026-12-12T16:02:35Z"},
+    {"id": "ms-21", "service": "water-billing", "alertName": "MemoryLimitHit", "metric": "mem_pct", "value": 100, "threshold": 80, "severity": "critical", "summary": "water-billing bellek limitine carpti", "timestamp": "2026-12-12T16:03:05Z"},
+    {"id": "ms-22", "service": "water-billing", "alertName": "BillingBatchFailed", "metric": "job_errors", "value": 12, "threshold": 1, "severity": "warning", "summary": "water-billing toplu fatura isi bellekten dustu", "timestamp": "2026-12-12T16:03:20Z"},
+    {"id": "ms-23", "service": "water-billing", "alertName": "PodOOMKilled", "metric": "oom_kills", "value": 6, "threshold": 0, "severity": "critical", "summary": "water-billing OOMKilled devam ediyor", "timestamp": "2026-12-12T16:03:40Z"},
+    {"id": "ms-24", "service": "water-billing", "alertName": "MemoryHigh", "metric": "mem_pct", "value": 97, "threshold": 80, "severity": "critical", "summary": "water-billing bellek tukenmesi", "timestamp": "2026-12-12T16:04:00Z"},
+    {"id": "ms-25", "service": "parking", "alertName": "CpuSpike", "metric": "cpu_pct", "value": 96, "threshold": 80, "severity": "warning", "summary": "parking CPU yuksek", "timestamp": "2026-12-12T16:04:10Z"},
+    {"id": "ms-26", "service": "water-billing", "alertName": "HeapExhausted", "metric": "heap_pct", "value": 98, "threshold": 85, "severity": "critical", "summary": "water-billing heap tukendi", "timestamp": "2026-12-12T16:04:20Z"}
+  ],
+  "telemetry": [
+    {"layer": "app_log", "service": "parking", "timestamp": "2026-12-12T16:00:05Z", "level": "WARN", "message": "CPU throttling detected on worker threads, request latency rising"},
+    {"layer": "app_log", "service": "water-billing", "timestamp": "2026-12-12T16:00:30Z", "level": "ERROR", "message": "java.lang.OutOfMemoryError: Java heap space, container OOMKilled"},
+    {"layer": "infra_event", "service": "water-db", "timestamp": "2026-12-12T16:00:40Z", "level": "WARN", "message": "Client water-billing disconnected unexpectedly (OOMKilled)"}
+  ],
+  "expected": {
+    "incident_count": 2,
+    "root_cause_category": ["cpu_saturation", "memory_oom"]
+  }
+}
