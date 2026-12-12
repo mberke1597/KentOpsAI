@@ -14,12 +14,14 @@ import {
   teams,
   topology,
 } from './data'
+import { mapFeatures } from './map-features'
 
 const notFound = () => HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 })
 
 // One handler per BFF contract v1 endpoint the web app can use (bff-api.openapi.yaml 1.0.0),
 // so `npm run dev` works without the backend. Most are `x-status: planned` in the contract.
 export const handlers = [
+  http.get('/bff/map/features', () => HttpResponse.json(mapFeatures)),
   http.get('/bff/overview', () => HttpResponse.json(overview)),
   http.get('/bff/summary', () => HttpResponse.json(summary)),
   http.get('/bff/services', () => HttpResponse.json(services)),

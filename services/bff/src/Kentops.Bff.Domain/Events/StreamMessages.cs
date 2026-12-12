@@ -27,6 +27,8 @@ public static class StreamSchemas
     public const string IncidentResolved = "incident.resolved";
     public const string SuggestionReady = "suggestion.ready";
     public const string FixPrOpened = "fixpr.opened";
+    public const string FixPrMerged = "fixpr.merged";
+    public const string SyncCompleted = "sync.completed";
     public const string ChatMessage = "chat.message";
 }
 
@@ -81,6 +83,9 @@ public sealed record SuggestionBlock(Guid SuggestionId, int StepCount, IReadOnly
 /// <summary>Fix PR block of a fixpr.opened event. State is the public value ("waiting" for a stored open PR).</summary>
 public sealed record FixPrBlock(int Number, string Url, string State, string? Approver = null);
 
+/// <summary>Sync block of a sync.completed event (contracts/schemas/incident-event.v1.json, `sync`).</summary>
+public sealed record SyncBlock(string App, string Revision, string? Health);
+
 /// <summary>Chat block of a chat.message event.</summary>
 public sealed record ChatMessageBlock(
     string SessionId,
@@ -106,7 +111,8 @@ public sealed record IncidentEventV1(
     AnalysisBlock? Analysis,
     SuggestionBlock? Suggestion = null,
     FixPrBlock? FixPr = null,
-    ChatMessageBlock? ChatMessage = null)
+    ChatMessageBlock? ChatMessage = null,
+    SyncBlock? Sync = null)
 {
     public static IncidentEventV1 From(Incident incident, Analysis? analysis = null) => new(
         incident.Id,

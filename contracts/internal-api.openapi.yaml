@@ -65,7 +65,7 @@ paths:
                   - { accepted: 3 }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/webhooks/gitea:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: receiveGiteaWebhook
       summary: Gitea pull request webhook (opened, merged, closed).
@@ -77,7 +77,7 @@ paths:
         '202': { description: Accepted. }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/webhooks/argocd:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: receiveArgoCdWebhook
       summary: Argo CD notifications (on-deployed, on-sync-succeeded, on-health-degraded).

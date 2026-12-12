@@ -75,6 +75,10 @@ export function connectOpsHub(
   hub.on(RESOURCE_CHANGED_METHOD, (envelope: { payload?: { resource?: string } }) => {
     const resource = envelope?.payload?.resource
     if (resource) void queryClient.invalidateQueries({ queryKey: ['dash', resource] })
+    // Location colours follow service/incident status.
+    if (['services', 'incidents', 'overview', 'map'].includes(resource ?? '')) {
+      void queryClient.invalidateQueries({ queryKey: ['dash', 'map'] })
+    }
   })
   hub.onreconnecting(() => {
     if (!disposed) onState('connecting')

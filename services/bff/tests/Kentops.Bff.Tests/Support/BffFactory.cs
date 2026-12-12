@@ -73,7 +73,11 @@ public sealed class FakeRedisProbe : IRedisProbe
 /// <summary>
 /// Hosts the BFF in-process with EF Core InMemory and fake Redis-facing services. Background workers are off.
 /// </summary>
-public sealed class BffFactory(string internalToken = "", string? topologyPath = null) : WebApplicationFactory<Program>
+public sealed class BffFactory(
+    string internalToken = "",
+    string? topologyPath = null,
+    IReadOnlyDictionary<string, string>? extraSettings = null,
+    string environment = "Development") : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = Guid.NewGuid().ToString("N");
 
@@ -89,6 +93,7 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Postgres", "Host=unused;Database=unused");
         builder.UseSetting("Redis:ConnectionString", "localhost:6379,abortConnect=false");
         builder.UseSetting("Internal:Token", internalToken);
@@ -96,8 +101,10 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
         builder.UseSetting("OTEL_SDK_DISABLED", "true");
         // Defaults to the repository topology so tests see the same teams and services the ConfigMap would ship.
         builder.UseSetting("Topology:Path", topologyPath ?? ContractFiles.Path("contracts", "topology.yaml"));
-        builder.UseSetting("Embedding:Dim", Embeddings.Dimension.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        builder.UseSetting("Knowledge:Path", KnowledgePath);
+        foreach (var (key, value) in extraSettings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
 
         builder.ConfigureTestServices(services =>
         {

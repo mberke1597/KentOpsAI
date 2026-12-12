@@ -1,0 +1,110 @@
+# Helm values for the argo-cd chart (version pinned in infra/helm-versions.yaml). Installed by steps/70-gitops.ps1 into
+# namespace gitops as release "argocd". Values that are secrets or cluster-specific are passed with --set-string by the
+# script and never live here: configs.secret.gogsSecret and notifications.secret.items.
+# Small footprint on purpose: no dex (no SSO), no ApplicationSet controller, single Redis (no HA).
+global:
+  domain: argocd.localhost
+dex:
+  enabled: false
+applicationSet:
+  replicas: 0                          # the chart has no enabled switch; not used here
+redis-ha:
+  enabled: false
+configs:
+  params:
+    server.insecure: "true"            # TLS is not terminated here; the ingress serves plain HTTP on argocd.localhost
+  cm:
+    timeout.reconciliation: 30s        # poll fallback; Gitea webhooks refresh instantly
+    timeout.reconciliation.jitter: 5s
+    exec.enabled: "false"
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+server:
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hostname: argocd.localhost
+    tls: false
+repoServer:
+  # The Application repoURL stays http://gitea.localhost/... (it must equal the URL in Gitea webhook payloads).
+  # Argo's Go client resolves it through a hostAlias (set by the script: Service ClusterIP). The git CLI special-cases
+  # *.localhost as loopback, so it fetches through url.insteadOf (ConfigMap argocd-gitconfig mounted as /etc/gitconfig).
+  volumes:
+    - name: gitconfig
+      configMap:
+        name: argocd-gitconfig
+  volumeMounts:
+    - name: gitconfig
+      mountPath: /etc/gitconfig
+      subPath: gitconfig
+      readOnly: true
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+redis:
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+notifications:
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+  # The BFF endpoint (contracts/internal-api.openapi.yaml /internal/webhooks/argocd). The shared secret header value
+  # comes from the Secret key webhook-secret (notifications.secret.items, set by the script).
+  notifiers:
+    service.webhook.kentops-bff: |
+      url: http://bff.kentops.svc:8080
+      headers:
+        - name: Content-Type
+          value: application/json
+        - name: X-KentOps-Agent
+          value: argocd-notifications
+        - name: X-KentOps-Webhook-Secret
+          value: $webhook-secret
+  subscriptions:
+    - recipients:
+        - webhook:kentops-bff
+      triggers:
+        - on-deployed
+        - on-sync-succeeded
+        - on-health-degraded
+  templates:
+    template.on-deployed: |
+      webhook:
+        kentops-bff:
+          method: POST
+          path: /internal/webhooks/argocd
+          body: '{"event":"on-deployed","app":"{{.app.metadata.name}}","revision":"{{ .app.status.sync.revision | trunc 7 }}","imageTag":"{{ with .app.status.summary.images }}{{ index . 0 | splitList ":" | last }}{{ end }}","health":"{{.app.status.health.status}}","syncedAt":"{{ .app.status.operationState.finishedAt }}"}'
+    template.on-sync-succeeded: |
+      webhook:
+        kentops-bff:
+          method: POST
+          path: /internal/webhooks/argocd
+          body: '{"event":"on-sync-succeeded","app":"{{.app.metadata.name}}","revision":"{{ .app.status.sync.revision | trunc 7 }}","imageTag":"{{ with .app.status.summary.images }}{{ index . 0 | splitList ":" | last }}{{ end }}","health":"{{.app.status.health.status}}","syncedAt":"{{ .app.status.operationState.finishedAt }}"}'
+    template.on-health-degraded: |
+      webhook:
+        kentops-bff:
+          method: POST
+          path: /internal/webhooks/argocd
+          body: '{"event":"on-health-degraded","app":"{{.app.metadata.name}}","revision":"{{ .app.status.sync.revision | trunc 7 }}","imageTag":"{{ with .app.status.summary.images }}{{ index . 0 | splitList ":" | last }}{{ end }}","health":"{{.app.status.health.status}}","syncedAt":"{{ .app.status.operationState.finishedAt }}"}'
+  triggers:
+    trigger.on-deployed: |
+      - description: Application is synced and healthy.
+        when: app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+        oncePer: app.status.sync.revision
+        send: [on-deployed]
+    trigger.on-sync-succeeded: |
+      - description: Application syncing has succeeded.
+        when: app.status.operationState.phase in ['Succeeded']
+        oncePer: app.status.operationState.syncResult.revision
+        send: [on-sync-succeeded]
+    trigger.on-health-degraded: |
+      - description: Application has degraded.
+        when: app.status.health.status == 'Degraded'
+        oncePer: app.status.sync.revision
+        send: [on-health-degraded]
