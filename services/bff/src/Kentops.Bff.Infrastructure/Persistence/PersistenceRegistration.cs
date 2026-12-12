@@ -16,7 +16,7 @@ internal sealed class PostgresIncidentNumberSource(KentOpsDbContext db) : IIncid
     public async Task<int> NextAsync(CancellationToken cancellationToken)
     {
         var value = await db.Database
-            .SqlQuery<long>($"SELECT nextval('incident_number_seq')")
+            .SqlQuery<long>($"SELECT nextval('incident_number_seq') AS \"Value\"")
             .SingleAsync(cancellationToken);
         return checked((int)value);
     }
