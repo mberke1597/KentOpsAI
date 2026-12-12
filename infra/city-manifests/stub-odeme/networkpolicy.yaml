@@ -1,0 +1,64 @@
+# Ingress to odeme-api:8080 from ingress-nginx, from the kentops and kentops-ai namespaces (in-cluster callers,
+# including /chaos), and from smoke pods (kentops.io/role=smoke) in any namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: odeme-api-ingress
+  labels:
+    app.kubernetes.io/name: odeme-api
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: odeme
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: odeme-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              kentops.io/role: smoke
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Egress to the OpenTelemetry collector (OTLP gRPC 4317, HTTP 4318). SELF_TRAFFIC calls localhost, so no rule is needed for it.
+# DNS egress comes from the namespace allow-dns policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: odeme-api-egress
+  labels:
+    app.kubernetes.io/name: odeme-api
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: odeme
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: odeme-api
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opentelemetry-collector
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318

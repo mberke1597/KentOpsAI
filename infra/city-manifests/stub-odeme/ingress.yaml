@@ -1,0 +1,29 @@
+# Public routes only: GET / (payment page) and POST /api/pay. /chaos/* is deliberately NOT routed.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: odeme-api
+  labels:
+    app.kubernetes.io/name: odeme-api
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: odeme
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: odeme.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: odeme-api
+                port:
+                  name: http
+          - path: /api/pay
+            pathType: Exact
+            backend:
+              service:
+                name: odeme-api
+                port:
+                  name: http
