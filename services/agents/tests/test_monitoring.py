@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
-from typing import Sequence
+from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from kentops_agents.contracts import (
     ChatMessage,
@@ -82,8 +82,8 @@ def _make_env_and_backend(extra_message: str = "DB timeout") -> tuple[TaskEnvelo
         incident_id="INC-0001",
         services=["payment"],
         alert_summaries=["payment HighLatency"],
-        window_start=datetime(2026, 12, 12, 14, 20, 0, tzinfo=timezone.utc),
-        window_end=datetime(2026, 12, 12, 14, 40, 0, tzinfo=timezone.utc),
+        window_start=datetime(2026, 12, 12, 14, 20, 0, tzinfo=UTC),
+        window_end=datetime(2026, 12, 12, 14, 40, 0, tzinfo=UTC),
     )
     return env, backend
 

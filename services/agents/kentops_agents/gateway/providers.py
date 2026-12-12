@@ -7,7 +7,8 @@ import json
 import math
 import time
 from abc import ABC, abstractmethod
-from typing import Sequence
+from collections.abc import Sequence
+from typing import ClassVar
 
 import httpx
 
@@ -198,7 +199,7 @@ class GatewayHttpProvider(LLMProvider):
 class MockProvider(LLMProvider):
     """Deterministic local mock for unit tests & pipeline smoke tests (never used as AI accuracy proof)."""
 
-    _CONCEPT_GROUPS: list[tuple[str, ...]] = [
+    _CONCEPT_GROUPS: ClassVar[list[tuple[str, ...]]] = [
         ("connection", "pool", "leak", "hikari", "postgres", "db", "veritabani", "baglanti", "deploy"),
         ("tls", "ssl", "cert", "certificate", "sertifika", "handshake", "x509", "ca", "truststore", "secret"),
         ("pos", "bank", "banka", "circuit", "breaker", "resilience4j", "payment-gateway", "odeme"),

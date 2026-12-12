@@ -19,7 +19,10 @@ from kentops_agents.contracts import (
 )
 from kentops_agents.gateway.service import ModelGateway
 from kentops_agents.skills.runbook_rag import RunbookDocument, RunbookStore
-from kentops_agents.skills.security_guard import classify_command, validate_gitops_pr_change
+from kentops_agents.skills.security_guard import (
+    classify_command,
+    validate_gitops_pr_change,
+)
 
 
 class SuggestionSubagent:

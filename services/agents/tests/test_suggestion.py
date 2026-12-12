@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import inspect
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-
 from kentops_agents.contracts import (
     AlertEvent,
     EvidenceItem,
@@ -86,7 +85,7 @@ def test_draft_postmortem_excludes_raw_evidence_and_sets_draft_skill_card() -> N
                 evidence_id="app_log-1",
                 layer="app_log",
                 source="odeme-api",
-                timestamp=datetime(2026, 12, 12, 14, 32, tzinfo=timezone.utc),
+                timestamp=datetime(2026, 12, 12, 14, 32, tzinfo=UTC),
                 summary="GIZLI_HAM_LOG_123",
             )
         ],

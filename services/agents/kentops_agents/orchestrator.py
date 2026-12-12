@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from kentops_agents.contracts import (
     AlertEvent,
@@ -134,7 +135,7 @@ class Orchestrator:
     def close(self, incident_id: str) -> IncidentRecord:
         incident = self._incidents[incident_id]
         incident.status = IncidentStatus.RESOLVED
-        incident.closed_at = datetime.now(timezone.utc)
+        incident.closed_at = datetime.now(UTC)
         draft = self.suggestion.draft_postmortem(incident)
         incident.postmortem = draft
         if draft.skill_card_draft is not None:

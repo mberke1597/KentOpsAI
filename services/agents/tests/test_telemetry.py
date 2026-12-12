@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from kentops_agents.contracts import ServiceNode, ServiceTopology
@@ -67,8 +67,8 @@ def test_app_logs_time_level_dedup_max_lines_and_pii() -> None:
         },
     ]
     backend = InMemoryTelemetryBackend(records=records, topology=topo)
-    start = datetime(2026, 12, 12, 14, 30, 0, tzinfo=timezone.utc)
-    end = datetime(2026, 12, 12, 14, 40, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 12, 14, 30, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 12, 14, 40, 0, tzinfo=UTC)
 
     items = backend.get_app_logs(["payment"], start, end, max_lines=2)
     assert len(items) == 2
@@ -105,8 +105,8 @@ def test_infra_events_shared_infra_and_recent_changes_all_services() -> None:
         },
     ]
     backend = InMemoryTelemetryBackend(records=records, topology=topo)
-    start = datetime(2026, 12, 12, 14, 30, 0, tzinfo=timezone.utc)
-    end = datetime(2026, 12, 12, 14, 40, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 12, 14, 30, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 12, 14, 40, 0, tzinfo=UTC)
 
     infra = backend.get_infra_events(["payment"], start, end, max_lines=10)
     assert len(infra) == 1
@@ -139,8 +139,8 @@ def test_from_otel_jsonl_ispark_sample() -> None:
         }
     )
     backend = InMemoryTelemetryBackend.from_otel_jsonl(sample_path, topo)
-    start = datetime(2020, 1, 1, tzinfo=timezone.utc)
-    end = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2020, 1, 1, tzinfo=UTC)
+    end = datetime(2030, 1, 1, tzinfo=UTC)
 
     logs = backend.get_app_logs(["ispark-park-service", "ispark-payment-service"], start, end, max_lines=20)
     infra = backend.get_infra_events(["ispark-park-service"], start, end, max_lines=20)

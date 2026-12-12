@@ -9,7 +9,7 @@ Responsibilities:
 from __future__ import annotations
 
 import os
-from typing import Sequence
+from collections.abc import Sequence
 
 from kentops_agents.contracts import ChatMessage, ChatResponse, ModelCallMetric
 from kentops_agents.gateway.providers import (
