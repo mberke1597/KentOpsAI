@@ -1,0 +1,20 @@
+{
+  "incidentId": "3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11",
+  "number": 42,
+  "status": "mitigating",
+  "title": "Ödeme işlemleri başarısız",
+  "team": "odeme",
+  "services": [
+    "odeme-api"
+  ],
+  "severity": "critical",
+  "updatedAt": "2026-12-12T10:05:00Z",
+  "chatMessage": {
+    "sessionId": "sess-1",
+    "messageId": "m1",
+    "text": "Havuz kullanımı %100.",
+    "model": "qwen2.5:7b",
+    "tokens": 420,
+    "latencyMs": 5200
+  }
+}

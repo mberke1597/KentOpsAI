@@ -6,9 +6,16 @@ KentOps loggen ortak modülü: tüm app log üreticilerinin paylaştığı parç
 - Sahte kişisel veri üreticileri (plaka, telefon, TCKN, IP, e-posta); PII maskeleme katmanını test etmek içindir
 Yalnızca Python standart kütüphanesi.
 """
-import json, math, os, random, urllib.request
-from datetime import datetime, timedelta, timezone
+import json
+import math
+import os
+import random
+import re as _re
+import time
+import urllib.error
+import urllib.request
 from collections import defaultdict
+from datetime import timedelta, timezone
 
 TZ = timezone(timedelta(hours=3))  # Europe/Istanbul
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +32,8 @@ def build_profile(kind, weekday):
     weekday: 0=Pzt ... 6=Pzr. Hafta içi = Pzt-Cum ortalaması; Cumartesi ve Pazar ayrı."""
     if kind == "model":
         return [h * (0.75 if weekday >= 5 else 1.0) for h in HOURLY]
-    d = json.load(open(os.path.join(HERE, "data", "traffic_index_hourly.json"), encoding="utf-8"))["days"]
+    with open(os.path.join(HERE, "data", "traffic_index_hourly.json"), encoding="utf-8") as fh:
+        d = json.load(fh)["days"]
     by = {k.split()[1][:3]: v for k, v in d.items()}   # 'Sun','Mon'...
     if weekday < 5:
         names = ["Mon", "Tue", "Wed", "Thu", "Fri"]
@@ -107,7 +115,7 @@ def to_otel(rec):
     ns = int(rec["ts"].timestamp() * 1e9)
     out = {
         "timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-        "severityText": rec["sev"], "severityNumber": SEV[rec["sev"]],
+        "severityText": rec.get("sev_text", rec["sev"]), "severityNumber": SEV[rec["sev"]],
         "body": rec["body"], "resource": rec["res"], "attributes": rec["attrs"],
     }
     if rec["trace"]:
@@ -141,7 +149,7 @@ def to_otlp_batches(recs):
         for r in items:
             ns = int(r["ts"].timestamp() * 1e9)
             lr = {"timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-                  "severityNumber": SEV[r["sev"]], "severityText": r["sev"],
+                  "severityNumber": SEV[r["sev"]], "severityText": r.get("sev_text", r["sev"]),
                   "body": {"stringValue": r["body"]}, "attributes": kv(r["attrs"])}
             if r["trace"]:
                 lr["traceId"], lr["spanId"] = r["trace"], r["span"]
@@ -151,36 +159,223 @@ def to_otlp_batches(recs):
     return {"resourceLogs": rl}
 
 
-def send_otlp(recs, endpoint, batch=2000):
-    url = endpoint.rstrip("/") + "/v1/logs"
-    for i in range(0, len(recs), batch):
-        body = json.dumps(to_otlp_batches(recs[i:i + batch])).encode()
-        req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=30).read()
+DEFAULT_ENDPOINT = "http://localhost:4318"
+
+
+def default_endpoint():
+    """OTLP/HTTP taban adresi: OTEL_EXPORTER_OTLP_ENDPOINT, yoksa http://localhost:4318."""
+    return os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") or DEFAULT_ENDPOINT
+
+
+class OtlpError(Exception):
+    """OTLP gönderimi başarısız. retriable=True: Collector yok/meşgul (ağ, 429, 5xx); False: istek reddedildi (4xx)."""
+
+    def __init__(self, msg, status=None, body="", retriable=True):
+        super().__init__(msg)
+        self.status, self.body, self.retriable = status, body, retriable
+
+
+def logs_url(endpoint):
+    base = endpoint.rstrip("/")
+    return base if base.endswith("/v1/logs") else base + "/v1/logs"
+
+
+def post_otlp(url, body, timeout=30):
+    """Tek OTLP/HTTP JSON isteği. Hata gövdesi OtlpError içinde taşınır (Loki/Collector'ın ret nedeni görünsün)."""
+    req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read()
+    except urllib.error.HTTPError as e:
+        text = e.read().decode("utf-8", "replace")[:500]
+        raise OtlpError(f"HTTP {e.code} {url}: {text}", e.code, text, e.code in (408, 429) or e.code >= 500) from e
+    except (urllib.error.URLError, OSError) as e:
+        raise OtlpError(f"bağlantı hatası {url}: {e}", None, "", True) from e
+
+
+def time_batches(recs, batch=2000, max_span_s=30):
+    """Zamana göre sıralı kayıtları hem sayı hem zaman aralığına göre dilimler. Dar zaman aralığı, aynı Loki akışına giren
+    farklı pod'ların kayıtlarının sıra dışı (out-of-order) penceresini aşmasını ve 'entry too far behind' hatasını önler."""
+    cur, start = [], None
+    for r in recs:
+        ts = r["ts"].timestamp()
+        if cur and (len(cur) >= batch or ts - start > max_span_s):
+            yield cur
+            cur, start = [], None
+        if not cur:
+            start = ts
+        cur.append(r)
+    if cur:
+        yield cur
+
+
+def send_otlp(recs, endpoint, batch=2000, max_span_s=30, retries=5, sleep=time.sleep, post=post_otlp):
+    """Toplu (tek seferlik) gönderim. Kayıtlar zaman sırasına göre dar dilimlerle gider; geçici hatada üstel geri çekilmeyle yeniden dener."""
+    url = logs_url(endpoint)
+    for chunk in time_batches(sorted(recs, key=lambda x: x["ts"]), batch, max_span_s):
+        body = json.dumps(to_otlp_batches(chunk)).encode()
+        for attempt in range(retries + 1):
+            try:
+                post(url, body)
+                break
+            except OtlpError as e:
+                if not e.retriable or attempt == retries:
+                    raise
+                sleep(min(30, 2 ** attempt))
     return url
+
+
+# --------------------------------------------------------------------------- KentOps sözleşme öznitelikleri
+# Loggen'in kendi adlandırması (ispark-*, istanbulkart-*, service.namespace=ispark|istanbulkart) kaynak doğrudur ve DEĞİŞMEZ.
+# Sözleşmenin (contracts/otel-conventions.md) istediği alanlar EK öznitelik olarak eklenir. Kayıt üretimi (Rng akışı) etkilenmez:
+# zenginleştirme, kayıt üretildikten sonra uygulanır.
+TEAMS = {
+    # service.name -> (kentops.team, kentops.service_type)
+    "ispark-mobile-bff": ("otopark", "api"), "ispark-park-service": ("otopark", "api"),
+    "ispark-payment-service": ("odeme", "api"), "ispark-occupancy-sync": ("otopark", "worker"),
+    "ispark-postgres": ("otopark", "db"), "ispark-cicd": ("otopark", "worker"),
+    "istanbulkart-mobile-api": ("ulasim", "api"), "istanbulkart-qr-service": ("ulasim", "api"),
+    "istanbulkart-wallet-service": ("odeme", "api"), "istanbulkart-topup-service": ("odeme", "api"),
+    "istanbulkart-redis": ("ulasim", "db"), "istanbulkart-postgres": ("ulasim", "db"),
+    "istanbulkart-cicd": ("ulasim", "worker"), "istanbulkart-settlement-job": ("odeme", "worker"),
+    "istanbulkart-reconcile-job": ("odeme", "worker"),
+    "metro-mobile-api": ("ulasim", "api"), "metro-timetable-service": ("ulasim", "api"),
+    "metro-status-service": ("ulasim", "api"), "metro-push-service": ("ulasim", "worker"),
+    "metro-postgres": ("ulasim", "db"), "metro-redis": ("ulasim", "db"),
+    "metro-cicd": ("ulasim", "worker"), "metro-equipment-sync": ("ulasim", "worker"),
+    "tkm-webapi": ("ulasim", "api"), "tkm-index-calculator": ("ulasim", "worker"),
+    "tkm-probe-ingest": ("ulasim", "worker"), "tkm-signal-gw": ("ulasim", "gateway"),
+    "tkm-netmon": ("ulasim", "worker"), "tkm-postgres": ("ulasim", "db"),
+}
+# generate_metro.py için ön ek tabanlı yedek eşleme (follow modu yok, yalnızca --contract-attrs)
+TEAM_PREFIX = (("metro-", "ulasim"), ("tkm-", "ulasim"), ("ispark-", "otopark"), ("istanbulkart-", "ulasim"))
+
+
+def team_of(svc):
+    if svc in TEAMS:
+        return TEAMS[svc]
+    for pre, team in TEAM_PREFIX:
+        if svc.startswith(pre):
+            return team, "api"
+    return "platform", "api"
+
+
+# event.name kuralları: sıralı, ilk eşleşen kazanır. (gövde regex'i, event.name). Önemsiz/rutin INFO satırlarında event.name yoktur.
+EVENT_RULES = [(_re.compile(rx), name) for rx, name in [
+    (r"Connection leak detection", "db.connection.leak_detected"),
+    (r"Connection is not available", "db.pool.exhausted"),
+    (r"Pool stats", "db.pool.stats"),
+    (r"terminating connection due to idle-in-transaction", "db.connection.terminated"),
+    (r"CannotGetJdbcConnection|failed for plate.*(JDBC|Hikari)", "db.connection.unavailable"),
+    (r"CircuitBreaker '\w+' is OPEN|CallNotPermitted|circuit.*open", "circuitbreaker.rejected"),
+    (r"CircuitBreaker .*changed state|circuit.*state", "circuitbreaker.state_change"),
+    (r"PAYMENT_STATE_MISMATCH", "payment.state_mismatch"),
+    (r"topup state mismatch resolved", "payment.reconciled"),
+    (r"duplicate payment attempt", "payment.duplicate_attempt"),
+    (r"bank gateway call failed|SocketTimeoutException", "payment.gateway.timeout"),
+    (r"bank authorization approved", "payment.authorized"),
+    (r"payment failed|topup failed", "payment.failed"),
+    (r"token validation failed", "auth.token.expired"),
+    (r"TLS certificate", "tls.certificate.expiring"),
+    (r"gc.*Pause|GC pause", "jvm.gc.pause"),
+    (r"plate recognition confidence low", "ocr.low_confidence"),
+    (r"sensor feed stale", "sensor.feed.stale"),
+    (r"redis SET .* failed OOM|OOM command not allowed", "redis.oom"),
+    (r"memory watch", "redis.memory.watch"),
+    (r"Can't save in background", "redis.persistence.fork_failed"),
+    (r"qr generation failed", "qr.generation.failed"),
+    (r"qr token issued", "qr.token.issued"),
+    (r"qr janitor", "qr.janitor.skipped"),
+    (r"purge: UNLINK", "redis.purge"),
+    (r"goroutine count high", "runtime.goroutines.high"),
+    (r"push notification delivery failed", "notification.push.failed"),
+    (r"Pipeline .* succeeded", "deployment.pipeline.succeeded"),
+    (r"Rolling update started", "deployment.rollout.started"),
+    (r"Rollout complete", "deployment.rollout.completed"),
+    (r"Manual rollback", "deployment.rollback.requested"),
+    (r"Started \w+Application|starting version=", "service.started"),
+    (r"upstream .* returned \d+, retrying", "http.upstream.retry"),
+    (r"upstream connect error|ECONNRESET|socket hang up|read tcp|broken pipe|upstream error|introspect failed", "http.upstream.error"),
+    (r"failed to serialize response", "http.serialization.failed"),
+    (r"duration: .* statement:", "db.query.slow"),
+    (r"daily settlement", "settlement.run"),
+    (r"request completed", "http.request.completed"),
+    (r"incoming request", "http.request.received"),
+]]
+# gövde kurallarıyla eşleşmeyen WARN+ kayıtlar için error.type'tan türetilen yedek: 'app.<error.type>'
+_SNAKE = _re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+def event_name(rec):
+    body = rec["body"].split("\n", 1)[0]
+    for rx, name in EVENT_RULES:
+        if rx.search(body):
+            return name
+    et = rec["attrs"].get("error.type")
+    if et:
+        return "app.error." + _SNAKE.sub("_", str(et)).lower().replace(".", "_")
+    if SEV[rec["sev"]] >= SEV["WARN"]:
+        return "app.warning" if rec["sev"] == "WARN" else "app.error"
+    return None
+
+
+class ContractCfg:
+    """Sözleşme özniteliklerinin ayarı. environment: deployment.environment (varsayılan demo)."""
+
+    def __init__(self, environment="demo", synthetic=True, level_case="lower"):
+        # level_case: Loki detected_level, severityText metnini aynen alır; sözleşme örneği `detected_level="error"` küçük harftir.
+        # severityNumber (OTel) her durumda doğru kalır.
+        self.environment, self.synthetic, self.level_case = environment, synthetic, level_case
+
+
+def enrich(rec, cfg):
+    """Kaydın kopyasını sözleşme alanlarıyla döndürür (service.name/service.namespace dokunulmaz)."""
+    res = dict(rec["res"])
+    attrs = dict(rec["attrs"])
+    team, stype = team_of(rec["svc"])
+    res["kentops.team"] = team
+    res["kentops.service_type"] = stype
+    res["kentops.synthetic"] = cfg.synthetic
+    res["deployment.environment"] = cfg.environment
+    if "event.name" not in attrs:
+        ev = event_name(rec)
+        if ev:
+            attrs["event.name"] = ev
+    if rec["trace"] and "kentops.request_id" not in attrs:
+        attrs["kentops.request_id"] = "req-" + rec["trace"][:16]     # istek kimliği = iz kimliğinden türetilir (aynı istek, aynı kimlik)
+    return {**rec, "res": res, "attrs": attrs, "sev_text": rec["sev"].lower() if cfg.level_case == "lower" else rec["sev"]}
+
+
+def shift_records(recs, delta):
+    """Tüm zaman damgalarını delta kadar kaydırır (kopya döndürür)."""
+    return [{**r, "ts": r["ts"] + delta} for r in recs]
+
+
+def parse_hm(s):
+    return int(s[:2]), int(s[3:5])
 
 
 # --------------------------------------------------------------------------- demo (kompakt) çıktı
 # Yerel LLM (8k bağlam) için: anomali pencerelerine kırp, tekrarlayan satırları şablona indir (syslog'daki
 # "message repeated N times" gibi). Simülasyon aynen çalışır, yalnızca çıktı küçülür; deterministiktir.
-import re as _re
-
 _NORM = [(_re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<uuid>"),
          (_re.compile(r"\b\d{2} [A-ZÇĞİÖŞÜ]{1,3} \d{2,4}\b"), "<plate>"),
          (_re.compile(r"\+90 [\d ]+"), "<phone>"),
          (_re.compile(r"[\w.]+@[\w.]+"), "<email>"),
          (_re.compile(r"\b\w*[_@:][0-9a-f]{6,}\b|\b[0-9a-f]{8,}\b"), "<id>"),
+         (_re.compile(r"\([^)]*[A-Za-zÇĞİÖŞÜçğıöşü][^)]*\)"), "(<name>)"),
          (_re.compile(r"=\"[^\"]*\"|=\S+"), "=<v>"),
          (_re.compile(r"\d+(?:[.,]\d+)?"), "#")]
 ALWAYS_KEEP = ("state change", "starting version", "purge", "Rollout", "Rolling update", "rollback", "Pipeline ", "Manual rollback")
-KEY_ATTRS = ("error.type", "peer.service", "deployment.id", "redis.ttl", "kentops.repeat_count")
+KEY_ATTRS = ("error.type", "peer.service", "deployment.id", "redis.ttl", "site", "kentops.repeat_count", "kentops.distinct_junction_no", "kentops.distinct_site")
+ENTITY_ATTRS = ("junction.no", "site", "station.name")      # özet satırında kaç farklı varlık etkilendi
 
 
 def _template(rec):
-    b = rec["body"].split("\n", 1)[0][:140]
-    for rx, sub in _NORM:
+    b = rec["body"].split("\n", 1)[0]
+    for rx, sub in _NORM:        # önce normalize et, sonra kırp (uzun varlık adları şablonu bölmesin)
         b = rx.sub(sub, b)
-    return (rec["svc"], rec["sev"], b)
+    return (rec["svc"], rec["sev"], b[:140])
 
 
 def in_windows(ts, windows):
@@ -201,7 +396,10 @@ def reduce_demo(recs, windows, keep_info=1, keep_warn=1):
         if SEV[r["sev"]] < SEV["WARN"] and r["trace"] and r["trace"] not in bad_traces:
             continue        # iz taşımayan sistem/arka plan INFO satırları (cache invalidation, senkron, janitor...) kalır ve şablona indirilir
         k = _template(r)
-        g = groups.setdefault(k, {"seen": 0, "first": r["ts"], "last": None, "lastrec": None})
+        g = groups.setdefault(k, {"seen": 0, "first": r["ts"], "last": None, "lastrec": None, "ent": defaultdict(set)})
+        for ea in ENTITY_ATTRS:
+            if ea in r["attrs"]:
+                g["ent"][ea].add(r["attrs"][ea])
         limit = keep_warn if SEV[r["sev"]] >= SEV["WARN"] else keep_info
         g["seen"] += 1
         g["last"], g["lastrec"] = r["ts"], r
@@ -215,6 +413,9 @@ def reduce_demo(recs, windows, keep_info=1, keep_warn=1):
             lr["trace"] = lr["span"] = None      # özet satırı tek bir isteğe ait değildir
             lr["attrs"] = {**lr["attrs"], "kentops.repeat_count": g["seen"], "kentops.first_seen": g["first"].strftime("%H:%M:%S"),
                            "kentops.last_seen": g["last"].strftime("%H:%M:%S")}
+            for ea, vals in g["ent"].items():
+                if len(vals) > 1:
+                    lr["attrs"]["kentops.distinct_" + ea.replace(".", "_")] = len(vals)
             lr["body"] = f"{lr['body'].splitlines()[0]} [tekrar: toplam {g['seen']} kez, {g['first']:%H:%M:%S}-{g['last']:%H:%M:%S}]"
             out.append(lr)
     out.sort(key=lambda x: x["ts"])
@@ -237,9 +438,7 @@ def write_demo(recs, windows, out_dir, stem, **kw):
     red = reduce_demo(recs, windows, **kw)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, stem + ".demo.jsonl"), "w", encoding="utf-8") as f:
-        for r in red:
-            f.write(json.dumps(to_otel(r), ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(to_otel(r), ensure_ascii=False) + "\n" for r in red)
     with open(os.path.join(out_dir, stem + ".demo.log"), "w", encoding="utf-8") as f:
-        for r in red:
-            f.write(to_compact(r) + "\n")
+        f.writelines(to_compact(r) + "\n" for r in red)
     return red

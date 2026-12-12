@@ -1,21 +1,576 @@
-# Service topology (v0): only the thin-slice demo app. v1 (Phase 3) adds the five real apps and synthetic services.
-version: 0
+# Service topology (v1).
+# - teams: the five demo teams (id is the `kentops.team` value, displayName is shown in the UI).
+# - odeme-* is the real thin-slice app (namespace demo-city, apps/stub-odeme).
+# - otopark-*, ulasim-*, vatandas-*, su-* are PLACEHOLDERS (`placeholder: true`) for the four remaining real apps.
+#   Menesay renames them, fills displayName/language/runtime and removes `placeholder` when the app exists.
+# - ispark-*, istanbulkart-*, metro-*, tkm-* are the loggen synthetic services. Their names and `namespace` are loggen's own and are the
+#   source of truth (the contracts follow loggen). `language`/`runtime` of those are best guesses until Menesay confirms them.
+# - `namespace` is service.namespace; entries without it live in demo-city.
+# - `externalDependencies` are peers that never emit logs themselves (peer.service values in loggen logs).
+# The BFF seeds teams/services from this file (Phase 4); validated by contracts/tools/validate.py against schemas/topology.schema.json.
+version: 1
+teams:
+- id: odeme
+  displayName: Ödeme Ekibi
+- id: otopark
+  displayName: Otopark Ekibi
+- id: ulasim
+  displayName: Ulaşım Ekibi
+- id: vatandas
+  displayName: Vatandaş Hizmetleri Ekibi
+- id: su
+  displayName: Su ve Kanalizasyon Ekibi
 services:
-  - name: odeme-web
-    team: odeme
-    serviceType: web
-    synthetic: false
-    dependsOn: [odeme-api]
-    sharedInfra: [ingress]
-  - name: odeme-api
-    team: odeme
-    serviceType: api
-    synthetic: false
-    dependsOn: [odeme-db]
-    sharedInfra: [k8s-node]
-  - name: odeme-db
-    team: odeme
-    serviceType: db
-    synthetic: false
-    dependsOn: []
-    sharedInfra: [k8s-node]
+- name: odeme-web
+  displayName: Ödeme Web
+  team: odeme
+  serviceType: web
+  language: html
+  runtime: nginx + HTML
+  synthetic: false
+  dependsOn:
+  - odeme-api
+  sharedInfra:
+  - ingress
+- name: odeme-api
+  displayName: Ödeme API
+  team: odeme
+  serviceType: api
+  language: dotnet
+  runtime: .NET 10
+  synthetic: false
+  dependsOn:
+  - odeme-db
+  sharedInfra:
+  - k8s-node
+- name: odeme-db
+  displayName: Ödeme Veritabanı
+  team: odeme
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: false
+  dependsOn: []
+  sharedInfra:
+  - k8s-node
+- name: ispark-mobile-bff
+  displayName: İSPARK Mobil BFF
+  namespace: ispark
+  team: otopark
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - ispark-park-service
+  - ispark-payment-service
+  externalDependencies:
+  - istanbul-senin-sso
+  sharedInfra:
+  - k8s-node
+- name: ispark-park-service
+  displayName: İSPARK Park Servisi
+  namespace: ispark
+  team: otopark
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - ispark-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: ispark-payment-service
+  displayName: İSPARK Ödeme Servisi
+  namespace: ispark
+  team: odeme
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn: []
+  externalDependencies:
+  - bank-pos-gateway
+  sharedInfra:
+  - k8s-node
+- name: ispark-occupancy-sync
+  displayName: İSPARK Doluluk Senkronu
+  namespace: ispark
+  team: otopark
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - ispark-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: ispark-postgres
+  displayName: İSPARK Veritabanı
+  namespace: ispark
+  team: otopark
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: ispark-cicd
+  displayName: İSPARK CI/CD
+  namespace: ispark
+  team: otopark
+  serviceType: worker
+  language: ci
+  runtime: CI/CD
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-mobile-api
+  displayName: İstanbulkart Mobil API
+  namespace: istanbulkart
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-qr-service
+  - istanbulkart-wallet-service
+  - istanbulkart-topup-service
+  externalDependencies:
+  - istanbul-senin-sso
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-qr-service
+  displayName: İstanbulkart QR Servisi
+  namespace: istanbulkart
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-redis
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-wallet-service
+  displayName: İstanbulkart Cüzdan Servisi
+  namespace: istanbulkart
+  team: odeme
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-topup-service
+  displayName: İstanbulkart Yükleme Servisi
+  namespace: istanbulkart
+  team: odeme
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-wallet-service
+  externalDependencies:
+  - bank-pos-gateway
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-redis
+  displayName: İstanbulkart Redis
+  namespace: istanbulkart
+  team: ulasim
+  serviceType: db
+  language: redis
+  runtime: Redis 7
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-postgres
+  displayName: İstanbulkart Veritabanı
+  namespace: istanbulkart
+  team: ulasim
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-settlement-job
+  displayName: İstanbulkart Mutabakat İşi
+  namespace: istanbulkart
+  team: odeme
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-reconcile-job
+  displayName: İstanbulkart Uzlaştırma İşi
+  namespace: istanbulkart
+  team: odeme
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - istanbulkart-wallet-service
+  externalDependencies:
+  - bank-pos-gateway
+  sharedInfra:
+  - k8s-node
+- name: istanbulkart-cicd
+  displayName: İstanbulkart CI/CD
+  namespace: istanbulkart
+  team: ulasim
+  serviceType: worker
+  language: ci
+  runtime: CI/CD
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-mobile-api
+  displayName: Metro Mobil API
+  namespace: metro-digital
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - metro-timetable-service
+  - metro-status-service
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-timetable-service
+  displayName: Metro Sefer Saatleri Servisi
+  namespace: metro-digital
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - metro-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-status-service
+  displayName: Metro Durum Servisi
+  namespace: metro-digital
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - metro-postgres
+  - metro-redis
+  externalDependencies:
+  - ops-center-gateway
+  sharedInfra:
+  - k8s-node
+- name: metro-push-service
+  displayName: Metro Bildirim Servisi
+  namespace: metro-digital
+  team: ulasim
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn: []
+  externalDependencies:
+  - fcm
+  sharedInfra:
+  - k8s-node
+- name: metro-equipment-sync
+  displayName: Metro Ekipman Senkronu
+  namespace: metro-digital
+  team: ulasim
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - metro-postgres
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-postgres
+  displayName: Metro Veritabanı
+  namespace: metro-digital
+  team: ulasim
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-redis
+  displayName: Metro Redis
+  namespace: metro-digital
+  team: ulasim
+  serviceType: db
+  language: redis
+  runtime: Redis 7
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: metro-cicd
+  displayName: Metro CI/CD
+  namespace: metro-digital
+  team: ulasim
+  serviceType: worker
+  language: ci
+  runtime: CI/CD
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: tkm-webapi
+  displayName: TKM Web API
+  namespace: tkm
+  team: ulasim
+  serviceType: api
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - tkm-postgres
+  externalDependencies:
+  - isbak-camera-gw
+  sharedInfra:
+  - k8s-node
+- name: tkm-index-calculator
+  displayName: TKM Trafik Endeksi Hesaplayıcı
+  namespace: tkm
+  team: ulasim
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - tkm-postgres
+  - tkm-probe-ingest
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: tkm-probe-ingest
+  displayName: TKM Prob Veri Alımı
+  namespace: tkm
+  team: ulasim
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn:
+  - tkm-postgres
+  externalDependencies:
+  - iett-avl-feed
+  sharedInfra:
+  - k8s-node
+- name: tkm-signal-gw
+  displayName: TKM Sinyalizasyon Geçidi
+  namespace: tkm
+  team: ulasim
+  serviceType: gateway
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: tkm-netmon
+  displayName: TKM Ağ İzleme
+  namespace: tkm
+  team: ulasim
+  serviceType: worker
+  language: java
+  runtime: Java 17 (Spring Boot)
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: tkm-postgres
+  displayName: TKM Veritabanı
+  namespace: tkm
+  team: ulasim
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: true
+  dependsOn: []
+  externalDependencies: []
+  sharedInfra:
+  - k8s-node
+- name: otopark-web
+  displayName: Otopark Web
+  team: otopark
+  serviceType: web
+  language: node
+  runtime: Node.js 22
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - otopark-api
+  sharedInfra:
+  - ingress
+- name: otopark-api
+  displayName: Otopark API
+  team: otopark
+  serviceType: api
+  language: dotnet
+  runtime: .NET 10
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - otopark-db
+  - odeme-api
+  sharedInfra:
+  - k8s-node
+- name: otopark-db
+  displayName: Otopark Veritabanı
+  team: otopark
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: false
+  placeholder: true
+  dependsOn: []
+  sharedInfra:
+  - k8s-node
+- name: ulasim-web
+  displayName: Ulaşım Web
+  team: ulasim
+  serviceType: web
+  language: node
+  runtime: Node.js 22
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - ulasim-api
+  sharedInfra:
+  - ingress
+- name: ulasim-api
+  displayName: Ulaşım API
+  team: ulasim
+  serviceType: api
+  language: dotnet
+  runtime: .NET 10
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - ulasim-db
+  sharedInfra:
+  - k8s-node
+- name: ulasim-db
+  displayName: Ulaşım Veritabanı
+  team: ulasim
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: false
+  placeholder: true
+  dependsOn: []
+  sharedInfra:
+  - k8s-node
+- name: vatandas-web
+  displayName: Vatandaş Beyaz Masa Web
+  team: vatandas
+  serviceType: web
+  language: node
+  runtime: Node.js 22
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - vatandas-api
+  sharedInfra:
+  - ingress
+- name: vatandas-api
+  displayName: Vatandaş Beyaz Masa API
+  team: vatandas
+  serviceType: api
+  language: dotnet
+  runtime: .NET 10
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - vatandas-db
+  sharedInfra:
+  - k8s-node
+- name: vatandas-db
+  displayName: Vatandaş Beyaz Masa Veritabanı
+  team: vatandas
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: false
+  placeholder: true
+  dependsOn: []
+  sharedInfra:
+  - k8s-node
+- name: su-web
+  displayName: Su Faturası Web
+  team: su
+  serviceType: web
+  language: node
+  runtime: Node.js 22
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - su-api
+  sharedInfra:
+  - ingress
+- name: su-api
+  displayName: Su Faturası API
+  team: su
+  serviceType: api
+  language: dotnet
+  runtime: .NET 10
+  synthetic: false
+  placeholder: true
+  dependsOn:
+  - su-db
+  - odeme-api
+  sharedInfra:
+  - k8s-node
+- name: su-db
+  displayName: Su Faturası Veritabanı
+  team: su
+  serviceType: db
+  language: postgres
+  runtime: PostgreSQL 16
+  synthetic: false
+  placeholder: true
+  dependsOn: []
+  sharedInfra:
+  - k8s-node

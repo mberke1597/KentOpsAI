@@ -268,6 +268,30 @@ jobs:
           exit "$rc"
 
   # ---------------------------------------------------------------------------
+  # loggen: synthetic log generators (stdlib only; ruff + pytest). Separate job so the agents job is unaffected.
+  # ---------------------------------------------------------------------------
+  loggen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff and pytest
+        run: python -m pip install ruff pytest
+
+      - name: ruff check
+        run: ruff check loggen
+
+      - name: pytest
+        run: pytest loggen -q
+
+  # ---------------------------------------------------------------------------
   # Shared contracts (JSON Schema, examples, YAML)
   # ---------------------------------------------------------------------------
   contracts:
@@ -308,6 +332,11 @@ jobs:
         if: steps.detect.outputs.found == 'true'
         run: python .github/scripts/validate_contracts.py
 
+      # OpenAPI 3.1 examples, topology.yaml and runbook front-matter.
+      - name: Validate OpenAPI examples, topology and runbooks
+        if: steps.detect.outputs.found == 'true'
+        run: python contracts/tools/validate.py
+
   # ---------------------------------------------------------------------------
   # Aggregate gate: the ONLY required status check (`ci-ok`).
   # ---------------------------------------------------------------------------
@@ -315,7 +344,7 @@ jobs:
     name: ci-ok
     runs-on: ubuntu-latest
     if: always()
-    needs: [dotnet, web, infra, python, contracts]
+    needs: [dotnet, web, infra, python, loggen, contracts]
     steps:
       - name: Fail if any needed job failed or was cancelled
         shell: bash
@@ -324,10 +353,11 @@ jobs:
           WEB: ${{ needs.web.result }}
           INFRA: ${{ needs.infra.result }}
           PYTHON: ${{ needs.python.result }}
+          LOGGEN: ${{ needs.loggen.result }}
           CONTRACTS: ${{ needs.contracts.result }}
         run: |
           status=0
-          for name in DOTNET WEB INFRA PYTHON CONTRACTS; do
+          for name in DOTNET WEB INFRA PYTHON LOGGEN CONTRACTS; do
             value="${!name}"
             case "$value" in
               failure|cancelled)

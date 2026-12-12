@@ -24,6 +24,23 @@ public static class ContractFiles
         return paths.Keys.Select(k => k.ToString()!).ToList();
     }
 
+    /// <summary>
+    /// Paths whose path item has `x-status: implemented` (contracts v1). Paths marked `planned` land in Phase 4 and are
+    /// not enforced yet; a path without `x-status` counts as implemented (v0 files).
+    /// </summary>
+    public static IReadOnlyList<string> ImplementedOpenApiPaths(string relativeFile)
+    {
+        var text = File.ReadAllText(Path(relativeFile));
+        var document = new DeserializerBuilder().Build().Deserialize<Dictionary<string, object>>(text);
+        var paths = (IDictionary<object, object>)document["paths"];
+        return paths
+            .Where(p => p.Value is not IDictionary<object, object> item
+                || !item.TryGetValue("x-status", out var status)
+                || string.Equals(status?.ToString(), "implemented", StringComparison.Ordinal))
+            .Select(p => p.Key.ToString()!)
+            .ToList();
+    }
+
     /// <summary>Validates a JSON document against a schema file in contracts/schemas. Returns the failure text, or null when valid.</summary>
     public static string? ValidationError(string schemaFile, JsonElement instance)
     {

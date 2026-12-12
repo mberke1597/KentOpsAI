@@ -18,7 +18,7 @@ LOOKBACK_SECONDS = 300
 LOG_LIMIT = 20
 LOG_LINE_MAX_CHARS = 300
 PROM_STEP_SECONDS = 15
-LOG_FILTER = '| detected_level=~"error|warn|warning"'
+LOG_FILTER = '| detected_level=~"(?i)error|warn.*"'
 
 
 def promql_for(alertname: str, service: str) -> str:

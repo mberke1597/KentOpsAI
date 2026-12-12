@@ -11,9 +11,11 @@ sahte PII) `common.py` içindedir; her app'in script'i `generate_<app>.py`.
 | İSPARK Mobil | `generate_ispark.py` | hazır | A (connection leak), B (banka geçidi) |
 | İstanbulkart Mobil | `generate_istanbulkart.py` | hazır | D (QR token TTL'siz, Redis OOM), B (banka geçidi) |
 | Metro İstanbul (dijital servisler) | `generate_metro.py` | hazır | F (timetable v3.4.0, eksik indeks), G (hat arızası talep artışı + cache stampede) |
+| İBB Trafik Yönetimi (TKM) | `generate_traffic.py` | hazır | H (AVL kaynağı sertifikası doldu, sessiz bayatlama), I (Avcılar fiber kopması, 39 kavşak) |
+| İBB Çevre / Hava Kalitesi | `generate_environment.py` | hazır | J (aqi-calculator v2.3.0 NullPointerException, bayat AQI), K (meşru PM10 yükselişi, halk trafiği x6) |
 | İstanbul Senin, Mobiett, Beyaz Masa | – | yok | – |
 
-(Metro İstanbul, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek bir örnektir.)
+(Metro İstanbul ve Trafik Yönetimi, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek örneklerdir.)
 
 - **Demoda LLM'e ne verilir:** `--demo` çıktısı (`out/demo/*.demo.log`, olay başına yaklaşık 4-5 bin token). Tam gün çıktısı (~100 bin satır) 8k bağlama sığmaz.
 - **Asla verilmez:** `*.labels.json` (altın etiket). Yalnızca AI sonucunu ölçmek için; kök neden ve kanıtlar içindedir.
@@ -69,7 +71,7 @@ Plaka, telefon, e-posta, geçerli sağlama haneli TCKN ve IP bilerek bazı logla
   yakından ilişkilidir ama aynı şey değildir. Hafta içi profili yalnızca 5 günün ortalamasıdır.
 - Tarifeler 15 otoparktan alındı; kalan ~220 otopark benzer tipteki örnekten tarife "ödünç alır".
 - Anlık görüntü verisi güncellenmez; yenilemek için `ParkDetay`/`TrafficIndexHistory` çağrılıp `data/` dosyaları elle güncellenmeli.
-- OTLP gönderimi biçim olarak üretilir ancak gerçek bir Collector'a karşı henüz denenmedi.
+- OTLP gönderimi kümedeki gerçek Collector'a karşı denendi (bkz. "Kümede gerçek zamanlı çalıştırma").
 
 ## 2. İstanbulkart Mobil (`generate_istanbulkart.py`)
 
@@ -113,7 +115,7 @@ Hepsi rastgele üretilmiştir.
 - Servis topolojisi, sınıf adları, ücretler ve hata biçimleri kurgudur; BELBİM/İBB'nin iç loglarına erişim yoktur.
 - Redis anahtar sayıları/bellek, düşük istek hızında (`--peak-rps`) üretim ölçeğini göstermek için ölçeklenir; yalnızca bellek ve anahtar
   metriğinde geçerlidir, log satırı sayısı ölçeklenmez.
-- OTLP gönderimi biçim olarak üretilir; gerçek bir Collector'a karşı henüz denenmedi.
+- OTLP gönderimi kümedeki gerçek Collector'a karşı denendi (bkz. "Kümede gerçek zamanlı çalıştırma").
 
 ## Demo modu (`--demo`): yerel LLM için kompakt çıktı
 
@@ -121,9 +123,11 @@ Tam gün çıktısı (~100 bin satır) 8k bağlamlı yerel modele (qwen2.5:7b, R
 (aynı seed, aynı anomaliler) ama çıktıyı küçültür; yalnızca **çıktı** değişir, kayıt üretimi aynıdır:
 
 ```bash
-python generate_ispark.py       --demo --out out/demo/   # ~105 satır, ~18 KB
-python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~31 KB (iki olay, iki pencere)
-python generate_metro.py        --demo --out out/demo/   # ~90 satır, ~17 KB (iki olay, iki pencere)
+python generate_ispark.py       --demo --out out/demo/   # ~95 satır, ~16 KB
+python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~30 KB (iki olay, iki pencere)
+python generate_metro.py        --demo --out out/demo/   # ~80 satır, ~14 KB (iki olay, iki pencere)
+python generate_traffic.py      --demo --out out/demo/   # ~45 satır, ~8 KB (iki olay, iki pencere)
+python generate_environment.py  --demo --out out/demo/   # ~53 satır, ~9 KB (iki olay, iki pencere)
 ```
 
 Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo.log` (LLM için tek satırlık kompakt metin) yazar;
@@ -133,7 +137,7 @@ Küçültme kuralları (`common.reduce_demo`):
 1. Yalnızca anomali pencereleri (olay başlangıcı -10 dk ... bitişi +5/+20 dk).
 2. WARN+ içermeyen sağlıklı **istek** trafiği (iz taşıyan INFO/DEBUG) atılır; hatalı isteğin aynı `traceId`'li bağlam satırları kalır. İz taşımayan sistem satırları (cache invalidation, senkron, janitor, memory watch) şablona indirilerek kalır.
 3. Aynı şablondaki (sayı, id, plaka, telefon, `=değer` normalize edilir) satırlardan ilk 1 (INFO/DEBUG) veya ilk 1 (WARN+) tutulur,
-   kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`.
+   kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`. Özet satırı, kaç farklı `junction.no`/`site` etkilendiğini de taşır (`kentops.distinct_junction_no`).
 4. Deployment, devre kesici, rollback, purge gibi durum değişiklikleri hiç atılmaz.
 
 Kayıp: sağlıklı trafiğin taban çizgisi ve ham hacim demo dosyasında yoktur (özette sayılar vardır). Tam kanıt için gerçek sistemde
@@ -159,5 +163,81 @@ Simüle edilen raylı sistem değil, `MetroMobile/V2` API'sinin arkasındaki **d
 | G | 18:05 - 18:35 | gerçek bir hat arızası (M7) duyurulur; trafik x5-x10, her durum güncellemesinde önbellek geçersizleşir (stampede), status-service Npgsql havuzu (20) tükenir; push-service FCM 429 alır |
 | Gürültü | gün boyu | rate limit, 404 geçersiz istasyon, FCM 503, TLS uyarısı, yavaş rapor sorgusu, durum/ekipman senkronları, T3/TF1/TF2 gerçek süregelen aksamalar |
 
+(Gerçek zamanlı çalıştırma, senaryo tetikleme ve sözleşme öznitelikleri için sayfanın en altındaki "Kümede gerçek zamanlı çalıştırma" bölümüne bakın.)
+
 F ve G çakışmaz ve zıt tiptedir: F deployment kaynaklı (rollback çözer); G'de **deployment yok**, sebep meşru talep artışı + önbellek tasarımı (rollback çözmez).
+
+## Kümede gerçek zamanlı çalıştırma (`--follow`)
+
+Tasarım ve kararlar: `docs/plans/loggen-in-cluster.md`. Kanıt: `docs/research/loggen-in-cluster-test.md`.
+Kurulum: `infra/scripts/steps/60-loggen.ps1` (imajı derler, `demo-city`'ye `loggen` Deployment'ı kurar).
+
+| Bayrak | Anlamı |
+|---|---|
+| `--follow` | Kayıtları duvar saati hızında ve gerçek (şimdiki) zaman damgasıyla OTLP/HTTP'ye yollar; sonsuz döner. Varsayılan: senaryosuz taban çizgisi |
+| `--shift-to-now` (+ `--from/--to HH:MM`) | Tek seferlik gönderim: günün (veya pencerenin) sonunu "şimdi"ye kaydırır (Loki eski kaydı reddeder) |
+| `--sink otlp` | Tek seferlik OTLP gönderimi. Uç nokta: `OTEL_EXPORTER_OTLP_ENDPOINT` (varsayılan `http://localhost:4318`) veya `--otlp-endpoint` |
+| `--contract-attrs auto\|on\|off` | `kentops.team`, `kentops.service_type`, `kentops.synthetic`, `deployment.environment=demo` (`--environment`), `event.name`, `kentops.request_id`; `auto`: OTLP/follow'da açık, dosyada kapalı (dosya çıktısı eskisiyle bayt bayt aynı) |
+| `--level-case lower\|upper` | `severityText` harf biçimi; Loki `detected_level` metni olduğu gibi alır (varsayılan `lower`) |
+| `--scheduled-scenarios` | follow'da senaryoları sabit saatlerinde çalıştır |
+| `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083, traffic 8084) |
+
+Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`.
+Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`; traffic `H` `I`. Altın etiket log akışına girmez; Pod'da `/var/run/loggen/<app>.jsonl`
+üzerindedir; HTTP ile okunamaz (değerlendirici `kubectl exec deploy/loggen -c ispark -- cat /var/run/loggen/ispark.jsonl` ile okur). Servis adları (`ispark-*` vb.) loggen'in kendi adlarıdır ve değişmez; `contracts/topology.yaml` bunları içerir.
+
+Yeni üreteç eklerken sözleşme: `Sim.run_iter()` (dakika başına yield), `scenarios()`, `start_scenario()`, `stop_scenario()`, `scenario_labels()`
+ve `common.TEAMS` kaydı. Testler: `pytest loggen`; lint: `ruff check loggen`.
 G'deki FCM 429 ilgili belirtidir, kök neden değildir. Diğer app'lerle bağımlılığı yoktur. `*.labels.json` AI'a verilmez.
+
+## 4. İBB Trafik Yönetimi / TKM (`generate_traffic.py`)
+
+```bash
+python generate_traffic.py --date 2026-12-11 --out out/
+python generate_traffic.py --demo --out out/demo/
+```
+
+Simüle edilen trafiğin kendisi değil, onu işleten dijital katman: `metro` gibi kurgusal iç mimari (`tkm-webapi`, `tkm-index-calculator`, `tkm-probe-ingest`, `tkm-signal-gw`,
+`tkm-netmon`, `tkm-postgres`). **API rotaları gerçektir** (`apis.md` §4): `/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{gün}/{periyot}`, `/web/api/junction`.
+
+**Gerçek veri** (`data/`, anlık görüntü 2026-12-12): `traffic_junctions.json` (2592 gerçek sinyalize kavşak: no, ad, koordinat; script bunları ~5 km'lik coğrafi hücrelere
+ayırıp her hücreyi bir toplama anahtarı/site sayar), `traffic_index_hourly.json` (gerçek saatlik trafik indeksi; indeks değerleri ve yük profili).
+
+| Olay | Zaman | Özet |
+|---|---|---|
+| I | 08:35 - 09:20 | `agg-sw-avcilar-01` toplama anahtarının fiber bağlantısı koptu (LOS); aynı coğrafi hücredeki **39 gerçek kavşak** (AVCILAR İETT, ESENYURT..., hepsi gerçek ad) aynı dakikada heartbeat'i keser, otonom sabit plana düşer |
+| H | 17:10 - 18:12 | AVL/prob kaynağının (`iett-avl-feed`) TLS sertifikası doldu. **Hata/5xx yok, sessiz bayatlama:** kapsama düşer, indeks hesaplayıcı son değeri taşır, API 200 döner ama indeks donuk |
+| Gürültü | gün boyu | tekil kavşak kopmaları (farklı site; UPS/modem), toplu veri çeken istemci 429, başka upstream için TLS uyarısı, yavaş rapor sorgusu |
+
+I'nın ayırt edici izi **coğrafi/zamansal kümelenme** ve ortak `site`; gürültüdeki tekil kopmalar farklı siteler ve farklı zamanlardır. H'nin izi, hata değil
+**kapsama/throughput düşüşü** ve bir gün önceki "sertifika 26 saat içinde bitiyor" uyarısıdır. İki olay çakışmaz, diğer app'lerden bağımsızdır. `*.labels.json` AI'a verilmez.
+Gerçek `TrafficIndexHistory/1/5M` yanıtı son 24 saati 5 dk çözünürlükle verir (XML); script şimdilik saatlik veriyi kullanır, 5 dk verisi eklenmedi.
+
+## 5. İBB Çevre / Hava Kalitesi (`generate_environment.py`)
+
+```bash
+python generate_environment.py --date 2026-12-11 --out out/          # tam gün: ~43 bin satır JSONL + altın etiket
+python generate_environment.py --demo --out out/demo/                # kompakt demo (~53 satır, ~9 KB)
+python generate_environment.py --no-scenarios --out out/baseline/    # yalnızca normal gün
+python generate_environment.py --sink otlp --otlp-endpoint http://localhost:4318
+```
+
+Simüle edilen hava değil, `OpenDataPortalHandler` API'sinin arkasındaki dijital katman (hepsi kurgusal): `env-station-ingest` (Go, 10 dk'lık istasyon paketleri) → `env-aqi-calculator` (Java, 10 dk'da bir kayan AQI) →
+`env-postgres` ← `env-aqi-api` (.NET, halka açık REST); `env-advisory-service` (Python, FCM ile halk uyarısı), `env-cicd`. `service.namespace=environment`.
+
+**Gerçek veri** (`data/air_quality.json`, anlık görüntü 2026-12-12, script ağa çıkmaz; kaynak `apis.md` §5): `GetAQIStations` (28 istasyon) ve `GetAQIByStationId` ile çekilen 2026-12-05..11 saatlik
+PM10/SO2/O3/NO2/CO ölçümleri. Ölçüm, hedef günün aynı gün-saatinden gelir; **gerçek eksikler loglara yansır** (CO hiçbir istasyonda yok, Bağcılar'ın neredeyse hiç verisi yok, bazı saatlerde istasyonlar çevrimdışı).
+AQI, Türkiye HKDYY benzeri kırılma noktalarıyla hesaplanır (PM10 son 3 saat ortalaması). API rotaları gerçektir: `GetAQIStations`, `GetAQIByStationId?StationId&StartDate&EndDate`.
+
+| Olay | Zaman | Özet |
+|---|---|---|
+| J | 10:20 deploy, ~11:20'den itibaren bayatlık görünür, 12:05 rollback | aqi-calculator v2.3.0 girdi doğrulamasını sıkılaştırır; CO her yerde null olduğundan her istasyonda `NullPointerException`, AQI satırı yazılmaz. API 200 döner ama en yeni saatler eksik (`stale data`), %6 istek NaN serileştirme hatasıyla 500. Rollback + backfill çözer |
+| K | 14:30 - 17:30 (+50 dk rampa) | meşru PM10 yükselişi (toz taşınımı): çok sayıda istasyon aynı anda AQI > 100, API trafiği x6 (429), uyarı servisi bildirim yayınlar. **Hata değil**; deployment yok, veri taze, rollback çözmez |
+| Gürültü | gün boyu | gerçek istasyon boşlukları (StationOffline), CO kalibrasyon uyarısı, TLS uyarısı, yavaş rapor sorgusu, tekil 404, 10:00-11:00 toplu istemci 429, K sırasında Kandilli 1 sıkışmış sensör (ilgisiz tekil arıza) |
+
+J ve K çakışmaz ve zıt tiptedir: J deployment kaynaklıdır (rollback çözer); K'de platform sağlıklıdır, belirti gerçek bir çevresel olaydır. Kandilli 1'in düz çizgi PM10'u toz olayını çürütmez, tekil sensör arızasıdır.
+`city AQI state change` satırları (demoda hiç atılmaz) K'nin şehir geneli olduğunu gösterir. `*.labels.json` AI'a verilmez.
+
+Sınırlar: servis topolojisi, sürümler ve hata biçimleri kurgudur; AQI formülü sadeleştirilmiştir (resmî `AQIIndex` ile birebir değil). Toz yükselişi gerçek PM10'a çarpan uygulanarak üretilir.
+OTLP gönderimi biçim olarak üretilir, gerçek Collector'a karşı denenmedi. Anlık görüntüyü yenilemek için iki uç elle çağrılıp `data/air_quality.json` güncellenir.
+Not: `common.reduce_demo` artık `station.name` varlıklarını da sayar (`kentops.distinct_station_name`); mevcut dört app'in demo çıktıları değişmedi.

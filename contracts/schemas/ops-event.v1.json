@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/ops-event.v1.json",
+  "title": "ops-event.v1",
+  "description": "Payload of SignalR `resourceChanged` events (envelope schema kentops.ops-event.v1, type resource.changed). A cache-invalidation hint: refetch the matching REST resource. Not carried on a Redis stream.",
+  "type": "object",
+  "required": [
+    "resource",
+    "updatedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "resource": {
+      "enum": [
+        "overview",
+        "services",
+        "kpis",
+        "alarms",
+        "ai-usage",
+        "agents",
+        "summary",
+        "fix-prs",
+        "skill-cards"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

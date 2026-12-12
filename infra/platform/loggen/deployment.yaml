@@ -1,0 +1,186 @@
+# loggen: sentetik log üreticileri, tek Pod'da dört container (aynı imaj, farklı üreteç). Gerçek zamanlı (--follow) OTLP/HTTP ile Collector'a.
+# Imaj yerelde derlenir, registry yok: docker build -t kentops/loggen:dev loggen  (infra/scripts/steps/60-loggen.ps1)
+# Gizli etiketler (ground truth) log akışına girmez ve HTTP ile okunamaz: yalnızca /var/run/loggen/<app>.jsonl (emptyDir),
+# değerlendirici `kubectl exec deploy/loggen -c <app> -- cat /var/run/loggen/<app>.jsonl` ile okur.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loggen
+  labels:
+    app.kubernetes.io/name: loggen
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: platform
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: loggen
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loggen
+        app.kubernetes.io/part-of: kentops
+        kentops.io/team: platform
+    spec:
+      enableServiceLinks: false      # Service env değişkenleri (LOGGEN_CONTROL_PORT=tcp://...) uygulama ayarlarıyla çakışmasın
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ispark
+          image: kentops/loggen:dev
+          imagePullPolicy: IfNotPresent
+          args: ["generate_ispark.py", "--follow", "--control-port=8081", "--labels-file=/var/run/loggen/ispark.jsonl",
+                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+          envFrom:
+            - configMapRef:
+                name: loggen-config
+          ports:
+            - name: ctl-isp
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
+        - name: istanbulkart
+          image: kentops/loggen:dev
+          imagePullPolicy: IfNotPresent
+          args: ["generate_istanbulkart.py", "--follow", "--control-port=8082", "--labels-file=/var/run/loggen/istanbulkart.jsonl",
+                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+          envFrom:
+            - configMapRef:
+                name: loggen-config
+          ports:
+            - name: ctl-ik
+              containerPort: 8082
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
+        - name: metro
+          image: kentops/loggen:dev
+          imagePullPolicy: IfNotPresent
+          args: ["generate_metro.py", "--follow", "--control-port=8083", "--labels-file=/var/run/loggen/metro.jsonl",
+                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+          envFrom:
+            - configMapRef:
+                name: loggen-config
+          ports:
+            - name: ctl-metro
+              containerPort: 8083
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8083
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
+        - name: traffic
+          image: kentops/loggen:dev
+          imagePullPolicy: IfNotPresent
+          args: ["generate_traffic.py", "--follow", "--control-port=8084", "--labels-file=/var/run/loggen/traffic.jsonl",
+                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+          envFrom:
+            - configMapRef:
+                name: loggen-config
+          ports:
+            - name: ctl-traffic
+              containerPort: 8084
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8084
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: labels
+              mountPath: /var/run/loggen
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: labels
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

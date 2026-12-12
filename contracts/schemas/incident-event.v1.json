@@ -2,29 +2,230 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kentops.local/contracts/incident-event.v1.json",
   "title": "incident-event.v1",
-  "description": "Payload of incidents.events messages (only the BFF writes this stream). v0 types: incident.created, incident.updated, analysis.ready.",
+  "description": "Payload of incidents.events messages (only the BFF writes this stream). Envelope types: incident.created, incident.updated, analysis.ready (v0) and, added in contracts v1 as optional sections only: suggestion.ready, fixpr.opened, fixpr.merged, sync.completed, incident.resolved, skillcard.drafted, skillcard.approved, chat.message. The base fields are always present; the section that matches the type is added.",
   "type": "object",
-  "required": ["incidentId", "number", "status", "title", "team", "services", "severity", "updatedAt"],
+  "required": [
+    "incidentId",
+    "number",
+    "status",
+    "title",
+    "team",
+    "services",
+    "severity",
+    "updatedAt"
+  ],
   "additionalProperties": false,
   "properties": {
-    "incidentId": { "type": "string", "format": "uuid" },
-    "number": { "type": "integer", "minimum": 1, "description": "Human readable sequence, shown as INC-0042." },
-    "status": { "enum": ["open", "analyzing", "mitigating", "resolved"] },
-    "title": { "type": "string" },
-    "team": { "type": "string" },
-    "services": { "type": "array", "items": { "type": "string" } },
-    "severity": { "enum": ["info", "warning", "critical"] },
-    "updatedAt": { "type": "string", "format": "date-time" },
+    "incidentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Human readable sequence, shown as INC-0042."
+    },
+    "status": {
+      "enum": [
+        "open",
+        "analyzing",
+        "mitigating",
+        "resolved"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string"
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
     "analysis": {
       "description": "Present on analysis.ready.",
       "type": "object",
-      "required": ["analysisId", "plainSummaryTr", "confidence", "needsReview"],
+      "required": [
+        "analysisId",
+        "plainSummaryTr",
+        "confidence",
+        "needsReview"
+      ],
       "additionalProperties": false,
       "properties": {
-        "analysisId": { "type": "string", "format": "uuid" },
-        "plainSummaryTr": { "type": "string" },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
-        "needsReview": { "type": "boolean" }
+        "analysisId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "plainSummaryTr": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "needsReview": {
+          "type": "boolean"
+        }
+      }
+    },
+    "suggestion": {
+      "description": "Present on suggestion.ready.",
+      "type": "object",
+      "required": [
+        "suggestionId",
+        "stepCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "suggestionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "stepCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "similarSkillCardIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fixPr": {
+      "description": "Present on fixpr.opened and fixpr.merged.",
+      "type": "object",
+      "required": [
+        "number",
+        "url",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "merged",
+            "closed"
+          ]
+        },
+        "approver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "sync": {
+      "description": "Present on sync.completed.",
+      "type": "object",
+      "required": [
+        "app",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "health": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "skillCard": {
+      "description": "Present on skillcard.drafted and skillcard.approved.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "approved",
+            "rejected",
+            "superseded"
+          ]
+        }
+      }
+    },
+    "chatMessage": {
+      "description": "Present on chat.message.",
+      "type": "object",
+      "required": [
+        "sessionId",
+        "messageId",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tokens": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "latencyMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       }
     }
   }

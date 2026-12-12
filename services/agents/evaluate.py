@@ -131,6 +131,66 @@ def _run_ispark_sample(sample_path: Path, base_dir: Path) -> None:
         print(f"[{inc.id}] servisler={inc.services} kategori={cat} guven={conf:.2f}")
 
 
+def _run_istanbulkart_sample(sample_path: Path, base_dir: Path) -> None:
+    topo = ServiceTopology(
+        services={
+            "istanbulkart-topup-service": ServiceNode(
+                name="istanbulkart-topup-service",
+                team="odeme",
+                depends_on=["istanbulkart-wallet-service", "istanbulkart-redis"],
+                shared_infra=["istanbulkart-redis"],
+            ),
+            "istanbulkart-wallet-service": ServiceNode(
+                name="istanbulkart-wallet-service",
+                team="odeme",
+                depends_on=["istanbulkart-redis"],
+                shared_infra=["istanbulkart-redis"],
+            ),
+            "istanbulkart-qr-service": ServiceNode(
+                name="istanbulkart-qr-service",
+                team="ulasim",
+                depends_on=["istanbulkart-wallet-service"],
+                shared_infra=["istanbulkart-redis"],
+            ),
+        }
+    )
+    gateway = ModelGateway()
+    telemetry = InMemoryTelemetryBackend.from_otel_jsonl(sample_path, topo)
+    runbooks = RunbookStore.from_json_file(base_dir / "data" / "runbooks.json", gateway)
+    past = PastIncidentStore.from_json_file(base_dir / "data" / "past_incidents.json", gateway)
+    orch = Orchestrator(gateway, topo, telemetry, runbooks, past)
+
+    sample_ts = datetime(2026, 12, 11, 14, 56, 0, tzinfo=UTC)
+    alerts = [
+        AlertEvent(
+            id="ikart-1",
+            service="istanbulkart-topup-service",
+            alert_name="TopupTimeout",
+            metric="http_5xx_rate",
+            value=0.22,
+            threshold=0.02,
+            summary="istanbulkart-topup-service bakiye yukleme zaman asimi",
+            timestamp=sample_ts,
+        ),
+        AlertEvent(
+            id="ikart-2",
+            service="istanbulkart-wallet-service",
+            alert_name="WalletErrorSpike",
+            metric="http_5xx_rate",
+            value=0.18,
+            threshold=0.02,
+            summary="istanbulkart-wallet-service cuzdan islem hatalari",
+            timestamp=sample_ts,
+        ),
+    ]
+    incidents = orch.run_storm(alerts)
+    print("\n--- ISTANBULKART OTel JSONL Ornegi ---")
+    for inc in incidents:
+        cat = inc.root_cause.root_cause_category if inc.root_cause else "unknown"
+        conf = inc.root_cause.confidence if inc.root_cause else 0.0
+        print(f"[{inc.id}] servisler={inc.services} kategori={cat} guven={conf:.2f}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="KentOps AI Blind Evaluator")
     parser.add_argument("--ispark-sample", type=Path, default=None, help="Optional OTel JSONL path")
@@ -164,7 +224,19 @@ def main() -> int:
 
     if args.ispark_sample is not None:
         sample_p = args.ispark_sample if args.ispark_sample.is_absolute() else base_dir / args.ispark_sample
+    else:
+        out_default = base_dir / "../../loggen/out/ispark_2026-12-11.jsonl"
+        excerpt_default = base_dir / "../../loggen/samples/ispark_incident_excerpt.jsonl"
+        sample_p = out_default if out_default.exists() else (excerpt_default if excerpt_default.exists() else None)
+
+    if sample_p is not None and sample_p.exists():
         _run_ispark_sample(sample_p, base_dir)
+
+    ikart_out = base_dir / "../../loggen/out/istanbulkart_2026-12-11.jsonl"
+    ikart_excerpt = base_dir / "../../loggen/samples/istanbulkart_incident_excerpt.jsonl"
+    ikart_p = ikart_out if ikart_out.exists() else (ikart_excerpt if ikart_excerpt.exists() else None)
+    if ikart_p is not None and ikart_p.exists():
+        _run_istanbulkart_sample(ikart_p, base_dir)
 
     return 0
 
