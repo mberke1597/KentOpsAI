@@ -160,3 +160,41 @@ init betiği `vector` eklentisini zaten kurar.
 - `feedback` ve `kpi_snapshots` tabloları şemada; yazan kod (`/bff`, KPI işi) henüz yok.
 - `chat.message` yalnızca oturum bir olaya bağlıysa yayınlanır (olay şeması `incident` alanını zorunlu tutar).
 - `POST /internal/incidents/{id}/evidence` dışındaki yazma uçlarının gövdesine boyut sınırı yok (Kestrel varsayılanı).
+
+## Phase 4: /bff olay okuma yüzeyi (v1)
+
+Kod: `Endpoints/IncidentReadEndpoints.cs`, `Services/IncidentReadService.cs`, `Services/OperatorService.cs`,
+`Realtime/` (hub yönlendirmesi, debounce). Kontrat: `contracts/bff-api.openapi.yaml` (`x-status: implemented` olan yollar).
+
+- `GET /bff/incidents`: `status`, `team`, `service`, `severity` filtreleri ve `limit` (varsayılan 50, en çok 200; dışı 400).
+  Özet alanları: `displayId` (`INC-0042`), `summaryTr` (son analizin özeti), `alertCount`, `fixPrState`
+  (`waiting|merged|closed`), `resolvedAt`. `usersAffected` her zaman `null`.
+- `GET /bff/incidents/{id}`: ek bölümler `affectedServices`, `evidence`, `timeline`, `suggestion` (son öneri),
+  `fixPrs`, `postmortemMarkdown`, `mttrMinutes`. Bilinmeyen id 404.
+- `GET /bff/incidents/{id}/timeline` (en eski önce): olay açılışı, alarmlar, son 60 dk içindeki dağıtımlar, analiz,
+  öneri, fix PR açılış/birleşme, çözülme, operatör ilk müdahalesi, geri bildirim.
+- `GET /bff/incidents/{id}/evidence`, `GET /bff/incidents/{id}/suggestions` (son öneri; yoksa 404).
+- `POST /bff/incidents/{id}/feedback` (204): `verdict` = `correct|wrong|corrected`, `note` en çok 2000 karakter. İlk
+  operatör geri bildirimi `first_operator_action_at` alanını bir kez doldurur. `wrong` ise `agent.tasks` üzerine
+  `reanalyze.request` yazılır.
+- `GET /bff/alerts/{fingerprint}/incident`: Grafana bağlantısı için, o parmak izine bağlı en yeni olay (yoksa 404).
+- `GET /bff/fix-prs?state=&service=&incidentId=`: `state` yalnızca `waiting|merged|closed` kabul eder.
+- Sohbet: `POST /bff/chat/sessions` (201), `POST /bff/chat/sessions/{id}/messages` (202; `agent.tasks` üzerine
+  `chat.request` yazılır, cevap `chatMessage` olarak gelir), `GET /bff/chat/sessions/{id}/messages` (bilinmeyen oturum 404).
+
+Denetim: `/bff` üzerindeki her POST/PUT/PATCH/DELETE çağrısı `audit_log` satırı yazar. `actor` alanı
+`X-KentOps-Role/X-KentOps-Team` değeridir (ör. `yonetici/odeme`, eksik başlık `-`). Ayrı bir sütun yoktur.
+
+Hub (`/bff/hubs/ops`): `incidentEvent` her olayda değişmeden gider. Tipli metotlar (`incidentCreated`, `analysisReady`,
+`fixPrOpened`, `chatMessage` ...) `incident:{id}` ve `team:{team}` gruplarına gider; istemci `JoinGroup("team:odeme")`
+ile katılır. `resourceChanged` (`kentops.ops-event.v1`) tüm istemcilere gider ve kaynak başına en fazla 5 saniyede bir
+gönderilir; pencere içindeki değişiklik tutulur ve pencere dolunca bir kez gönderilir.
+
+Bilinen sınırlar (v1):
+- `evidence`, `sync.completed` ve skill card olayları zaman çizelgesinde yer almaz (contract'ta karşılık yok ya da
+  veri henüz saklanmıyor).
+- `fix_prs` tablosunda `approver` ve `synced_at` yok: bu alanlar `null` döner. `mergedAt` / `closedAt` son
+  güncelleme zamanından türetilir.
+- Gruplara giden tipli metotları yalnızca gruba katılmış istemciler alır. Web uygulaması `incidentEvent` ile yetinir.
+- `BffQueries` içindeki eski `ListIncidentsAsync` / `GetIncidentAsync` artık kullanılmıyor; bir sonraki temizlikte silinmeli.
+- Yeni tablo ya da sütun gerekmedi; migration eklenmedi.
