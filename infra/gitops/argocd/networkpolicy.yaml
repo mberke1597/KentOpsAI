@@ -1,0 +1,61 @@
+# Argo CD (namespace gitops). Ingress: the UI/API server from ingress-nginx and Gitea (webhook), everything else only inside
+# the namespace. Egress: the Kubernetes API (443/6443), Gitea (same namespace), the BFF (notifications), Redis. DNS comes from allow-dns.
+# Not enforced on Docker Desktop (no CNI); written for a real cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd-ingress
+  namespace: gitops
+  labels:
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: argocd
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd-egress
+  namespace: gitops
+  labels:
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: argocd
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: bff
+      ports:
+        - protocol: TCP
+          port: 8080
