@@ -1,0 +1,8 @@
+# Kustomize base for Ollama (kentops-ai): StatefulSet, Service, ingress NetworkPolicy. Apply via an overlay, not directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops-ai
+resources:
+  - statefulset.yaml
+  - service.yaml
+  - networkpolicy.yaml

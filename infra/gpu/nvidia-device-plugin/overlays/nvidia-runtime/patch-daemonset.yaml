@@ -1,0 +1,11 @@
+# nvidia-runtime overlay: for a node whose default container runtime is nvidia (no WSL hostPaths, no privileged).
+# Requires a RuntimeClass named "nvidia" pointing at the NVIDIA container runtime. Not used by default.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-device-plugin-daemonset
+  namespace: kube-system
+spec:
+  template:
+    spec:
+      runtimeClassName: nvidia

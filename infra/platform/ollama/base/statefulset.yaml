@@ -1,0 +1,104 @@
+# Ollama model server (GPU) in kentops-ai. No model is baked in: models come from the kentops-models ConfigMap
+# (overlay) and are pulled by scripts/pull-models.ps1. GPU access uses the WSL recipe from infra/gpu/README.md.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ollama
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: kentops
+spec:
+  serviceName: ollama
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ollama
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: kentops
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.40.22
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 11434
+          env:
+            - name: OLLAMA_HOST
+              value: 0.0.0.0:11434
+            - name: OLLAMA_KEEP_ALIVE
+              value: "-1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "2"
+            - name: OLLAMA_NUM_PARALLEL
+              value: "2"
+            - name: OLLAMA_CONTEXT_LENGTH
+              value: "8192"
+            - name: LD_LIBRARY_PATH
+              value: /usr/lib/wsl/lib:/usr/lib/ollama
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 5Gi
+              nvidia.com/gpu: 1
+          startupProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama
+            - name: wsl-lib
+              mountPath: /usr/lib/wsl/lib
+            - name: wsl-drivers
+              mountPath: /usr/lib/wsl/drivers
+            - name: wsl-dxg
+              mountPath: /dev/dxg
+      volumes:
+        - name: wsl-lib
+          hostPath:
+            path: /usr/lib/wsl/lib
+            type: Directory
+        - name: wsl-drivers
+          hostPath:
+            path: /usr/lib/wsl/drivers
+            type: Directory
+        - name: wsl-dxg
+          hostPath:
+            path: /dev/dxg
+            type: CharDevice
+  volumeClaimTemplates:
+    - metadata:
+        name: ollama-models
+        labels:
+          app.kubernetes.io/name: ollama
+          app.kubernetes.io/part-of: kentops
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 30Gi

@@ -1,0 +1,19 @@
+# Dev profile (RTX 4050 Laptop, 6 GB VRAM): small chat/embed models, Ollama memory limit 5Gi.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops-ai
+resources:
+  - ../../base
+patches:
+  - path: patch-resources.yaml
+configMapGenerator:
+  - name: kentops-models
+    literals:
+      - CHAT_MODEL=qwen2.5:3b
+      - EMBED_MODEL=nomic-embed-text
+      - EMBED_DIM=768
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: kentops
