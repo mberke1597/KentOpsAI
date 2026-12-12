@@ -15,6 +15,7 @@ unless debugging. Versions are pinned in `infra/helm-versions.yaml`.
   `serverFiles."alerting_rules.yml".groups` in `values/prometheus.yaml` (the chart embeds the rules through values; there is no
   file-based include). After editing the rules file, copy the `groups:` block into the values file, then check with
   `helm template` (below).
+- `rules/demo-city.rules.yaml`: odeme-api alerts (group `demo-city`), mirrored as a second group in `values/prometheus.yaml` the same way.
 - `dashboards/kentops-infra.json` ("KentOps - Altyapi", uid `kentops-infra`) and `dashboards/kustomization.yaml`, which turns it into
   a ConfigMap labelled `grafana_dashboard=1`. The kustomization sits next to the JSON because kustomize refuses files outside its root.
 - `extras/`: dashboards, `gpu-exporter/` (Deployment + Service), `networkpolicy.yaml`.
