@@ -1,0 +1,28 @@
+# Helm values for ingress-nginx chart 4.15.1 (pinned in infra/helm-versions.yaml).
+# Installed by infra/scripts/steps/10-base.ps1 into namespace ingress-nginx.
+# Docker Desktop publishes the LoadBalancer service on localhost:80 and localhost:443.
+# Hosts are *.localhost (for example grafana.localhost, bff.localhost); browsers resolve them to 127.0.0.1.
+controller:
+  replicaCount: 1
+  service:
+    type: LoadBalancer
+  ingressClassResource:
+    # Make this the default IngressClass so Ingress objects without ingressClassName still work.
+    default: true
+  admissionWebhooks:
+    # Disabled: the validating webhook needs extra cluster wiring and is not needed for a local demo.
+    enabled: false
+  # Refuse nginx snippet annotations (a known injection risk).
+  allowSnippetAnnotations: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  metrics:
+    # Expose Prometheus metrics on the controller. No ServiceMonitor: the observability branch scrapes it.
+    enabled: true
+    serviceMonitor:
+      enabled: false

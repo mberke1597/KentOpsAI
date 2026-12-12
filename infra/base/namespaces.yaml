@@ -1,0 +1,49 @@
+# The six KentOps namespaces. Only the bootstrap branch creates Namespace objects.
+# Every namespace carries kentops.io/zone (its zone) and app.kubernetes.io/part-of=kentops.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kentops
+  labels:
+    kentops.io/zone: app
+    app.kubernetes.io/part-of: kentops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kentops-ai
+  labels:
+    kentops.io/zone: ai
+    app.kubernetes.io/part-of: kentops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels:
+    kentops.io/zone: data
+    app.kubernetes.io/part-of: kentops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    kentops.io/zone: obs
+    app.kubernetes.io/part-of: kentops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-city
+  labels:
+    kentops.io/zone: city
+    app.kubernetes.io/part-of: kentops
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitops
+  labels:
+    kentops.io/zone: gitops
+    app.kubernetes.io/part-of: kentops
