@@ -8,7 +8,8 @@ Service code and config keys: `services/model-gateway/README.md`.
 - `base/`: Deployment `model-gateway` (image `kentops/model-gateway:dev`, IfNotPresent, 1 replica, probes `/readyz` and `/healthz`,
   Prometheus scrape annotations), Service `model-gateway` (8080), NetworkPolicies (ingress from bff, agents, prometheus and smoke pods;
   egress only to Ollama on 11434). Base has no ConfigMap, so apply an overlay.
-- `overlays/dev`: `model-gateway-config` ConfigMap with `CHAT_MODEL=qwen2.5:3b`, `EMBED_MODEL=nomic-embed-text`.
+- `overlays/dev`: `model-gateway-config` ConfigMap with `CHAT_MODEL=qwen2.5:3b`, `EMBED_MODEL=nomic-embed-text`, `MODEL_PROFILE` (free text for the dashboard).
+  The BFF reads `CHAT_MODEL`, `EMBED_MODEL` and `MODEL_PROFILE` from this ConfigMap for the AI usage tile.
 - `overlays/demo`: `model-gateway-config` with `CHAT_MODEL=qwen2.5:7b`, `EMBED_MODEL=bge-m3`.
 
 The ConfigMap has no hash suffix, so the Deployment's `configMapKeyRef` stays valid.

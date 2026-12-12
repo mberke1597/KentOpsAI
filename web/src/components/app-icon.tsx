@@ -8,7 +8,6 @@ const solid = stylex.create({
   istanbulkart: { backgroundColor: 'var(--kentops-app-istanbulkart-solid)' },
   metro: { backgroundColor: 'var(--kentops-app-metro-solid)' },
   trafik: { backgroundColor: 'var(--kentops-app-trafik-solid)' },
-  odeme: { backgroundColor: 'var(--kentops-app-odeme-solid)' },
 })
 
 /** Solid app color as a stylex style (card backgrounds, round icons). */

@@ -9,6 +9,7 @@ configMapGenerator:
     literals:
       - CHAT_MODEL=qwen2.5:3b
       - EMBED_MODEL=nomic-embed-text
+      - MODEL_PROFILE=q4_K_M, 6 GB VRAM, RTX 4050
 generatorOptions:
   disableNameSuffixHash: true
   labels:

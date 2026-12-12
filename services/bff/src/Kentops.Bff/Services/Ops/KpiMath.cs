@@ -26,8 +26,8 @@ public sealed record KpiValues(
 /// <item>AI response: first analysis createdAt - createdAt (incidents created in the window)</item>
 /// <item>review time: first_operator_action_at - createdAt (incidents created in the window)</item>
 /// <item>time to PR: first fix PR createdAt - createdAt (incidents created in the window)</item>
-/// <item>closed by AI: resolved incident whose fix PR was merged at or before resolvedAt. The merge time is the PR
-/// updatedAt, because fix_prs has no merged_at column.</item>
+/// <item>closed by AI: resolved incident whose fix PR was merged at or before resolvedAt. The merge time is
+/// fix_prs.merged_at (rows from before that column existed fall back to updated_at).</item>
 /// <item>closed by team: resolved incident that was not closed by AI</item>
 /// </list>
 /// </summary>
@@ -73,7 +73,7 @@ public static class KpiMath
             return false;
         }
 
-        return prs.Any(p => p.Status == FixPrStatus.Merged && p.UpdatedAt <= resolvedAt);
+        return prs.Any(p => p.Status == FixPrStatus.Merged && (p.MergedAt ?? p.UpdatedAt) <= resolvedAt);
     }
 
     private static double? DetectionMinutes(Incident incident)

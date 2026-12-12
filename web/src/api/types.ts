@@ -6,7 +6,8 @@ export type IncidentStatus = 'open' | 'analyzing' | 'mitigating' | 'resolved'
 export type Severity = 'info' | 'warning' | 'critical'
 export type AlertStatus = 'firing' | 'resolved'
 export type ServiceStatus = 'ok' | 'warn' | 'bad'
-export type UpState = 'up' | 'partial' | 'down'
+/** `unknown`: no telemetry to judge by (never reported, or the metric source is unreachable). Neutral, not a failure. */
+export type UpState = 'up' | 'partial' | 'down' | 'unknown'
 export type FixPrState = 'waiting' | 'merged' | 'closed'
 
 export interface AnalysisView {
@@ -75,7 +76,8 @@ export type ServiceOverview = {
   synthetic: boolean
   status: ServiceStatus
   up: UpInfo
-  availability: { percent30d: number; daily: DailyPoint[] }
+  /** percent30d is null while there is no data to average (never 0). */
+  availability: { percent30d: number | null; daily: DailyPoint[] }
   errorRate: HourlySeries
   latencyP95: HourlySeries
   openIncidents: number
@@ -104,7 +106,7 @@ export type Overview = {
   generatedAt: string
   cityStatus: ServiceStatus
   serviceCounts: { total: number; ok: number; warn: number; bad: number }
-  upCounts: { up: number; partial: number; down: number }
+  upCounts: { up: number; partial: number; down: number; unknown?: number }
   openIncidents: number
   teams: Team[]
   activeIncidents: IncidentSummary[]

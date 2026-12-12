@@ -13,7 +13,8 @@ public sealed record GiteaPullRequest(
     [property: JsonPropertyName("html_url")] string? HtmlUrl,
     [property: JsonPropertyName("state")] string? State,
     [property: JsonPropertyName("merged")] bool Merged,
-    [property: JsonPropertyName("merged_by")] GiteaUser? MergedBy);
+    [property: JsonPropertyName("merged_by")] GiteaUser? MergedBy,
+    [property: JsonPropertyName("merged_at")] DateTimeOffset? MergedAt = null);
 
 public sealed record GiteaUser([property: JsonPropertyName("login")] string? Login);
 

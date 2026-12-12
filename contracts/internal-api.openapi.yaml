@@ -10,8 +10,9 @@ info:
     ## Headers
     Every caller except the three webhooks sends `X-KentOps-Agent: <agentName>` (audit log) and
     `X-KentOps-Internal-Token: <secret>` (when the BFF has a token configured). Webhook callers (Alertmanager, Gitea,
-    Argo CD) cannot send custom headers reliably and are protected by NetworkPolicy only; Gitea additionally signs with
-    `X-Gitea-Signature` (HMAC, optional in the demo).
+    Argo CD) are protected by NetworkPolicy; Gitea additionally signs with `X-Gitea-Signature` (HMAC-SHA256 of the body,
+    checked when the BFF has a Gitea secret) and Argo CD sends the shared secret in `X-KentOps-Webhook-Secret` (checked when the
+    BFF has an Argo secret; both secrets come from the `bff-webhook-secrets` Secret, never from git).
     Write endpoints accept an optional `X-Idempotency-Key` header: repeating a request with the same key returns the
     first response and does not write again. Alert ingestion is idempotent on fingerprint + startsAt.
 
@@ -81,7 +82,16 @@ paths:
     post:
       operationId: receiveArgoCdWebhook
       summary: Argo CD notifications (on-deployed, on-sync-succeeded, on-health-degraded).
-      description: Writes `deployments`, publishes `sync.completed` and adds a timeline entry.
+      description: |
+        Writes `deployments`, publishes `sync.completed` and adds a timeline entry. A notification without `imageTag` is
+        ignored (`deployments.image_tag` is required). After a merged fix PR, the first sync of its service lets the incident
+        resolve (when all its alerts are resolved).
+      parameters:
+        - name: X-KentOps-Webhook-Secret
+          in: header
+          required: false
+          description: Shared secret, required when the BFF has `Webhooks:ArgoSecret` configured (else 401).
+          schema: { type: string }
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ArgoCdWebhook' } } }
@@ -602,7 +612,8 @@ components:
             html_url: { type: string }
             state: { type: string, enum: [open, closed] }
             merged: { type: boolean }
-            merged_by: { type: [object, 'null'], properties: { login: { type: string } } }
+            merged_by: { type: [object, 'null'], properties: { login: { type: string } }, description: Stored as `fix_prs.approver`. }
+            merged_at: { type: [string, 'null'], format: date-time, description: Stored as `fix_prs.merged_at` (arrival time when absent). }
         repository: { type: object, properties: { full_name: { type: string } } }
       examples:
         - { action: closed, pull_request: { number: 7, html_url: 'http://gitea.localhost/ibb/city-manifests/pulls/7', state: closed, merged: true, merged_by: { login: berke } }, repository: { full_name: ibb/city-manifests } }
@@ -614,7 +625,7 @@ components:
         event: { type: string, enum: [on-deployed, on-sync-succeeded, on-health-degraded] }
         app: { type: string, examples: [odeme-api] }
         revision: { type: string }
-        imageTag: { type: [string, 'null'] }
+        imageTag: { type: [string, 'null'], description: 'Image tag that was deployed (required in practice: without it the sync is ignored).' }
         health: { type: [string, 'null'] }
         syncedAt: { type: [string, 'null'], format: date-time }
       examples:
