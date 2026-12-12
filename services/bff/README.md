@@ -49,6 +49,7 @@ dotnet run --project src/Kentops.Bff
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | hayır | Varsayılan `http://otel-collector.observability.svc:4317`. |
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
 | `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
+| `Topology__Path` | hayır | Topoloji dosyasının yolu. Varsayılan `/etc/kentops/topology.yaml`. |
 | `ASPNETCORE_URLS` | hayır | İmajda `http://+:8080`. |
 
 Servis adı `kentops-bff` (OpenTelemetry resource). Tüketici adı `Environment.MachineName`.
@@ -60,10 +61,19 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 | Metot | Yol | Açıklama |
 |---|---|---|
 | POST | `/internal/alerts/alertmanager` | Webhook v4. Normalize, dedupe `(fingerprint, startsAt)`, `alerts.in`'e `alert.firing` / `alert.resolved` (outbox üzerinden). 202 `{accepted}`. |
-| GET | `/internal/incidents?status=` | Olaylar, en yeni önce. |
+| GET | `/internal/incidents?status=&since=` | Olaylar, en yeni önce. `since` (RFC 3339) `updatedAt >= since` süzer. |
 | POST | `/internal/incidents` | Olay oluşturur (201). Aynı idempotency anahtarıyla tekrar çağrılırsa mevcut olayı 200 ile döner, yayın yapmaz. Numara Postgres sequence `incident_number_seq`'ten gelir. `incident.created` yayınlanır. |
+| GET | `/internal/incidents/{id}` | Olay durumu ve bağlı alarm id'leri (ham kanıt yok). 404 bilinmeyen id. |
+| PATCH | `/internal/incidents/{id}` | `status`, `severity`, `title`. Durum geçişi `IncidentStatusRules` ile denetlenir: ileri (open→analyzing→mitigating→resolved, open→mitigating/resolved olabilir), geriye ve `resolved`'dan çıkış 422. Değişiklik yoksa 200, yayın yok. İlk `resolved` `resolvedAt` yazar ve `incident.resolved` yayınlar; diğer değişiklikler `incident.updated`. |
 | POST | `/internal/incidents/{id}/alerts` | Alarm bağlar (200). Yalnızca yeni alarm varsa `incident.updated` yayınlanır; zaten bağlı alarmlar no-op. |
 | POST | `/internal/incidents/{id}/analysis` | Analiz kaydeder (201), olayı `analyzing` yapar. `analysis.ready` yayınlar. |
+| POST | `/internal/incidents/{id}/evidence` | Maskelenmiş kanıt dizisi (1–100 öğe, gövde en fazla 64 KB, `excerpt` en fazla 4000 karakter; aşımda 413/400). Aynı `evidenceId` olayda tekrarlanırsa 409. Yayın yok. |
+| POST | `/internal/incidents/{id}/suggestions` | Öneri seti (201). `suggestion.ready` yayınlar. |
+| POST | `/internal/incidents/{id}/fix-prs` | Gitea'da açılmış fix PR'ı kaydeder (201, durum `open`). `fixpr.opened` (durum `waiting`) yayınlar. Aynı `repo` + `number` 409. |
+| POST | `/internal/incidents/{id}/postmortem` | Postmortem taslağı (Markdown, 201). Yayın yok. |
+| POST | `/internal/deployments` | Manuel/chaos dağıtım kaydı (201). Yayın yok. |
+| POST | `/internal/chat/{sessionId}/messages` | Sohbet oturumuna AI cevabı (201). Oturum yoksa 404. Oturum bir olaya bağlıysa `chat.message` yayınlanır. |
+| POST | `/internal/agent-runs` | Ajan çalışma kaydı (201). Yayın yok. |
 | GET | `/bff/incidents?status=` | Web UI listesi, en yeni önce, her biri `latestAnalysis` (yoksa `null`) ile. |
 | GET | `/bff/incidents/{id}` | Olay detayı, `alerts[]` ile. 404 bilinmeyen id. |
 | HUB | `/bff/hubs/ops` | SignalR. Sunucu yöntemi `incidentEvent`, tek argüman: `incidents.events` envelope'u. |
@@ -99,8 +109,12 @@ Metrik: `kentops_bff_outbox_pending` (yayınlanmamış satır sayısı, `/metric
 
 ## Veritabanı
 
-Tablolar: `alerts`, `incidents`, `incident_alerts`, `analyses`, `audit_log`, `outbox_messages` (snake_case).
-Migration'lar: `InitialCreate`, `Outbox`, `IncidentDedupe` (`src/Kentops.Bff.Infrastructure/Migrations`). Yeni migration eklemek için:
+Tablolar (snake_case): `alerts`, `incidents`, `incident_alerts`, `analyses`, `audit_log`, `outbox_messages`; Phase 4 ile
+`teams`, `services`, `deployments`, `evidence_items`, `suggestions`, `fix_prs`, `postmortems`, `feedback`, `chat_sessions`,
+`chat_messages`, `agent_runs`, `kpi_snapshots`, `alert_ground_truth` (yalnızca BFF; `/internal` ve akışlarda yok).
+`incidents` tablosuna `resolved_at` ve `first_operator_action_at` eklendi.
+Migration'lar: `InitialCreate`, `Outbox`, `IncidentDedupe`, `DomainModel` (`src/Kentops.Bff.Infrastructure/Migrations`).
+Yeni migration eklemek için:
 
 ```powershell
 dotnet tool restore                      # .config/dotnet-tools.json: dotnet-ef 10.0.15 (yerel araç)
@@ -119,6 +133,12 @@ Gerekçe: aynı imaj hem API hem Job olarak çalışır, ek bir bundle artefakt�
 migration'larını uygular; Redis bağlantısı, arka plan işçileri ve HTTP dinleyicisi başlamaz. Job manifest'i:
 `infra/platform/bff/migrations`.
 
+### Topoloji seed'i
+
+Başlangıçta `Topology:Path` (varsayılan `/etc/kentops/topology.yaml`, ConfigMap olarak bağlanır) okunur ve `teams` ile
+`services` tabloları upsert edilir (`services.id` = OTel `service.name`). Dosya yoksa uyarı yazılır ve servis çalışmaya
+devam eder. Dosya bozuksa ya da veritabanı henüz migrate edilmemişse hata loglanır, süreç durmaz. Silme yapılmaz.
+
 ### Phase 4 notu (pgvector)
 
 v0'da vektör kolonu yoktur. `analyses`, `embeddings` ve bilgi tabanı tabloları (pgvector, boyut
@@ -135,3 +155,8 @@ init betiği `vector` eklentisini zaten kurar.
   yeniden işler. Düşen bir tüketicinin (farklı makine adı) bekleyen mesajları XAUTOCLAIM ile devralınmaz.
 - Alertmanager webhook'u başlık gönderemez; koruma yalnızca NetworkPolicy ile sağlanır.
 - v0'da kimlik doğrulama yoktur (`/bff` için).
+- Alertmanager `scenario_id` etiketini henüz `alert_ground_truth`'a taşımıyor; tablo şemada hazır, yazıcı yok.
+- Sohbet oturumu oluşturan uç nokta yok (`/bff` kapsamında); testler oturumu doğrudan veritabanına yazar.
+- `feedback` ve `kpi_snapshots` tabloları şemada; yazan kod (`/bff`, KPI işi) henüz yok.
+- `chat.message` yalnızca oturum bir olaya bağlıysa yayınlanır (olay şeması `incident` alanını zorunlu tutar).
+- `POST /internal/incidents/{id}/evidence` dışındaki yazma uçlarının gövdesine boyut sınırı yok (Kestrel varsayılanı).
