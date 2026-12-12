@@ -95,7 +95,7 @@ afterEach(() => {
 describe('IncidentsPage', () => {
   it('lists open incidents newest first and hides resolved ones', async () => {
     stubApi({ list: [resolved, analyzing, open] })
-    renderAt('/')
+    renderAt('/incidents')
 
     expect(await screen.findByText(open.title)).toBeInTheDocument()
     expect(screen.getByText(analyzing.title)).toBeInTheDocument()
@@ -109,7 +109,7 @@ describe('IncidentsPage', () => {
 
   it('shows the Turkish summary, confidence percent and needsReview indicator for the selected incident', async () => {
     stubApi({ list: [open], detail: openDetail })
-    renderAt('/')
+    renderAt('/incidents')
 
     fireEvent.click(await screen.findByText(open.title))
 
@@ -129,14 +129,14 @@ describe('IncidentsPage', () => {
 
   it('shows the empty state when there are no open incidents', async () => {
     stubApi({ list: [resolved] })
-    renderAt('/')
+    renderAt('/incidents')
 
     expect(await screen.findByText('Açık olay yok')).toBeInTheDocument()
   })
 
   it('shows an error state with a retry action when the list fails', async () => {
     stubApi({ list: { message: 'boom' }, listStatus: 500 })
-    renderAt('/')
+    renderAt('/incidents')
 
     expect(await screen.findByText('Olaylar yüklenemedi.')).toBeInTheDocument()
     expect(screen.getByText('Yeniden dene')).toBeInTheDocument()
