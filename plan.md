@@ -374,6 +374,7 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
 - [ ] `synthetic-logs`: 5 simüle servis (ör. Metro sefer, İBB Wi-Fi, Kültür AŞ bilet, sosyal yardım başvurusu, AKOM bildirim), `kentops.synthetic=true`, normal gürültü + senaryoya bağlı downstream etkiler, sahte PII içeren satırlar
 - [ ] `chaos`: `POST /scenarios/{id}/start|stop`, `GET /scenarios`. S1 `release-bot` ile Gitea'ya commit atar (Phase 6'dan sonra; o zamana kadar doğrudan `kubectl set image` yedeği kullanılır). Her senaryo, ground truth'u `scenario_id` alert label'ı olarak ekler.
 - [ ] `replay` modu: kaydedilmiş alarm/log akışını yeniden oynatma (demo yedeği)
+- **Durum notu (loggen):** `loggen/` altında bağımsız Python log üreticileri hazır: İSPARK ve İstanbulkart (`generate_*.py`, ortak `common.py`). Deterministik (seed), altın etiketli (`*.labels.json`, ajanlara verilmez). `--demo` modu 8k bağlamlı yerel model için olay başına ~4-5 bin token'lık kompakt çıktı üretir. Bunlar canlı uygulamaların yerine değil, demo/replay yedeği ve ajan testi içindir. Ayrıntı: `loggen/README.md`.
 - [ ] Uygulama runbook'ları `docs/knowledge/runbooks/` altında (front-matter ile)
 - **Bitti sayılır:** 5 app Argo CD ile `demo-city`'de çalışıyor. S1 tetiklendiğinde 30–40 alarm oluşuyor. Tüm telemetri kontrata uyuyor (Grafana "Şehir Servisleri" dashboard'u değişiklik gerektirmeden doluyor).
 
@@ -383,6 +384,7 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
 - [ ] Orchestrator: stream consumer, görev yönlendirme, subagent'lara **yalnızca gerekli bağlam dilimi** (ör. olay özeti + seçilmiş kanıt ID'leri), tool çağrıları (`query_prometheus`, `query_loki`, `search_knowledge`, `get_topology`, `open_fix_pr`)
 - [ ] Monitoring: deterministik korelasyon (pencere + topoloji + deploy olayı) → olay. Kök neden: kanıt toplama + LLM açıklaması + güven skoru (kanıt sayısı/tutarlılığı ile kalibre). Eşik `ANALYSIS_CONFIDENCE_THRESHOLD=0.6` altında `needsReview`.
 - [ ] Suggestion: `v_approved_knowledge` üzerinde pgvector arama + imza eşleşmesi. Skill card'dan "X ekibi daha önce çözdü" önerisi. Fix PR üretimi (yalnızca manifest/config, `gitea-pr.md`'ye uygun). Operatör sohbeti (`agent.tasks` → `chat.request`).
+- **Test girdisi:** `loggen/out/demo/*.demo.log` (JSONL: `*.demo.jsonl`) kök neden ajanını denemek için hazır. Doğruluk, `*.labels.json` ile karşılaştırılarak ölçülür (etiketi ajana verme). İSPARK-B ve İstanbulkart-B aynı kök nedendir; D ve A ayrıdır.
 - [ ] Postmortem: zaman çizelgesinden Markdown taslak + skill card taslağı (`status=draft`)
 - [ ] PII maskeleme (`pii-patterns.yaml`) + prompt-injection savunması (veri blokları, çıktı JSON şema doğrulaması, tool allowlist). S4 senaryosu ile test edilir.
 - **Bitti sayılır:** S1'de 30–40 alarm ≤ 3 olaya iniyor. Kök neden kanıtlı ve güven skorlu. Fix PR Gitea'da açılıyor. Çözülen olaydan skill card taslağı oluşuyor. S2'de Ödeme kartı Otopark olayına öneriliyor.

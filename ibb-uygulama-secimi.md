@@ -60,6 +60,11 @@ Frontend'in işi, tarayıcı tarafı log (JS hata, yavaş sayfa) ve trace başla
 C bilerek **ilgisiz** bir olay: ilişkilendirme motorunun yanlışlıkla bunu A/B ile birleştirmediğini ölçeriz.
 Ayrıca A ile B zamansal olarak kısmen çakışır; "aynı zamana denk gelen iki ayrı kök neden" zor vakadır.
 
+> **Uygulama durumu (loggen):** A ve B `loggen/generate_ispark.py`, İstanbulkart tarafı `loggen/generate_istanbulkart.py` ile üretiliyor.
+> İstanbulkart script'i B'yi paylaşır (aynı banka geçidi) ve kendi olayını ekler: **D. qr-service v1.9.0 QR token'larını TTL'siz yazar,
+> Redis dolar (OOM), QR üretimi çöker; rollback tek başına çözmez, Redis temizlenmeli.** C (Mobiett) henüz yok.
+> Ayrıntı ve `--demo` modu: `loggen/README.md`.
+
 ## 4. Ortak log şeması (OpenTelemetry)
 
 Korelasyon, her servisin aynı alanları basmasına bağlıdır. OTel Log Data Model alanları kullanılır.
