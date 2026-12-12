@@ -1,0 +1,23 @@
+# Ingress to the web pods only from the ingress controller namespace. Egress is not restricted here:
+# nginx makes no outbound calls (the namespace default-deny + allow-dns apply).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-ingress
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080

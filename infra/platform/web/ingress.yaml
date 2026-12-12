@@ -1,0 +1,22 @@
+# Serves the SPA on http://kentops.localhost/. The separate `bff` Ingress (owned by the BFF branch) routes /bff
+# on the same host, so this one must not claim /bff.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: kentops
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: kentops.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80
