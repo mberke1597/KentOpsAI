@@ -68,6 +68,9 @@ if (-not $SkipApps) {
     if ($st -ne 'Synced/Healthy') { throw "odeme-api did not reach Synced/Healthy (got $st)" }
 }
 
+Write-Step 'gitops: webhooks (Gitea -> Argo CD, Gitea -> BFF)'
+& "$PSScriptRoot\..\gitea-webhooks.ps1"
+
 Write-Info 'Argo CD: http://argocd.localhost (login admin; password: kubectl -n gitops get secret argocd-initial-admin-secret)'
 Write-Info 'Gitea: http://gitea.localhost (login berke; password: see infra/scripts/gitea-seed.ps1 header)'
 Write-Step 'gitops: done'
