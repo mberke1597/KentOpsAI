@@ -1,0 +1,41 @@
+{
+  "scenario_id": "hidden_tls",
+  "description": "Gizli kok neden: app_log mesajlarinda sertifika/TLS kelimesi gecmez; ipucu infra_event ve change_event katmanindadir.",
+  "topology": {
+    "services": {
+      "citizen-app": {
+        "name": "citizen-app",
+        "team": "vatandas",
+        "dependsOn": ["parking"],
+        "sharedInfra": ["ingress-public", "internal-ca"]
+      },
+      "parking": {
+        "name": "parking",
+        "team": "otopark",
+        "dependsOn": [],
+        "sharedInfra": ["ingress-public", "internal-ca"]
+      }
+    }
+  },
+  "alerts": [
+    {"id": "ht-1", "service": "citizen-app", "alertName": "Upstream502Spike", "metric": "http_502_rate", "value": 0.42, "threshold": 0.02, "severity": "critical", "summary": "citizen-app upstream istekleri 502 donuyor", "timestamp": "2026-12-12T15:10:00Z"},
+    {"id": "ht-2", "service": "parking", "alertName": "ConnectionResetSpike", "metric": "conn_reset_rate", "value": 28, "threshold": 3, "severity": "critical", "summary": "parking ic ag baglantilari sifirlaniyor", "timestamp": "2026-12-12T15:10:20Z"},
+    {"id": "ht-3", "service": "citizen-app", "alertName": "HighErrorRate", "metric": "http_5xx_rate", "value": 0.39, "threshold": 0.02, "severity": "critical", "summary": "citizen-app genel 5xx hatasi", "timestamp": "2026-12-12T15:10:45Z"},
+    {"id": "ht-4", "service": "parking", "alertName": "HighErrorRate", "metric": "http_5xx_rate", "value": 0.31, "threshold": 0.02, "severity": "warning", "summary": "parking dis cagrilar basarisiz", "timestamp": "2026-12-12T15:11:10Z"},
+    {"id": "ht-5", "service": "citizen-app", "alertName": "LoginFailures", "metric": "auth_fail_rate", "value": 0.50, "threshold": 0.05, "severity": "critical", "summary": "vatandas giris istekleri tamamlanamiyor", "timestamp": "2026-12-12T15:11:30Z"},
+    {"id": "ht-6", "service": "parking", "alertName": "Gateway502", "metric": "http_502_rate", "value": 0.25, "threshold": 0.02, "severity": "warning", "summary": "parking 502 Bad Gateway artisi", "timestamp": "2026-12-12T15:12:00Z"},
+    {"id": "ht-7", "service": "citizen-app", "alertName": "HealthCheckDegraded", "metric": "ready_pods", "value": 1, "threshold": 2, "severity": "warning", "summary": "citizen-app bagimlilik saglik kontrolu bozuldu", "timestamp": "2026-12-12T15:12:30Z"},
+    {"id": "ht-8", "service": "parking", "alertName": "SocketClosed", "metric": "socket_err", "value": 19, "threshold": 2, "severity": "warning", "summary": "parking baglanti karsi tarafca kapatildi", "timestamp": "2026-12-12T15:13:00Z"}
+  ],
+  "telemetry": [
+    {"layer": "app_log", "service": "citizen-app", "timestamp": "2026-12-12T15:10:05Z", "level": "ERROR", "message": "upstream request failed with status 502 Bad Gateway"},
+    {"layer": "app_log", "service": "parking", "timestamp": "2026-12-12T15:10:25Z", "level": "ERROR", "message": "connection reset by peer while calling internal gateway"},
+    {"layer": "trace", "service": "citizen-app", "timestamp": "2026-12-12T15:10:30Z", "level": "ERROR", "message": "span ingress-public.forward aborted at transport layer"},
+    {"layer": "infra_event", "service": "ingress-public", "timestamp": "2026-12-12T15:10:02Z", "level": "ERROR", "message": "upstream SSL certificate verify failed: unable to get local issuer certificate"},
+    {"layer": "change_event", "service": "internal-ca", "timestamp": "2026-12-12T15:08:00Z", "level": "INFO", "message": "Secret internal-ca-bundle rotated by platform-team"}
+  ],
+  "expected": {
+    "incident_count": 1,
+    "root_cause_category": "tls_cert_change"
+  }
+}

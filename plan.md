@@ -12,7 +12,7 @@
 | Konu | Karar |
 |---|---|
 | Ürün | KentOps AI: İBB benzeri dijital servisler için yapay zekâ destekli operasyon merkezi (AIOps). Karar vermez, karar desteği sağlar. |
-| Platform | Windows + WSL2 üzerinde **Docker Desktop'ın yerleşik Kubernetes'i** (tek node). GPU: RTX 4070 12 GB. |
+| Platform | Windows + WSL2 üzerinde **Docker Desktop'ın yerleşik Kubernetes'i** (tek node). GPU: RTX 4070 **8 GB VRAM** (`nvidia-smi` ile doğrulandı; `qwen2.5:7b` + `bge-m3` sığar, KV-cache için `OLLAMA_CONTEXT_LENGTH`/`NUM_PARALLEL` Phase 1b'de ölçülür). |
 | Model | **Yalnızca lokal**: `qwen2.5:7b` (q4_K_M) + embedding modeli `bge-m3` (Türkçe için; yedek `nomic-embed-text`). Dış LLM yok, AI bileşenlerinin internete çıkışı yok. |
 | Ollama | Cluster içinde GPU kullanan pod (`kentops-ai/ollama`, NVIDIA device plugin). **Yedek:** Windows'ta native Ollama, selector'süz `Service` + `Endpoints` ile `ollama.kentops-ai.svc:11434` olarak cluster'a sunulur. Ollama adresini yalnızca `model-gateway` bilir. |
 | Maliyet | Para değil: **GPU süresi, token, gecikme (ajan bazında)**. GPU/sunucu metrikleriyle birlikte Grafana'da gösterilir. |
@@ -377,15 +377,19 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
 - [ ] Uygulama runbook'ları `docs/knowledge/runbooks/` altında (front-matter ile)
 - **Bitti sayılır:** 5 app Argo CD ile `demo-city`'de çalışıyor. S1 tetiklendiğinde 30–40 alarm oluşuyor. Tüm telemetri kontrata uyuyor (Grafana "Şehir Servisleri" dashboard'u değişiklik gerektirmeden doluyor).
 
-### Takım izi R: Python ajanlar (Mirac, Phase 3'ten sonra, Phase 4–6 ile paralel)
-> Claude bu izi **uygulamaz**. Stub agent referans olarak kalır.
-- **Branch'ler:** `feat/agents-orchestrator`, `feat/agents-monitoring`, `feat/agents-suggestion`, `feat/agents-postmortem`, `feat/agents-masking`
-- [ ] Orchestrator: stream consumer, görev yönlendirme, subagent'lara **yalnızca gerekli bağlam dilimi** (ör. olay özeti + seçilmiş kanıt ID'leri), tool çağrıları (`query_prometheus`, `query_loki`, `search_knowledge`, `get_topology`, `open_fix_pr`)
-- [ ] Monitoring: deterministik korelasyon (pencere + topoloji + deploy olayı) → olay. Kök neden: kanıt toplama + LLM açıklaması + güven skoru (kanıt sayısı/tutarlılığı ile kalibre). Eşik `ANALYSIS_CONFIDENCE_THRESHOLD=0.6` altında `needsReview`.
-- [ ] Suggestion: `v_approved_knowledge` üzerinde pgvector arama + imza eşleşmesi. Skill card'dan "X ekibi daha önce çözdü" önerisi. Fix PR üretimi (yalnızca manifest/config, `gitea-pr.md`'ye uygun). Operatör sohbeti (`agent.tasks` → `chat.request`).
-- [ ] Postmortem: zaman çizelgesinden Markdown taslak + skill card taslağı (`status=draft`)
-- [ ] PII maskeleme (`pii-patterns.yaml`) + prompt-injection savunması (veri blokları, çıktı JSON şema doğrulaması, tool allowlist). S4 senaryosu ile test edilir.
-- **Bitti sayılır:** S1'de 30–40 alarm ≤ 3 olaya iniyor. Kök neden kanıtlı ve güven skorlu. Fix PR Gitea'da açılıyor. Çözülen olaydan skill card taslağı oluşuyor. S2'de Ödeme kartı Otopark olayına öneriliyor.
+### Takım izi R: Python ajanlar (Mirac, Phase 3'ten sonra, Phase 4–6 ile paralel; bkz. `docs/adr/0004-python-agents-architecture.md`)
+> Claude bu izi **uygulamaz**. Stub agent referans olarak kalır. Karar: **tek süreçte modüler Deployment** (`services/agents/kentops_agents/`).
+- **Branch'ler:** `feat/agents-architecture-skeleton`, `feat/agents-orchestrator`, `feat/agents-monitoring`, `feat/agents-suggestion`, `feat/agents-postmortem`, `feat/agents-masking`
+- [ ] **Orchestrator:** stream/alarm alımı, `TaskEnvelope` oluşturma, context bütçesi yönetimi (`max_log_lines`, `max_investigation_steps`), subagent yönlendirme ve SignalR/BFF olay yayını (`incidentCreated`, `analysisReady`, `suggestionReady`, `modelUsage`).
+- [ ] **Monitoring (iki aşamalı korelasyon + çok katmanlı araştırma):**
+  - 1. Aşama: Deterministik zaman penceresi + servis/paylaşılan-altyapı topolojisi + `bge-m3` embedding ile hızlı ön-gruplama.
+  - 2. Aşama: Kod kontrolünde sabit katmanlı araştırma (`app_log` → `trace` → `infra_event` → `change_event` → `past_incident`), opsiyonel LLM gating ile erken durma ve tek sentez çağrısıyla kök neden + güven skoru (`ANALYSIS_CONFIDENCE_THRESHOLD=0.6` altında `needsReview=true`). Uygulama logunda geçmeyen gizli kök nedenler alt katman sinyalleriyle yakalanır.
+- [ ] **Suggestion (sıkı context izolasyonu — ham log görmez):** yalnızca `RootCauseResult` alır; `v_approved_knowledge` üzerinde runbook/skill card araması ("X ekibi daha önce çözdü"), deterministik **Security Guard** (runbook komut sınıflandırması + GitOps PR yol/tür doğrulaması: yalnızca `infra/city-manifests/**` `kustomization.yaml` / `configmap`), Fix PR üretimi ve operatör sohbeti.
+- [ ] **Postmortem:** olay zaman çizelgesinden (ham log dökmeden) Markdown taslak + skill card taslağı (`status=draft`).
+- [ ] **PII maskeleme + prompt-injection savunması:** deterministik maskeleme (geçerli checksum'lı TCKN, IBAN, telefon, e-posta, IP, plaka), `<evidence>` veri blokları, çıktı JSON + kanıt ID doğrulaması.
+- [ ] **Tak-çıkar `gateway/` arayüzü:** `mock` (test), `ollama` (lokal GPU geliştirme) ve `http` (cluster `model-gateway` `/v1/chat`, `/v1/embed`) destekli.
+- [ ] **Kör değerlendirme düzeneği:** `loggen/generate_ispark.py` çıktısı + `*.labels.json` ve gizli kök neden senaryolarıyla ground-truth ajanlara verilmeden doğruluk ölçümü.
+- **Bitti sayılır:** S1'de 30–40 alarm ≤ 3 olaya iniyor; `loggen` çakışan olaylarda (connection leak + banka POS zaman aşımı) doğru ayrım yapılıyor; kök neden kanıtlı ve güven skorlu; Fix PR Security Guard'dan geçip Gitea'da açılıyor; çözülen olaydan skill card taslağı oluşuyor.
 
 ---
 
@@ -584,6 +588,6 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
 
 - `model-gateway` .NET olarak Berke'nin alanında planlandı. Ekip Python tercih ederse Mirac'a devredilebilir. (Öneri: .NET, çünkü metrik ve maskeleme kontrolü platform tarafında kalır.)
 - Embedding modeli: `bge-m3` (1024 boyut, Türkçe'de daha iyi, ~1.2 GB VRAM) mı, `nomic-embed-text` (768, hafif) mi? Phase 1b smoke test'inde karşılaştırılacak. `vector(1024)` boyutu buna bağlı.
-- Ajanlar tek Deployment mı (süreç içi subagent'lar), yoksa ayrı Deployment'lar mı? Karar Mirac'ın. Altyapı iki modeli de destekler.
+- Ajanlar tek Deployment mı (süreç içi subagent'lar), yoksa ayrı Deployment'lar mı? **Karar (Mirac, ADR-0004):** Tek süreçte modüler Deployment (`services/agents/kentops_agents/`), pluggable `gateway/` arayüzüyle (`mock` / `ollama` / `http`).
 - Fix PR'ı ajan mı açar (mevcut plan), yoksa BFF ajan adına mı açar? Mevcut karar: ajan, bot token'ıyla açar.
 - Uygulama dilleri: .NET + Node.js mi, .NET + Python mu? Karar Menesay'ın.
