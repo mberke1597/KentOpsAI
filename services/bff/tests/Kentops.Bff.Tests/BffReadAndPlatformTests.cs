@@ -178,13 +178,14 @@ public sealed class BffReadAndPlatformTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenApi_ContainsEveryPathFromBothContracts()
+    public async Task OpenApi_ContainsEveryImplementedPathFromBothContracts()
     {
         var document = await (await _client.GetAsync("/openapi/v1.json")).JsonAsync();
         var served = document.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToHashSet();
 
-        var contracted = ContractFiles.OpenApiPaths("contracts/internal-api.openapi.yaml")
-            .Concat(ContractFiles.OpenApiPaths("contracts/bff-api.openapi.yaml"))
+        // contracts v1: paths marked `x-status: planned` arrive in Phase 4 and are skipped here.
+        var contracted = ContractFiles.ImplementedOpenApiPaths("contracts/internal-api.openapi.yaml")
+            .Concat(ContractFiles.ImplementedOpenApiPaths("contracts/bff-api.openapi.yaml"))
             .ToList();
 
         Assert.NotEmpty(contracted);

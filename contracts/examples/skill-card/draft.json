@@ -1,0 +1,22 @@
+{
+  "id": "sc-odeme-db-pool",
+  "version": 1,
+  "title": "Bağlantı sızıntısı: yeni sürümü geri al",
+  "team": "odeme",
+  "serviceType": "api",
+  "signature": {
+    "symptoms": ["5xx artışı", "p95 gecikme artışı"],
+    "errorPatterns": ["Connection is not available", "db.pool.exhausted"],
+    "metrics": [{ "name": "db_client_connection_count", "direction": "up" }],
+    "alertnames": ["OdemeDbPoolSaturation"],
+    "serviceTypes": ["api"]
+  },
+  "rootCause": "Yeni sürümde veritabanı bağlantıları havuza geri verilmiyor.",
+  "fixSteps": ["Görüntü etiketini önceki sürüme al (GitOps PR)", "Havuz kullanımının düştüğünü doğrula"],
+  "fixKind": "image_revert",
+  "fixExample": "image tag 1.4.2 -> 1.4.1",
+  "verification": ["db_client_connection_count{state=used} < max"],
+  "sourceIncidentId": "3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11",
+  "status": "draft",
+  "createdBy": "postmortem-agent"
+}

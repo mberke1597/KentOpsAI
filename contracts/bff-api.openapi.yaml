@@ -1,27 +1,132 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: KentOps BFF public API (v0)
-  version: 0.1.0
+  title: KentOps BFF public API (v1)
+  version: 1.0.0
   description: |
-    `/bff/*` endpoints used by the web UI, plus the SignalR hub. Exposed through ingress at
-    `http://kentops.localhost/bff/...`. v0 has no auth. JSON is camelCase.
+    `/bff/*` endpoints used by the web UI (executive dashboard and operator page) plus the SignalR hub.
+    Exposed through ingress at `http://kentops.localhost/bff/...`. There is no real auth: the UI sends the demo
+    headers `X-KentOps-Role` and `X-KentOps-Team` (written to the audit log). JSON is camelCase, timestamps are
+    RFC 3339 UTC, ids of services are the OTel `service.name` (for example `odeme-api`).
 
-    SignalR hub: `/bff/hubs/ops`. Server-to-client method `incidentEvent` with one argument,
-    the full `incident-event.v1` stream envelope (`{schema, id, ts, type, payload}`) of an
-    `incidents.events` message. Clients react by refetching `GET /bff/incidents` (and the selected
-    incident); the hub payload is also enough to update the UI directly.
+    ## Versioning
+    v1 is **additive** over v0 (`0.1.0`): the two v0 operations keep their path, parameters and required
+    fields (`IncidentSummary` and `IncidentDetail` only gained optional fields; the v0 hub method `incidentEvent`
+    is still called). The document moved from OpenAPI 3.0.3 to 3.1.0, so `nullable: true` became `type: [x, "null"]`
+    (generated types change, JSON on the wire does not). Breaking changes need `2.0.0`.
+
+    ## Implementation status
+    Every path item carries `x-status`: `implemented` (served by the BFF today, enforced by the contract test
+    `OpenApi_ContainsEveryImplementedPathFromBothContracts`) or `planned` (lands in Phase 4, mock it in the web app
+    until then). The web app builds against this file with MSW mocks.
+
+    ## Executive dashboard cheat sheet
+    | Dashboard block | Call |
+    |---|---|
+    | Whole overview screen in one call | `GET /bff/overview` |
+    | Services table, per-service detail tab | `GET /bff/services`, `GET /bff/services/{id}` |
+    | Incidents list and detail | `GET /bff/incidents`, `GET /bff/incidents/{id}` |
+    | AI fix PRs | `GET /bff/fix-prs` |
+    | Skill cards (bilgi kartlari) | `GET /bff/skill-cards` |
+    | Alarm statistics | `GET /bff/stats/alarms` |
+    | Weekly KPIs | `GET /bff/stats/kpis` |
+    | AI usage and cost | `GET /bff/stats/ai-usage` |
+    | AI agents | `GET /bff/agents` |
+    | Executive summary sentences | `GET /bff/summary` |
+
+    ## SignalR hub `/bff/hubs/ops` (server to client)
+    Every method has ONE argument: a stream envelope (`schemas/streams-envelope.json`) `{schema, id, ts, type, payload}`.
+    Clients may join groups with `JoinGroup("incident:<id>")`, `JoinGroup("team:<team>")` (client to server).
+
+    | Method | Envelope `schema` / `type` | Payload |
+    |---|---|---|
+    | `incidentEvent` (v0, kept) | `kentops.incident-event.v1` / any incident type | `incident-event.v1` |
+    | `incidentCreated`, `incidentUpdated`, `analysisReady`, `suggestionReady`, `fixPrOpened`, `fixPrMerged`, `syncCompleted`, `incidentResolved`, `skillCardDrafted`, `skillCardApproved`, `chatMessage` | `kentops.incident-event.v1` / `incident.created`, `incident.updated`, `analysis.ready`, `suggestion.ready`, `fixpr.opened`, `fixpr.merged`, `sync.completed`, `incident.resolved`, `skillcard.drafted`, `skillcard.approved`, `chat.message` | `incident-event.v1` |
+    | `resourceChanged` | `kentops.ops-event.v1` / `resource.changed` | `ops-event.v1`: `{resource, reason?, updatedAt}`; refetch the matching REST resource |
+
+    `resourceChanged.resource` values: `overview`, `services`, `kpis`, `alarms`, `ai-usage`, `agents`, `summary`,
+    `fix-prs`, `skill-cards`. This replaces the plan's `kpiUpdated`/`modelUsage` (one generic invalidation event).
+    The BFF debounces `resourceChanged` to at most one per resource per 5 seconds. The incident methods and
+    `incidentEvent` are always sent together for the same event, so a v0 client keeps working unchanged.
 servers:
   - url: http://kentops.localhost
+tags:
+  - { name: overview, description: Executive overview. }
+  - { name: services, description: Service health and topology. }
+  - { name: incidents, description: Incidents, evidence, timeline. }
+  - { name: ai, description: AI fix PRs, skill cards, agents, usage. }
+  - { name: stats, description: KPIs and alarm statistics. }
+  - { name: chat, description: Operator chat with the AI. }
 paths:
-  /bff/incidents:
+  /bff/overview:
+    x-status: planned
     get:
+      tags: [overview]
+      operationId: getOverview
+      summary: Executive overview in one call (sehir sagligi, ekipler, KPI, aktif olaylar).
+      parameters: [ { $ref: '#/components/parameters/Role' }, { $ref: '#/components/parameters/Team' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } }
+  /bff/summary:
+    x-status: planned
+    get:
+      tags: [overview]
+      operationId: getExecutiveSummary
+      summary: Server-generated executive summary sentences (Turkish).
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ExecutiveSummary' } } } }
+  /bff/services:
+    x-status: planned
+    get:
+      tags: [services]
+      operationId: listServices
+      summary: All services with health, availability, error rate, latency and dependencies.
+      parameters:
+        - { name: team, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/ServiceStatus' } }
+        - { name: synthetic, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ServiceOverview' } } } } }
+  /bff/services/topology:
+    x-status: planned
+    get:
+      tags: [services]
+      operationId: getTopology
+      summary: Dependency graph (nodes and edges) for the service map.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Topology' } } } }
+  /bff/services/{id}:
+    x-status: planned
+    get:
+      tags: [services]
+      operationId: getService
+      summary: One service with its open incidents and recent AI fix PRs.
+      parameters: [ { $ref: '#/components/parameters/ServiceId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/teams:
+    x-status: planned
+    get:
+      tags: [services]
+      operationId: listTeams
+      summary: Teams with aggregated status.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Team' } } } } }
+  /bff/incidents:
+    x-status: implemented
+    get:
+      tags: [incidents]
       operationId: listIncidents
-      summary: Incidents, newest first. Optional status filter.
+      summary: Incidents, newest first. Optional filters.
       parameters:
         - name: status
           in: query
           required: false
-          schema: { type: string, enum: [open, analyzing, mitigating, resolved] }
+          schema: { $ref: '#/components/schemas/IncidentStatus' }
+        - { name: team, in: query, required: false, schema: { type: string }, description: 'v1 filter (planned).' }
+        - { name: service, in: query, required: false, schema: { type: string }, description: 'v1 filter (planned).' }
+        - { name: severity, in: query, required: false, schema: { $ref: '#/components/schemas/Severity' }, description: 'v1 filter (planned).' }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: 'v1 (planned).' }
       responses:
         '200':
           description: OK
@@ -31,59 +136,509 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/IncidentSummary' }
   /bff/incidents/{id}:
+    x-status: implemented
     get:
+      tags: [incidents]
       operationId: getIncident
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Incident detail. The v1 optional sections are present once the BFF stores them.
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
       responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IncidentDetail' }
-        '404':
-          description: Unknown incident.
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/IncidentDetail' } } } }
+        '404': { description: Unknown incident. }
+  /bff/incidents/{id}/timeline:
+    x-status: planned
+    get:
+      tags: [incidents]
+      operationId: getIncidentTimeline
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      responses:
+        '200': { description: Oldest first., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TimelineEntry' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/incidents/{id}/evidence:
+    x-status: planned
+    get:
+      tags: [incidents]
+      operationId: getIncidentEvidence
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      responses:
+        '200': { description: Masked evidence., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EvidenceItem' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/incidents/{id}/suggestions:
+    x-status: planned
+    get:
+      tags: [incidents]
+      operationId: getIncidentSuggestions
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      responses:
+        '200': { description: Latest suggestion, content: { application/json: { schema: { $ref: '#/components/schemas/Suggestion' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/incidents/{id}/feedback:
+    x-status: planned
+    post:
+      tags: [incidents]
+      operationId: postIncidentFeedback
+      summary: Operator feedback on the AI analysis (dogru / yanlis / duzeltme notu).
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } }
+      responses:
+        '204': { description: Stored. }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/alerts/{fingerprint}/incident:
+    x-status: planned
+    get:
+      tags: [incidents]
+      operationId: resolveAlertIncident
+      summary: Grafana link resolver. Finds the incident an alert belongs to.
+      parameters: [ { name: fingerprint, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Found., content: { application/json: { schema: { $ref: '#/components/schemas/AlertIncidentRef' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bff/fix-prs:
+    x-status: planned
+    get:
+      tags: [ai]
+      operationId: listFixPrs
+      summary: AI fix pull requests opened in Gitea, newest first.
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/FixPrState' } }
+        - { name: service, in: query, required: false, schema: { type: string } }
+        - { name: incidentId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FixPr' } } } } }
+  /bff/skill-cards:
+    x-status: planned
+    get:
+      tags: [ai]
+      operationId: listSkillCards
+      summary: Skill cards (bilgi kartlari) with usage statistics. Everybody sees every card.
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: 'skill-card.schema.json#/$defs/status' } }
+        - { name: team, in: query, required: false, schema: { type: string } }
+        - { name: service, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SkillCardSummary' } } } } }
+  /bff/skill-cards/{id}:
+    x-status: planned
+    get:
+      tags: [ai]
+      operationId: getSkillCard
+      parameters: [ { $ref: '#/components/parameters/SkillCardId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [ai]
+      operationId: updateSkillCard
+      summary: Operator edits a draft card (only status draft).
+      parameters: [ { $ref: '#/components/parameters/SkillCardId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'skill-card.schema.json' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
+        '409': { description: Card is not a draft. }
+  /bff/skill-cards/{id}/approve:
+    x-status: planned
+    post:
+      tags: [ai]
+      operationId: approveSkillCard
+      summary: Approve a draft (embeds it into the knowledge base, emits skillcard.approved).
+      parameters: [ { $ref: '#/components/parameters/SkillCardId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
+        '409': { description: Illegal transition. }
+  /bff/skill-cards/{id}/reject:
+    x-status: planned
+    post:
+      tags: [ai]
+      operationId: rejectSkillCard
+      parameters: [ { $ref: '#/components/parameters/SkillCardId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
+        '409': { description: Illegal transition. }
+  /bff/agents:
+    x-status: planned
+    get:
+      tags: [ai]
+      operationId: listAgents
+      summary: Status of the AI agents (orchestrator, monitoring, suggestion, postmortem, stub).
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AgentStatus' } } } } }
+  /bff/stats/kpis:
+    x-status: planned
+    get:
+      tags: [stats]
+      operationId: getKpis
+      summary: Weekly KPIs (MTTR, time to detect, incident count, AI response time).
+      parameters: [ { name: weeks, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 26, default: 8 } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Kpis' } } } }
+  /bff/stats/alarms:
+    x-status: planned
+    get:
+      tags: [stats]
+      operationId: getAlarmStats
+      summary: Alarm statistics and alert to incident reduction.
+      parameters: [ { name: weeks, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 26, default: 8 } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AlarmStats' } } } }
+  /bff/stats/ai-usage:
+    x-status: planned
+    get:
+      tags: [stats]
+      operationId: getAiUsage
+      summary: AI usage and cost estimate (summarised from Prometheus). Local models only.
+      parameters: [ { name: range, in: query, required: false, schema: { type: string, enum: [24h, 7d, 30d], default: 24h } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiUsage' } } } }
+  /bff/chat/sessions:
+    x-status: planned
+    post:
+      tags: [chat]
+      operationId: createChatSession
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { incidentId: { type: [string, 'null'], format: uuid } } } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/ChatSession' } } } }
+  /bff/chat/sessions/{id}/messages:
+    x-status: planned
+    post:
+      tags: [chat]
+      operationId: postChatMessage
+      summary: Ask the AI. Queued on `agent.tasks` (`chat.request`); the answer arrives as the `chatMessage` hub event.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1 } } } } }
+      responses:
+        '202': { description: Queued., content: { application/json: { schema: { $ref: '#/components/schemas/ChatMessage' } } } }
+    get:
+      tags: [chat]
+      operationId: listChatMessages
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } }
 components:
+  parameters:
+    Role:
+      name: X-KentOps-Role
+      in: header
+      required: false
+      schema: { type: string, enum: [yonetici, operator] }
+    Team:
+      name: X-KentOps-Team
+      in: header
+      required: false
+      schema: { type: string }
+    ServiceId:
+      { name: id, in: path, required: true, schema: { type: string, examples: [odeme-api] }, description: 'OTel service.name' }
+    IncidentId:
+      { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    SkillCardId:
+      { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    NotFound:
+      description: Unknown id.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
   schemas:
-    IncidentSummary:
+    Problem:
       type: object
-      required: [id, number, status, title, team, services, severity, createdAt, updatedAt]
+      description: RFC 7807 problem details.
       properties:
-        id: { type: string, format: uuid }
-        number: { type: integer }
-        status: { type: string, enum: [open, analyzing, mitigating, resolved] }
+        type: { type: string }
         title: { type: string }
-        team: { type: string }
-        services:
-          type: array
-          items: { type: string }
-        severity: { type: string, enum: [info, warning, critical] }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-        latestAnalysis: { $ref: '#/components/schemas/AnalysisView' }
-    IncidentDetail:
-      allOf:
-        - $ref: '#/components/schemas/IncidentSummary'
-        - type: object
-          required: [alerts]
-          properties:
-            alerts:
-              type: array
-              items: { $ref: '#/components/schemas/AlertView' }
-    AlertView:
+        status: { type: integer }
+        detail: { type: string }
+      examples:
+        - { title: Not Found, status: 404, detail: Incident not found }
+    Severity:
+      type: string
+      enum: [info, warning, critical]
+    IncidentStatus:
+      type: string
+      enum: [open, analyzing, mitigating, resolved]
+    ServiceStatus:
+      type: string
+      enum: [ok, warn, bad]
+      description: 'ok = no open incident and healthy signals, warn = warning incident or degraded signals, bad = critical incident or service down.'
+    UpState:
+      type: string
+      enum: [up, partial, down]
+    FixPrState:
+      type: string
+      enum: [waiting, merged, closed]
+      description: '`waiting` = open in Gitea, waiting for a human merge. The internal API stores it as `open`.'
+    TeamId:
+      type: string
+      description: Team id, lower case ASCII.
+      examples: [odeme]
+    SeriesPoint:
       type: object
-      required: [alertId, alertname, service, severity, status, startsAt]
+      required: [ts, value]
       properties:
-        alertId: { type: string, format: uuid }
-        alertname: { type: string }
-        service: { type: string }
-        severity: { type: string, enum: [info, warning, critical] }
-        status: { type: string, enum: [firing, resolved] }
-        startsAt: { type: string, format: date-time }
-        summary: { type: string, nullable: true, description: Turkish annotation summary. }
-    AnalysisView:
+        ts: { type: string, format: date-time }
+        value: { type: number }
+      examples:
+        - { ts: '2026-12-12T10:00:00Z', value: 1.8 }
+    DailyPoint:
       type: object
-      nullable: true
+      required: [date, value]
+      properties:
+        date: { type: string, format: date }
+        value: { type: number }
+      examples:
+        - { date: '2026-12-11', value: 99.95 }
+    ServiceRef:
+      type: object
+      required: [id, displayName, status]
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        status: { $ref: '#/components/schemas/ServiceStatus' }
+      examples:
+        - { id: odeme-db, displayName: Odeme Veritabani, status: ok }
+    UpInfo:
+      type: object
+      required: [state, lastCheckAt]
+      properties:
+        state: { $ref: '#/components/schemas/UpState' }
+        lastCheckAt: { type: string, format: date-time }
+        instancesUp: { type: integer }
+        instancesTotal: { type: integer }
+      examples:
+        - { state: up, lastCheckAt: '2026-12-12T10:00:10Z', instancesUp: 2, instancesTotal: 2 }
+    Availability:
+      type: object
+      required: [percent30d, daily]
+      properties:
+        percent30d: { type: number, minimum: 0, maximum: 100 }
+        daily:
+          type: array
+          description: 30 daily points, oldest first. `value` is availability percent.
+          items: { $ref: '#/components/schemas/DailyPoint' }
+      examples:
+        - { percent30d: 99.9, daily: [ { date: '2026-12-11', value: 99.95 }, { date: '2026-12-12', value: 99.8 } ] }
+    HourlySeries:
+      type: object
+      required: [now, hourly, unit]
+      properties:
+        now: { type: number }
+        unit: { type: string, enum: [percent, ms] }
+        hourly:
+          type: array
+          description: 24 hourly points, oldest first.
+          items: { $ref: '#/components/schemas/SeriesPoint' }
+      examples:
+        - { now: 1.8, unit: percent, hourly: [ { ts: '2026-12-12T09:00:00Z', value: 1.2 }, { ts: '2026-12-12T10:00:00Z', value: 1.8 } ] }
+    ServiceOverview:
+      type: object
+      description: Everything the dashboard shows for one service.
+      required: [id, displayName, team, serviceType, synthetic, status, up, availability, errorRate, latencyP95, openIncidents, usersAffected, uses, usedBy]
+      properties:
+        id: { type: string, description: OTel service.name. }
+        displayName: { type: string, description: Turkish display name. }
+        team: { $ref: '#/components/schemas/TeamId' }
+        teamDisplayName: { type: string }
+        namespace: { type: string }
+        serviceType: { type: string, enum: [web, api, db, worker, gateway] }
+        language: { type: [string, 'null'], description: 'dotnet, java, node, python, postgres, redis ...' }
+        runtime: { type: [string, 'null'], description: 'Display text such as ".NET 10".' }
+        synthetic: { type: boolean }
+        status: { $ref: '#/components/schemas/ServiceStatus' }
+        up: { $ref: '#/components/schemas/UpInfo' }
+        availability: { $ref: '#/components/schemas/Availability' }
+        errorRate: { $ref: '#/components/schemas/HourlySeries' }
+        latencyP95: { $ref: '#/components/schemas/HourlySeries' }
+        openIncidents: { type: integer, minimum: 0 }
+        mttrMinutes: { type: [number, 'null'], description: 'Mean time to resolve over 30 days; null when no incident.' }
+        usersAffected: { type: integer, minimum: 0, description: Estimated users hit by open incidents. }
+        uses:
+          type: array
+          description: Services this one depends on (topology `dependsOn`).
+          items: { $ref: '#/components/schemas/ServiceRef' }
+        usedBy:
+          type: array
+          description: Services that depend on this one.
+          items: { $ref: '#/components/schemas/ServiceRef' }
+        externalDependencies: { type: array, items: { type: string } }
+      examples:
+        - id: odeme-api
+          displayName: Odeme API
+          team: odeme
+          teamDisplayName: Odeme
+          namespace: demo-city
+          serviceType: api
+          language: dotnet
+          runtime: '.NET 10'
+          synthetic: false
+          status: bad
+          up: { state: partial, lastCheckAt: '2026-12-12T10:00:10Z', instancesUp: 1, instancesTotal: 2 }
+          availability:
+            percent30d: 99.2
+            daily: [ { date: '2026-12-11', value: 100 }, { date: '2026-12-12', value: 93.4 } ]
+          errorRate:
+            now: 18.2
+            unit: percent
+            hourly: [ { ts: '2026-12-12T09:00:00Z', value: 0.4 }, { ts: '2026-12-12T10:00:00Z', value: 18.2 } ]
+          latencyP95:
+            now: 2400
+            unit: ms
+            hourly: [ { ts: '2026-12-12T09:00:00Z', value: 180 }, { ts: '2026-12-12T10:00:00Z', value: 2400 } ]
+          openIncidents: 1
+          mttrMinutes: 24.5
+          usersAffected: 1200
+          uses: [ { id: odeme-db, displayName: Odeme Veritabani, status: warn } ]
+          usedBy: [ { id: odeme-web, displayName: Odeme Web, status: warn } ]
+          externalDependencies: []
+    ServiceDetail:
+      allOf:
+        - $ref: '#/components/schemas/ServiceOverview'
+        - type: object
+          required: [incidents, fixPrs]
+          properties:
+            incidents: { type: array, items: { $ref: '#/components/schemas/IncidentSummary' }, description: Open and last 30 days resolved incidents touching this service. }
+            fixPrs: { type: array, items: { $ref: '#/components/schemas/FixPr' } }
+      examples:
+        - id: odeme-db
+          displayName: Odeme Veritabani
+          team: odeme
+          serviceType: db
+          synthetic: false
+          status: ok
+          up: { state: up, lastCheckAt: '2026-12-12T10:00:10Z' }
+          availability: { percent30d: 100, daily: [ { date: '2026-12-12', value: 100 } ] }
+          errorRate: { now: 0, unit: percent, hourly: [ { ts: '2026-12-12T10:00:00Z', value: 0 } ] }
+          latencyP95: { now: 12, unit: ms, hourly: [ { ts: '2026-12-12T10:00:00Z', value: 12 } ] }
+          openIncidents: 0
+          usersAffected: 0
+          uses: []
+          usedBy: [ { id: odeme-api, displayName: Odeme API, status: bad } ]
+          incidents: []
+          fixPrs: []
+    Topology:
+      type: object
+      required: [nodes, edges]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, displayName, team, serviceType, status]
+            properties:
+              id: { type: string }
+              displayName: { type: string }
+              team: { $ref: '#/components/schemas/TeamId' }
+              serviceType: { type: string }
+              status: { $ref: '#/components/schemas/ServiceStatus' }
+        edges:
+          type: array
+          items:
+            type: object
+            required: [from, to]
+            properties:
+              from: { type: string, description: The caller. }
+              to: { type: string, description: The dependency. }
+      examples:
+        - nodes: [ { id: odeme-api, displayName: Odeme API, team: odeme, serviceType: api, status: bad }, { id: odeme-db, displayName: Odeme Veritabani, team: odeme, serviceType: db, status: ok } ]
+          edges: [ { from: odeme-api, to: odeme-db } ]
+    Team:
+      type: object
+      required: [id, displayName, status, serviceIds, openIncidents]
+      properties:
+        id: { $ref: '#/components/schemas/TeamId' }
+        displayName: { type: string }
+        status: { $ref: '#/components/schemas/ServiceStatus' }
+        serviceIds: { type: array, items: { type: string } }
+        openIncidents: { type: integer }
+      examples:
+        - { id: odeme, displayName: Odeme Ekibi, status: bad, serviceIds: [odeme-api, odeme-web, odeme-db], openIncidents: 1 }
+    Overview:
+      type: object
+      required: [generatedAt, cityStatus, serviceCounts, upCounts, openIncidents, teams, kpis, local, activeIncidents]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        cityStatus: { $ref: '#/components/schemas/ServiceStatus' }
+        serviceCounts:
+          type: object
+          required: [total, ok, warn, bad]
+          properties: { total: { type: integer }, ok: { type: integer }, warn: { type: integer }, bad: { type: integer } }
+        upCounts:
+          type: object
+          required: [up, partial, down]
+          properties: { up: { type: integer }, partial: { type: integer }, down: { type: integer } }
+        openIncidents: { type: integer }
+        teams: { type: array, items: { $ref: '#/components/schemas/Team' } }
+        activeIncidents: { type: array, items: { $ref: '#/components/schemas/IncidentSummary' } }
+        kpis:
+          type: object
+          description: Headline numbers with the previous week for the delta.
+          required: [alertToIncidentRatio, mttrMinutes, timeToDetectMinutes, aiResponseSeconds]
+          properties:
+            alertToIncidentRatio: { $ref: '#/components/schemas/KpiValue' }
+            mttrMinutes: { $ref: '#/components/schemas/KpiValue' }
+            timeToDetectMinutes: { $ref: '#/components/schemas/KpiValue' }
+            aiResponseSeconds: { $ref: '#/components/schemas/KpiValue' }
+        local:
+          type: object
+          description: Proof that nothing leaves the cluster.
+          required: [localModelRatio, externalCalls]
+          properties:
+            localModelRatio: { type: number, minimum: 0, maximum: 1 }
+            externalCalls: { type: integer, minimum: 0 }
+      examples:
+        - generatedAt: '2026-12-12T10:00:30Z'
+          cityStatus: warn
+          serviceCounts: { total: 40, ok: 36, warn: 3, bad: 1 }
+          upCounts: { up: 38, partial: 1, down: 1 }
+          openIncidents: 1
+          teams: [ { id: odeme, displayName: Odeme Ekibi, status: bad, serviceIds: [odeme-api], openIncidents: 1 } ]
+          activeIncidents: []
+          kpis:
+            alertToIncidentRatio: { value: 34, previous: 30, unit: ratio }
+            mttrMinutes: { value: 24.5, previous: 41, unit: minutes }
+            timeToDetectMinutes: { value: 1.2, previous: 1.5, unit: minutes }
+            aiResponseSeconds: { value: 38, previous: 52, unit: seconds }
+          local: { localModelRatio: 1, externalCalls: 0 }
+    KpiValue:
+      type: object
+      required: [value, unit]
+      properties:
+        value: { type: [number, 'null'] }
+        previous: { type: [number, 'null'] }
+        unit: { type: string, enum: [ratio, minutes, seconds, count] }
+      examples:
+        - { value: 24.5, previous: 41, unit: minutes }
+    ExecutiveSummary:
+      type: object
+      required: [generatedAt, generatedBy, items]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        generatedBy: { type: string, enum: [rules, local-model], description: 'rules = deterministic templates; local-model = qwen via model-gateway. Never an external service.' }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, tone, textTr]
+            properties:
+              id: { type: string }
+              tone: { type: string, enum: [good, info, warn, bad] }
+              textTr: { type: string, description: One plain Turkish sentence. }
+              incidentId: { type: [string, 'null'], format: uuid }
+              serviceId: { type: [string, 'null'] }
+      examples:
+        - generatedAt: '2026-12-12T10:00:30Z'
+          generatedBy: rules
+          items:
+            - { id: s1, tone: bad, textTr: 'Odeme islemlerinin %18 i basarisiz; 1.200 vatandas etkileniyor.', incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', serviceId: odeme-api }
+            - { id: s2, tone: good, textTr: 'Bu hafta 4 alarmin 3 u yapay zeka onerisiyle kapandi.', incidentId: null, serviceId: null }
+    AnalysisView:
+      type: [object, 'null']
+      description: Latest root-cause analysis (v0 shape plus optional v1 fields).
       required: [id, hypothesis, plainSummaryTr, confidence, needsReview, model, createdAt]
       properties:
         id: { type: string, format: uuid }
@@ -93,3 +648,422 @@ components:
         needsReview: { type: boolean }
         model: { type: string }
         createdAt: { type: string, format: date-time }
+        rootCauseCategory: { type: [string, 'null'], description: 'e.g. bad_deploy, config, capacity, upstream, unknown' }
+        evidenceIds: { type: array, items: { type: string } }
+        agentRunId: { type: [string, 'null'] }
+      examples:
+        - { id: '8d3a52f0-9c1e-4e3b-8f6a-1b2c3d4e5f60', hypothesis: 'odeme-api 1.4.2 surumunde baglanti sizintisi', plainSummaryTr: 'Yeni surum veritabani baglantilarini geri vermiyor.', confidence: 0.82, needsReview: false, model: "qwen2.5:7b", createdAt: '2026-12-12T10:01:00Z', rootCauseCategory: bad_deploy, evidenceIds: [ev-1, ev-2], agentRunId: null }
+    AlertView:
+      type: object
+      required: [alertId, alertname, service, severity, status, startsAt]
+      properties:
+        alertId: { type: string, format: uuid }
+        alertname: { type: string }
+        service: { type: string }
+        severity: { $ref: '#/components/schemas/Severity' }
+        status: { type: string, enum: [firing, resolved] }
+        startsAt: { type: string, format: date-time }
+        summary: { type: [string, 'null'], description: Turkish annotation summary. }
+      examples:
+        - { alertId: 'a1b2c3d4-0000-4000-8000-000000000001', alertname: OdemeDbPoolSaturation, service: odeme-api, severity: critical, status: firing, startsAt: '2026-12-12T09:58:00Z', summary: 'Veritabani baglanti havuzu doldu' }
+    IncidentSummary:
+      type: object
+      description: v0 fields are required; v1 fields are optional.
+      required: [id, number, status, title, team, services, severity, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        displayId: { type: string, description: 'INC-0042 (v1).' }
+        status: { $ref: '#/components/schemas/IncidentStatus' }
+        title: { type: string }
+        team: { type: string }
+        services: { type: array, items: { type: string } }
+        severity: { $ref: '#/components/schemas/Severity' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        latestAnalysis: { $ref: '#/components/schemas/AnalysisView' }
+        summaryTr: { type: [string, 'null'], description: 'Plain Turkish one-liner (v1).' }
+        usersAffected: { type: [integer, 'null'] }
+        alertCount: { type: integer }
+        fixPrState: { oneOf: [ { $ref: '#/components/schemas/FixPrState' }, { type: 'null' } ] }
+      examples:
+        - id: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11'
+          number: 42
+          displayId: INC-0042
+          status: mitigating
+          title: 'Odeme islemleri basarisiz'
+          team: odeme
+          services: [odeme-api, odeme-web]
+          severity: critical
+          createdAt: '2026-12-12T09:58:30Z'
+          updatedAt: '2026-12-12T10:03:00Z'
+          resolvedAt: null
+          summaryTr: 'Odeme islemlerinin %18 i basarisiz.'
+          usersAffected: 1200
+          alertCount: 34
+          fixPrState: waiting
+    EvidenceItem:
+      type: object
+      required: [id, kind, source, ts]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [log, metric, deploy, trace, infra_event, change_event, past_incident] }
+        source: { type: string, description: 'loki, prometheus, gitea, argocd ...' }
+        query: { type: [string, 'null'], description: LogQL or PromQL. }
+        excerpt: { type: [string, 'null'], description: Masked excerpt. }
+        ts: { type: string, format: date-time }
+        grafanaUrl: { type: [string, 'null'], format: uri }
+      examples:
+        - { id: ev-1, kind: log, source: loki, query: '{service_name="odeme-api"} | detected_level=~"(?i)error"', excerpt: 'HikariPool-1 - Connection is not available, request timed out after 30000ms', ts: '2026-12-12T09:58:10Z', grafanaUrl: null }
+    TimelineEntry:
+      type: object
+      required: [ts, type, titleTr]
+      properties:
+        ts: { type: string, format: date-time }
+        type: { type: string, enum: [deploy, alert_firing, incident_created, analysis_ready, suggestion_ready, fix_pr_opened, fix_pr_merged, sync_completed, incident_resolved, operator_action, feedback, skill_card] }
+        titleTr: { type: string }
+        detailTr: { type: [string, 'null'] }
+        actor: { type: string, enum: [system, ai, operator, release-bot] }
+      examples:
+        - { ts: '2026-12-12T09:55:00Z', type: deploy, titleTr: 'odeme-api 1.4.2 yayinlandi', detailTr: null, actor: release-bot }
+    SuggestionStep:
+      type: object
+      required: [order, titleTr]
+      properties:
+        order: { type: integer }
+        titleTr: { type: string }
+        guard: { type: [string, 'null'], enum: [allowed, needs_approval, blocked, null] }
+      examples:
+        - { order: 1, titleTr: 'Goruntu etiketini 1.4.1 e geri al', guard: allowed }
+    SimilarSkillCard:
+      type: object
+      required: [id, team, score]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        team: { type: string }
+        score: { type: number, minimum: 0, maximum: 1 }
+      examples:
+        - { id: sc-odeme-db-pool, title: 'Baglanti sizintisi: surumu geri al', team: odeme, score: 0.91 }
+    Suggestion:
+      type: object
+      required: [id, incidentId, steps, runbookIds, similarSkillCards, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        incidentId: { type: string, format: uuid }
+        steps: { type: array, items: { $ref: '#/components/schemas/SuggestionStep' } }
+        runbookIds: { type: array, items: { type: string } }
+        similarSkillCards: { type: array, items: { $ref: '#/components/schemas/SimilarSkillCard' } }
+        createdAt: { type: string, format: date-time }
+      examples:
+        - id: '5e7d1a2b-1111-4222-8333-444455556666'
+          incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11'
+          steps: [ { order: 1, titleTr: 'Goruntu etiketini 1.4.1 e geri al', guard: allowed } ]
+          runbookIds: [odeme-db-pool-exhaustion]
+          similarSkillCards: [ { id: sc-odeme-db-pool, title: 'Baglanti sizintisi', team: odeme, score: 0.91 } ]
+          createdAt: '2026-12-12T10:02:00Z'
+    FixPr:
+      type: object
+      required: [id, number, title, service, state, url, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: Gitea PR number. }
+        title: { type: string }
+        repo: { type: string, examples: [ibb/city-manifests] }
+        branch: { type: string }
+        kind: { type: string, enum: [image_revert, config_change] }
+        service: { type: string }
+        team: { type: string }
+        incidentId: { type: [string, 'null'], format: uuid }
+        incidentNumber: { type: [integer, 'null'] }
+        state: { $ref: '#/components/schemas/FixPrState' }
+        approver: { type: [string, 'null'], description: Gitea login of the human who merged (null while waiting). }
+        url: { type: string, format: uri }
+        changeSummary: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time, description: Opened. }
+        mergedAt: { type: [string, 'null'], format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        syncedAt: { type: [string, 'null'], format: date-time, description: Argo CD sync completed. }
+      examples:
+        - id: '0a1b2c3d-aaaa-4bbb-8ccc-ddddeeeeffff'
+          number: 7
+          title: '[KentOps AI] odeme-api: image 1.4.2 -> 1.4.1 geri al (INC-0042)'
+          repo: ibb/city-manifests
+          branch: ai/fix-3f6b1d8e-image-revert
+          kind: image_revert
+          service: odeme-api
+          team: odeme
+          incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11'
+          incidentNumber: 42
+          state: merged
+          approver: berke
+          url: 'http://gitea.localhost/ibb/city-manifests/pulls/7'
+          changeSummary: 'image tag 1.4.2 -> 1.4.1'
+          createdAt: '2026-12-12T10:02:30Z'
+          mergedAt: '2026-12-12T10:05:00Z'
+          closedAt: null
+          syncedAt: '2026-12-12T10:05:25Z'
+    IncidentDetail:
+      description: v0 `IncidentSummary` + `alerts`, plus optional v1 sections.
+      allOf:
+        - $ref: '#/components/schemas/IncidentSummary'
+        - type: object
+          required: [alerts]
+          properties:
+            alerts: { type: array, items: { $ref: '#/components/schemas/AlertView' } }
+            affectedServices: { type: array, items: { $ref: '#/components/schemas/ServiceRef' } }
+            evidence: { type: array, items: { $ref: '#/components/schemas/EvidenceItem' } }
+            timeline: { type: array, items: { $ref: '#/components/schemas/TimelineEntry' } }
+            suggestion: { oneOf: [ { $ref: '#/components/schemas/Suggestion' }, { type: 'null' } ] }
+            fixPrs: { type: array, items: { $ref: '#/components/schemas/FixPr' } }
+            postmortemMarkdown: { type: [string, 'null'] }
+            mttrMinutes: { type: [number, 'null'] }
+      examples:
+        - id: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11'
+          number: 42
+          status: mitigating
+          title: 'Odeme islemleri basarisiz'
+          team: odeme
+          services: [odeme-api]
+          severity: critical
+          createdAt: '2026-12-12T09:58:30Z'
+          updatedAt: '2026-12-12T10:03:00Z'
+          alerts: [ { alertId: 'a1b2c3d4-0000-4000-8000-000000000001', alertname: OdemeDbPoolSaturation, service: odeme-api, severity: critical, status: firing, startsAt: '2026-12-12T09:58:00Z' } ]
+          evidence: [ { id: ev-1, kind: metric, source: prometheus, query: 'db_client_connection_count{db_client_connection_state="used"}', excerpt: 'used=20 max=20', ts: '2026-12-12T09:58:10Z' } ]
+          timeline: [ { ts: '2026-12-12T09:55:00Z', type: deploy, titleTr: 'odeme-api 1.4.2 yayinlandi', actor: release-bot } ]
+          fixPrs: []
+    FeedbackRequest:
+      type: object
+      required: [verdict]
+      properties:
+        verdict: { type: string, enum: [correct, wrong, corrected] }
+        note: { type: [string, 'null'], maxLength: 2000 }
+      examples:
+        - { verdict: corrected, note: 'Asil neden bir sertifika suresiydi.' }
+    AlertIncidentRef:
+      type: object
+      required: [incidentId, number]
+      properties:
+        incidentId: { type: string, format: uuid }
+        number: { type: integer }
+      examples:
+        - { incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', number: 42 }
+    SkillCardSummary:
+      type: object
+      description: Skill card as listed to the UI (the full card is in `SkillCardDetail.card`).
+      required: [id, title, team, status, useCount, usedByServices, incidents]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        team: { type: string, description: Author team. }
+        status: { $ref: 'skill-card.schema.json#/$defs/status' }
+        useCount: { type: integer, minimum: 0, description: Number of incidents where the card was suggested (including the source incident for approved cards). }
+        usedByServices: { type: array, items: { type: string }, description: Service ids of those incidents. }
+        incidents:
+          type: array
+          description: Links to incidents.
+          items:
+            type: object
+            required: [incidentId, number, role]
+            properties:
+              incidentId: { type: string, format: uuid }
+              number: { type: integer }
+              role: { type: string, enum: [source, reused] }
+        updatedAt: { type: string, format: date-time }
+      examples:
+        - id: sc-odeme-db-pool
+          title: 'Baglanti sizintisi: yeni surumu geri al'
+          team: odeme
+          status: approved
+          useCount: 2
+          usedByServices: [odeme-api, ispark-payment-service]
+          incidents: [ { incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', number: 42, role: source } ]
+          updatedAt: '2026-12-12T11:00:00Z'
+    SkillCardDetail:
+      allOf:
+        - $ref: '#/components/schemas/SkillCardSummary'
+        - type: object
+          required: [card]
+          properties:
+            card: { $ref: 'skill-card.schema.json' }
+      examples:
+        - id: sc-odeme-db-pool
+          title: 'Baglanti sizintisi: yeni surumu geri al'
+          team: odeme
+          status: draft
+          useCount: 0
+          usedByServices: []
+          incidents: []
+          card:
+            id: sc-odeme-db-pool
+            version: 1
+            title: 'Baglanti sizintisi: yeni surumu geri al'
+            team: odeme
+            serviceType: api
+            signature: { symptoms: ['5xx artisi'], errorPatterns: ['Connection is not available'], metrics: [ { name: db_client_connection_count, direction: up } ], alertnames: [OdemeDbPoolSaturation], serviceTypes: [api] }
+            rootCause: 'Yeni surumde baglanti sizintisi'
+            fixSteps: ['Goruntu etiketini onceki surume al']
+            fixKind: image_revert
+            verification: ['Havuz kullanimi normale doner']
+            status: draft
+            createdBy: postmortem-agent
+    AgentStatus:
+      type: object
+      required: [id, displayName, kind, state, tasksHandled, successRate]
+      properties:
+        id: { type: string, examples: [monitoring] }
+        displayName: { type: string }
+        kind: { type: string, enum: [orchestrator, monitoring, suggestion, postmortem, stub] }
+        state: { type: string, enum: [idle, running, error, offline] }
+        currentTask: { type: [string, 'null'], description: Turkish text of the running task. }
+        lastRunAt: { type: [string, 'null'], format: date-time }
+        tasksHandled: { type: integer, minimum: 0 }
+        successRate: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        avgLatencyMs: { type: [integer, 'null'] }
+      examples:
+        - { id: monitoring, displayName: 'Izleme ajani', kind: monitoring, state: idle, currentTask: null, lastRunAt: '2026-12-12T10:01:00Z', tasksHandled: 57, successRate: 0.93, avgLatencyMs: 21000 }
+    WeeklyKpi:
+      type: object
+      required: [weekStart, mttrMinutes, timeToDetectMinutes, incidentCount, aiResponseSeconds]
+      properties:
+        weekStart: { type: string, format: date, description: Monday. }
+        mttrMinutes: { type: [number, 'null'] }
+        timeToDetectMinutes: { type: [number, 'null'] }
+        incidentCount: { type: integer }
+        aiResponseSeconds: { type: [number, 'null'], description: Incident opened to analysis ready. }
+      examples:
+        - { weekStart: '2026-12-07', mttrMinutes: 24.5, timeToDetectMinutes: 1.2, incidentCount: 5, aiResponseSeconds: 38 }
+    Kpis:
+      type: object
+      required: [weeks]
+      properties:
+        weeks: { type: array, description: Oldest first; the last element is the current week. , items: { $ref: '#/components/schemas/WeeklyKpi' } }
+      examples:
+        - weeks: [ { weekStart: '2026-12-07', mttrMinutes: 24.5, timeToDetectMinutes: 1.2, incidentCount: 5, aiResponseSeconds: 38 } ]
+    AlarmWeek:
+      type: object
+      required: [weekStart, opened, closed]
+      properties:
+        weekStart: { type: string, format: date }
+        opened: { type: integer }
+        closed: { type: integer }
+      examples:
+        - { weekStart: '2026-12-07', opened: 120, closed: 110 }
+    AlarmStats:
+      type: object
+      required: [thisWeek, weeks, reduction]
+      properties:
+        thisWeek:
+          type: object
+          description: '`closedByAi` = incidents whose AI fix PR was merged (resolved after merge); `closedByTeam` = resolved without an AI fix PR.'
+          required: [opened, closedByAi, closedByTeam, open]
+          properties:
+            opened: { type: integer }
+            closedByAi: { type: integer }
+            closedByTeam: { type: integer }
+            open: { type: integer }
+        weeks: { type: array, items: { $ref: '#/components/schemas/AlarmWeek' } }
+        reduction:
+          type: object
+          required: [alerts, incidents, ratio]
+          properties:
+            alerts: { type: integer, description: Alerts this week. }
+            incidents: { type: integer, description: Incidents they were grouped into. }
+            ratio: { type: [number, 'null'], description: alerts / incidents. }
+      examples:
+        - thisWeek: { opened: 12, closedByAi: 7, closedByTeam: 3, open: 2 }
+          weeks: [ { weekStart: '2026-12-07', opened: 120, closed: 110 } ]
+          reduction: { alerts: 340, incidents: 10, ratio: 34 }
+    AiUsage:
+      type: object
+      required: [range, model, tokens, requests, gpuSeconds, cost, budget, byAgent, hourly, local]
+      properties:
+        range: { type: string, enum: [24h, 7d, 30d] }
+        model:
+          type: object
+          description: Local models only.
+          required: [name, profile, embeddingModel, local]
+          properties:
+            name: { type: string, examples: ['qwen2.5:7b'] }
+            profile: { type: string, description: 'e.g. "q4_K_M, 8 GB VRAM, RTX 4070".' }
+            embeddingModel: { type: string, examples: ['bge-m3'] }
+            local: { type: boolean, const: true }
+        tokens:
+          type: object
+          required: [prompt, completion, total]
+          properties: { prompt: { type: integer }, completion: { type: integer }, total: { type: integer } }
+        requests: { type: integer }
+        gpuSeconds: { type: number }
+        cost:
+          type: object
+          description: 'Notional, not billed: GPU time x configured rate. Local inference costs no money.'
+          required: [estimate, currency, perIncident, method]
+          properties:
+            estimate: { type: number }
+            currency: { type: string, enum: [TRY, USD] }
+            perIncident: { type: [number, 'null'] }
+            method: { type: string, examples: ['gpuSeconds x rate'] }
+        budget:
+          type: object
+          description: 'Configured GPU-time budget for the range.'
+          required: [limitGpuSeconds, usedPercent]
+          properties:
+            limitGpuSeconds: { type: number }
+            usedPercent: { type: number, minimum: 0 }
+        byAgent:
+          type: array
+          items:
+            type: object
+            required: [agent, tokens, gpuSeconds, requests]
+            properties: { agent: { type: string }, tokens: { type: integer }, gpuSeconds: { type: number }, requests: { type: integer } }
+        hourly:
+          type: array
+          description: Tokens per hour (24h range) or per day (longer ranges).
+          items: { $ref: '#/components/schemas/SeriesPoint' }
+        local:
+          type: object
+          required: [externalCalls, piiMasked]
+          properties: { externalCalls: { type: integer, const: 0 }, piiMasked: { type: integer } }
+      examples:
+        - range: 24h
+          model: { name: 'qwen2.5:7b', profile: 'q4_K_M, 8 GB VRAM, RTX 4070', embeddingModel: 'bge-m3', local: true }
+          tokens: { prompt: 180000, completion: 22000, total: 202000 }
+          requests: 96
+          gpuSeconds: 640
+          cost: { estimate: 4.2, currency: TRY, perIncident: 0.84, method: 'gpuSeconds x rate' }
+          budget: { limitGpuSeconds: 3600, usedPercent: 17.8 }
+          byAgent: [ { agent: monitoring, tokens: 150000, gpuSeconds: 480, requests: 60 } ]
+          hourly: [ { ts: '2026-12-12T09:00:00Z', value: 8200 } ]
+          local: { externalCalls: 0, piiMasked: 31 }
+    ChatSession:
+      type: object
+      required: [id, createdAt]
+      properties:
+        id: { type: string }
+        incidentId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+      examples:
+        - { id: 'sess-1', incidentId: null, createdAt: '2026-12-12T10:10:00Z' }
+    ChatMessage:
+      type: object
+      required: [id, sessionId, role, text, createdAt]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+        usage:
+          type: [object, 'null']
+          description: Badge data ("lokal model, X token, Y ms") on assistant messages.
+          properties: { model: { type: string }, tokens: { type: integer }, latencyMs: { type: integer } }
+      examples:
+        - { id: m1, sessionId: 'sess-1', role: assistant, text: 'Havuz kullanimi %100.', createdAt: '2026-12-12T10:10:20Z', usage: { model: 'qwen2.5:7b', tokens: 420, latencyMs: 5200 } }
+x-signalr:
+  hub: /bff/hubs/ops
+  clientToServer: [JoinGroup, LeaveGroup]
+  serverToClient:
+    incidentEvent: { envelopeSchema: kentops.incident-event.v1, payload: schemas/incident-event.v1.json, note: v0, all incident types }
+    typed: [incidentCreated, incidentUpdated, analysisReady, suggestionReady, fixPrOpened, fixPrMerged, syncCompleted, incidentResolved, skillCardDrafted, skillCardApproved, chatMessage]
+    resourceChanged: { envelopeSchema: kentops.ops-event.v1, payload: schemas/ops-event.v1.json }

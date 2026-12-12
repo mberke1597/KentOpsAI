@@ -1,0 +1,10 @@
+{
+  "schema": "kentops.ops-event.v1",
+  "id": "7b2a0c9e-4d3f-4a1b-9c8d-0e1f2a3b4c5d",
+  "ts": "2026-12-12T10:05:00Z",
+  "type": "resource.changed",
+  "payload": {
+    "resource": "kpis",
+    "updatedAt": "2026-12-12T10:05:00Z"
+  }
+}

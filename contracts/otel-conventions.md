@@ -1,4 +1,4 @@
-# OpenTelemetry conventions (v0, minimal)
+# OpenTelemetry conventions (v1)
 
 Applications send OTLP (gRPC 4317 or HTTP 4318) to `otel-collector.observability.svc`. Metrics land in Prometheus
 via remote write, logs in Loki via native OTLP.
@@ -56,3 +56,45 @@ Prometheus metric names after the collector's remote-write translation. Resource
 Labels: `alertname`, `service`, `team`, `severity` (`info|warning|critical`), `service_type`.
 Annotations: `summary` (Turkish), `description`, `runbook_id`.
 Alertmanager routes everything to the BFF webhook (`contracts/internal-api.openapi.yaml`).
+
+## v1 additions
+
+v1 is additive over v0 (nothing above changed). The rules below are binding for Menesay's apps, `synthetic-logs` and `chaos`,
+for Berke's alert rules and dashboards, and for what Mirac's agents may rely on.
+
+### Team and service ids
+`kentops.team` is one of `odeme`, `otopark`, `ulasim`, `vatandas`, `su` (list and display names in `topology.yaml` under `teams`).
+`service.name` must exist in `topology.yaml`; an unknown service is shown as "bilinmeyen servis" and cannot be correlated.
+`service.version` equals the image tag in `infra/city-manifests/<app>/kustomization.yaml`; the BFF compares it with deploy events.
+
+### Required telemetry per real app
+- Traces: server span per request, client spans for DB and HTTP calls (`http.route`, `db.system`, `peer.service` for outgoing calls to other services).
+- Metrics: `http.server.request.duration`, `db.client.connection.count` (`state=used|idle`) and `db.client.connection.max` for every service with a DB pool,
+  `process.cpu.utilization`. Without these the executive dashboard cannot compute error rate, p95 latency and availability.
+- Logs: ERROR/WARN lines carry `event.name`, `error.type` where applicable, and the trace ids. Deploy marker: one INFO log with
+  `event.name=app.started` and the `service.version` on every start.
+
+### What the dashboard derives from metrics (so apps must emit them)
+| Dashboard value | Source |
+|---|---|
+| error rate (%) | `sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) / sum(rate(http_server_request_duration_seconds_count[5m]))` per `service_name` |
+| p95 latency (ms) | `histogram_quantile(0.95, sum by (le, service_name) (rate(http_server_request_duration_seconds_bucket[5m])))` |
+| up state | collector last-seen timestamp / `up` per `service_name`; `up` = all instances, `partial` = some, `down` = none |
+| availability 30 d | share of 1-minute samples where the service was `up` and its 5xx rate was below 5 % |
+| users affected | BFF estimate from the request rate of the affected services during the incident |
+
+### Alerts (Prometheus rules), v1
+Labels: `alertname`, `service`, `team`, `severity` (`info|warning|critical`), `service_type`. A rule that belongs to a chaos scenario also
+carries `scenario_id` (ground truth: stripped by the BFF before alerts reach agents; never show it on dashboards).
+Annotations: `summary` (Turkish, one sentence), `description`, `runbook_id` (must equal the `id` of a file in `docs/knowledge/runbooks/`).
+Alertnames are PascalCase and prefixed by the app (`OdemeDbPoolSaturation`). The Grafana data link
+`http://kentops.localhost/operator?alert=${__field.labels.fingerprint}` works for alerts routed through Alertmanager.
+
+### AI platform metrics (model gateway, see `model-gateway.openapi.yaml`)
+`kentops_llm_requests_total`, `kentops_llm_tokens_total`, `kentops_llm_latency_seconds_bucket`, `kentops_llm_gpu_seconds_total`,
+`kentops_llm_pii_masked_total`, `kentops_llm_external_calls_total` (always 0). Label `agent` values: `orchestrator`, `monitoring`,
+`suggestion`, `postmortem`, `stub-agent`, `bff`.
+
+### Cardinality rules
+No user ids, request ids or URLs containing ids as metric labels. `http.route` is the route template. Loki labels stay
+`service_name`, `service_namespace`, `kentops_team`.

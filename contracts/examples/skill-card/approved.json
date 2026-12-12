@@ -1,0 +1,16 @@
+{
+  "id": "sc-odeme-db-pool",
+  "version": 1,
+  "title": "Bağlantı sızıntısı: yeni sürümü geri al",
+  "team": "odeme",
+  "serviceType": "api",
+  "signature": { "symptoms": ["5xx artışı"] },
+  "rootCause": "Yeni sürümde veritabanı bağlantıları havuza geri verilmiyor.",
+  "fixSteps": ["Görüntü etiketini önceki sürüme al (GitOps PR)"],
+  "fixKind": "image_revert",
+  "status": "approved",
+  "createdBy": "postmortem-agent",
+  "approvedBy": "berke",
+  "approvedAt": "2026-12-12T11:00:00Z",
+  "embeddingText": "Bağlantı sızıntısı: yeni sürümü geri al. 5xx artışı. Yeni sürümde veritabanı bağlantıları havuza geri verilmiyor."
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/skill-card.schema.json",
+  "title": "skill-card",
+  "description": "Skill card (bilgi karti): a reusable, human-approved fix recipe written as a draft by the postmortem agent. State machine: draft -> approved | rejected, approved -> superseded. Only `approved` cards enter the v_approved_knowledge view. `embeddingText`, `approvedBy` and `approvedAt` are set by the BFF, never by agents.",
+  "type": "object",
+  "required": ["id", "version", "title", "team", "serviceType", "signature", "rootCause", "fixSteps", "fixKind", "status", "createdBy"],
+  "additionalProperties": false,
+  "$defs": {
+    "status": { "enum": ["draft", "approved", "rejected", "superseded"], "description": "draft -> approved | rejected; approved -> superseded." },
+    "fixKind": { "enum": ["image_revert", "config_change", "scale", "manual"] }
+  },
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Stable slug, e.g. sc-odeme-db-pool." },
+    "version": { "type": "integer", "minimum": 1 },
+    "title": { "type": "string", "minLength": 1, "description": "Turkish." },
+    "team": { "type": "string", "minLength": 1, "description": "Author team (the team that solved it)." },
+    "serviceType": { "enum": ["web", "api", "db", "worker", "gateway"] },
+    "signature": {
+      "type": "object",
+      "required": ["symptoms"],
+      "additionalProperties": false,
+      "properties": {
+        "symptoms": { "type": "array", "items": { "type": "string" } },
+        "errorPatterns": { "type": "array", "items": { "type": "string" }, "description": "Regex or keywords. Data, never executed." },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "direction"],
+            "additionalProperties": false,
+            "properties": { "name": { "type": "string" }, "direction": { "enum": ["up", "down"] } }
+          }
+        },
+        "alertnames": { "type": "array", "items": { "type": "string" } },
+        "serviceTypes": { "type": "array", "items": { "enum": ["web", "api", "db", "worker", "gateway"] } }
+      }
+    },
+    "rootCause": { "type": "string", "minLength": 1 },
+    "fixSteps": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "fixKind": { "$ref": "#/$defs/fixKind" },
+    "fixExample": { "type": ["string", "null"], "description": "Manifest diff summary, e.g. 'image tag 1.4.2 -> 1.4.1'." },
+    "verification": { "type": "array", "items": { "type": "string" } },
+    "sourceIncidentId": { "type": ["string", "null"], "format": "uuid" },
+    "status": { "$ref": "#/$defs/status" },
+    "createdBy": { "type": "string", "description": "Agent name, e.g. postmortem-agent." },
+    "approvedBy": { "type": ["string", "null"] },
+    "approvedAt": { "type": ["string", "null"], "format": "date-time" },
+    "embeddingText": { "type": ["string", "null"], "description": "Produced by the BFF for embedding." }
+  }
+}
