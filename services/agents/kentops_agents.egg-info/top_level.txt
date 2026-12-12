@@ -1,2 +1,0 @@
-kentops_agents
-stub_agent

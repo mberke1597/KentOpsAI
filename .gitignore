@@ -38,3 +38,6 @@ Thumbs.db
 
 # Taşınabilir araçlar (kubeconform vb.)
 .tools/
+
+# Python build output
+*.egg-info/
