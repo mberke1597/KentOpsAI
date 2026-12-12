@@ -1,0 +1,15 @@
+# Pinned third-party chart and image versions for KentOps infra.
+# Read by infra/scripts/steps/00-common.ps1 (Get-HelmPin / Get-HelmRepo). Change a pin here only,
+# never inline in scripts or values files. Images are pinned by exact tag; never use :latest.
+charts:
+  ingress-nginx:   {version: 4.15.1,  repo: https://kubernetes.github.io/ingress-nginx}
+  prometheus:      {version: 31.2.0,  repo: https://prometheus-community.github.io/helm-charts}
+  loki:            {version: 7.7.0,   repo: https://grafana.github.io/helm-charts}
+  grafana:         {version: 10.5.15, repo: https://grafana.github.io/helm-charts}
+  opentelemetry-collector: {version: 0.184.3, repo: https://open-telemetry.github.io/opentelemetry-helm-charts}
+images:
+  ollama: ollama/ollama:0.40.22
+  nvidia-device-plugin: nvcr.io/nvidia/k8s-device-plugin:v0.20.2
+  postgres: pgvector/pgvector:pg16        # pin by tag exactly as written; do not use :latest
+  redis: redis:7
+  busybox: busybox:1.36

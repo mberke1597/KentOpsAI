@@ -1,0 +1,12 @@
+# Kustomize base for KentOps: the 6 project namespaces and their default NetworkPolicies.
+# ingress-nginx is NOT here: it is installed by Helm in infra/scripts/steps/10-base.ps1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - network-policies/kentops.yaml
+  - network-policies/kentops-ai.yaml
+  - network-policies/data.yaml
+  - network-policies/observability.yaml
+  - network-policies/demo-city.yaml
+  - network-policies/gitops.yaml
