@@ -383,7 +383,7 @@ def test_open_fix_pr_full_sequence_only_writes_ai_branch() -> None:
     assert result.created is True
     assert result.number == 7
     assert result.branch == "ai/fix-3f6b1d8e-image-revert"
-    assert result.url == "http://gitea.test/ibb/city-manifests/pulls/7"
+    assert result.url == "http://gitea.localhost/ibb/city-manifests/pulls/7"
 
     seq = [(m, p.removeprefix(REPO_PREFIX)) for m, p, _ in gitea.requests]
     assert seq == [

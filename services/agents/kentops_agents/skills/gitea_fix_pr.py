@@ -33,7 +33,8 @@ GITOPS_ROOT = "infra/city-manifests/"
 DEFAULT_REPO = "ibb/city-manifests"
 DEFAULT_BASE_BRANCH = "main"
 DEFAULT_KENTOPS_BASE_URL = "http://kentops.localhost"
-DEFAULT_GITEA_URL = "http://gitea-http.gitops.svc:3000"
+DEFAULT_GITEA_URL = "http://gitea-http.gitops.svc"
+DEFAULT_PUBLIC_URL = "http://gitea.localhost"
 BOT_LABEL = "kentops-ai"
 BOT_LABEL_COLOR = "5319e7"
 TEAM_LABEL_COLOR = "1d76db"
@@ -470,6 +471,7 @@ class GiteaFixPrClient:
         http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         kentops_base_url: str = DEFAULT_KENTOPS_BASE_URL,
+        public_url: str = DEFAULT_PUBLIC_URL,
     ) -> None:
         if not token:
             raise ValueError("Gitea bot token is required")
@@ -480,6 +482,7 @@ class GiteaFixPrClient:
         self._http = http if http is not None else httpx.Client(timeout=10.0)
         self._sleep = sleep
         self._kentops_base_url = kentops_base_url.rstrip("/")
+        self._public_url = public_url.rstrip("/")
         self._headers = {
             "Authorization": f"token {token}",
             "Accept": "application/json",
@@ -494,7 +497,12 @@ class GiteaFixPrClient:
         if not token:
             raise RuntimeError("GITEA_BOT_TOKEN is not set")
         base_url = os.environ.get("GITEA_URL", DEFAULT_GITEA_URL)
-        return cls(base_url=base_url, token=token)
+        public = os.environ.get("GITEA_PUBLIC_URL", DEFAULT_PUBLIC_URL)
+        return cls(base_url=base_url, token=token, public_url=public)
+
+    def _pr_url(self, pr: dict[str, Any]) -> str:
+        # Gitea builds html_url from the request host; the contract wants the public URL (gitea.localhost).
+        return f"{self._public_url}/{self._repo}/pulls/{pr['number']}"
 
     # -- low level ---------------------------------------------------------
 
@@ -609,7 +617,7 @@ class GiteaFixPrClient:
             return FixPrResult(
                 repo=self._repo,
                 number=int(existing["number"]),
-                url=str(existing.get("html_url") or existing.get("url") or ""),
+                url=self._pr_url(existing),
                 branch=branch,
                 title=title,
                 service=change.service,
@@ -659,7 +667,7 @@ class GiteaFixPrClient:
         return FixPrResult(
             repo=self._repo,
             number=int(data["number"]),
-            url=str(data.get("html_url") or data.get("url") or ""),
+            url=self._pr_url(data),
             branch=branch,
             title=title,
             service=change.service,
