@@ -45,7 +45,9 @@ dotnet run --project src/Kentops.Bff
 |---|---|---|
 | `ConnectionStrings__Postgres` | evet | Npgsql bağlantı dizgisi (`kentops_bff` rolü). Yoksa başlangıçta hata verir. |
 | `Redis__ConnectionString` | evet | StackExchange.Redis biçimi (`host:6379,password=...,abortConnect=false`). |
-| `Internal__Token` | hayır | Boşsa `/internal` tokensız çalışır (yalnızca dev). Doluysa `X-KentOps-Internal-Token` zorunlu (sabit zamanlı karşılaştırma). Alertmanager uç noktası muaf. |
+| `Internal__Token` | hayır | Boşsa `/internal` tokensız çalışır (yalnızca dev). Doluysa `X-KentOps-Internal-Token` zorunlu (sabit zamanlı karşılaştırma). Alertmanager ve webhook uç noktaları muaf. |
+| `Webhooks__GiteaSecret` | prod'da evet | Gitea webhook HMAC anahtarı (`X-Gitea-Signature`). Boşsa Development dışında 503. Asla loglanmaz. |
+| `Webhooks__ArgoSecret` | prod'da evet | Argo CD webhook paylaşılan sırrı (`X-KentOps-Webhook-Secret`). Boşsa Development dışında 503. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | hayır | Varsayılan `http://otel-collector.observability.svc:4317`. |
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
 | `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
@@ -74,6 +76,8 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 | POST | `/internal/deployments` | Manuel/chaos dağıtım kaydı (201). Yayın yok. |
 | POST | `/internal/chat/{sessionId}/messages` | Sohbet oturumuna AI cevabı (201). Oturum yoksa 404. Oturum bir olaya bağlıysa `chat.message` yayınlanır. |
 | POST | `/internal/agent-runs` | Ajan çalışma kaydı (201). Yayın yok. |
+| POST | `/internal/webhooks/gitea` | Gitea `pull_request` webhook'u (opened, reopened, closed/merged). `fix_prs` günceller, merge'de `fixpr.merged`. İmza: `X-Gitea-Signature`. Bkz. "Webhook'lar". |
+| POST | `/internal/webhooks/argocd` | Argo CD notifications (`on-deployed`, `on-sync-succeeded`). `deployments` yazar, uygun fix PR varsa `sync.completed`. Gizli anahtar: `X-KentOps-Webhook-Secret`. |
 | GET | `/bff/incidents?status=` | Web UI listesi, en yeni önce, her biri `latestAnalysis` (yoksa `null`) ile. |
 | GET | `/bff/incidents/{id}` | Olay detayı, `alerts[]` ile. 404 bilinmeyen id. |
 | HUB | `/bff/hubs/ops` | SignalR. Sunucu yöntemi `incidentEvent`, tek argüman: `incidents.events` envelope'u. |
@@ -88,6 +92,34 @@ Her `/internal` çağrısı `audit_log` satırı yazar (`actor` = `X-KentOps-Age
 Olay yayınları `incidents.events` akışına `XADD ... MAXLEN ~ 10000 * data <envelope>` ile gider. Envelope şeması
 `kentops.incident-event.v1`, payload `contracts/schemas/incident-event.v1.json`. `analysis` bloğu yalnızca
 `analysis.ready` olaylarında bulunur (null alanlar yazılmaz).
+
+### Webhook'lar (Gitea ve Argo CD)
+
+Bu iki uç nokta `/internal` token filtresinin dışındadır (kontrat: bu çağıranlar token göndermez). Koruma kendi sırlarıyla
+sağlanır; sır yoksa istek kabul edilmez.
+
+| Kaynak | URL (küme içi) | Başlıklar | Sır (env) |
+|---|---|---|---|
+| Gitea | `http://bff.kentops.svc:8080/internal/webhooks/gitea` | `X-Gitea-Event: pull_request`, `X-Gitea-Signature: <hex HMAC-SHA256(gövde)>`, `X-Gitea-Delivery` (yalnızca loglanır) | `Webhooks__GiteaSecret` |
+| Argo CD | `http://bff.kentops.svc:8080/internal/webhooks/argocd` | `X-KentOps-Webhook-Secret: <sır>` | `Webhooks__ArgoSecret` |
+
+- Gitea: `X-Gitea-Signature`, ham gövdenin HMAC-SHA256'sı (anahtar: `Webhooks__GiteaSecret`), küçük harf hex. Karşılaştırma sabit
+  zamanlıdır. Yanlış ya da eksik imza 401. Yalnızca `ibb/city-manifests` işlenir; bilinmeyen PR 202 `ignored` döner.
+  İşlenen eylemler: `opened`, `reopened` (open), `closed` + `merged=true` (fixpr.merged), `closed` (closed, olay yok).
+  Tekrar eden teslimat (aynı durum) ikinci olay üretmez.
+- Argo CD: `on-deployed` ve `on-sync-succeeded` işlenir, `on-health-degraded` yok sayılır. Aynı (app, revision, imageTag)
+  ikinci kez gelirse `duplicate` döner. Sync, aynı servisteki birleşmiş fix PR'dan sonraki ilk sync ise `sync.completed`
+  yayınlanır; bağlı tüm alarmlar `resolved` ise olay da çözülür (`incident.resolved`).
+- Gövde en fazla 256 KB. Geçersiz JSON 400.
+
+**Phase 6'nın yapılandırması gerekenler:**
+1. Gitea webhook'u: URL yukarıdaki, content type `application/json`, "Secret" alanı `Webhooks__GiteaSecret` ile aynı değer,
+   yalnızca "Pull Request" olayı.
+2. Argo CD notifications: `kentops-bff` webhook servisi, URL yukarıdaki, `headers` içinde
+   `X-KentOps-Webhook-Secret: <ArgoSecret>`, trigger'lar `on-deployed` ve `on-sync-succeeded`; gövde şablonu
+   `{event, app, revision, imageTag, health, syncedAt}` (kontrat `ArgoCdWebhook`).
+3. Her iki sır da Kubernetes Secret'ından (`bootstrap.ps1` ile üretilir) `Webhooks__*` env'lerine bağlanır. Repoda sır yoktur.
+4. NetworkPolicy: yalnızca Gitea ve Argo CD namespace'lerinden `bff` 8080 erişimi.
 
 ### Outbox (transactional outbox)
 
@@ -160,3 +192,9 @@ init betiği `vector` eklentisini zaten kurar.
 - `feedback` ve `kpi_snapshots` tabloları şemada; yazan kod (`/bff`, KPI işi) henüz yok.
 - `chat.message` yalnızca oturum bir olaya bağlıysa yayınlanır (olay şeması `incident` alanını zorunlu tutar).
 - `POST /internal/incidents/{id}/evidence` dışındaki yazma uçlarının gövdesine boyut sınırı yok (Kestrel varsayılanı).
+- Webhook: `fix_prs` tablosunda `merged_at` ve `merged_by` kolonu yok. Merge zamanı `updated_at`, onaylayan yalnızca
+  `fixpr.merged` olayında tutulur. "Closed by AI" = merged fix PR olan ve `resolved_at` dolu olay (kolon eklenmedi).
+- Webhook: alarm `resolved` olduğunda olayı çözen bir yol yok (`AlertIngestService` olay durumunu değiştirmez). Sync sonrası
+  alarm hâlâ açıksa olay `mitigating` kalır.
+- Webhook: Argo CD sırrı için kontratta başlık tanımlı değil (`X-KentOps-Webhook-Secret` önerilen ad). Kontrat PR'ı gerekir.
+- Webhook: aynı PR için eşzamanlı iki teslimat (iki replika) çift `fixpr.merged` yayınlayabilir; tek replikada state kontrolü yeterli.
