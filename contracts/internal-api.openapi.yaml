@@ -258,7 +258,7 @@ paths:
         '201': { description: Created. }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/skill-cards:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: createSkillCardDraft
       summary: Store a skill card draft. `status` MUST be `draft`; approval is a human action in the BFF. Publishes `skillcard.drafted`.
@@ -291,7 +291,7 @@ paths:
       responses:
         '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/AgentRun' } } } }
   /internal/knowledge/reindex:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: reindexKnowledge
       summary: Chunk and embed `docs/knowledge/**` (runbooks, alert rules, postmortems) via the model gateway `/v1/embed`. Seed job.

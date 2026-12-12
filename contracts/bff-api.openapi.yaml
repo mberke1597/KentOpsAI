@@ -208,7 +208,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FixPr' } } } } }
   /bff/skill-cards:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: listSkillCards
@@ -220,7 +220,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SkillCardSummary' } } } } }
   /bff/skill-cards/{id}:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: getSkillCard
@@ -240,7 +240,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Card is not a draft. }
   /bff/skill-cards/{id}/approve:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [ai]
       operationId: approveSkillCard
@@ -250,7 +250,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Illegal transition. }
   /bff/skill-cards/{id}/reject:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [ai]
       operationId: rejectSkillCard
