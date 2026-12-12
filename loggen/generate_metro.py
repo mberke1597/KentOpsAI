@@ -23,11 +23,32 @@ Kullanım:
     python generate_metro.py --no-scenarios --out out/baseline/
     python generate_metro.py --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os, sys
-from datetime import datetime, timedelta
+import argparse
+import json
+import math
+import os
+import sys
 from collections import defaultdict
+from datetime import datetime, timedelta
 
-from common import (TZ, HERE, build_profile, lerp_profile, Rng, client_ip, Sink, to_otel, send_otlp, write_demo)
+from common import (
+    HERE,
+    TZ,
+    Rng,
+    Sink,
+    build_profile,
+    client_ip,
+    lerp_profile,
+    to_otel,
+    write_demo,
+)
+from runtime import (
+    add_runtime_args,
+    finish_output,
+    make_sim_factory,
+    run_follow,
+    runtime_setup,
+)
 
 SVC = "metro-"
 API = "/api/MetroMobile/V2/"
@@ -36,14 +57,21 @@ STAMPEDE_WINDOW_S = 8       # önbellek geçersizleşince yeniden dolana kadar g
 STATUS_POOL_MAX = 20        # status-service Npgsql havuzu
 
 
+SCENARIOS = (
+    {"id": "F", "title": "senaryo F", "params": {"duration_min": 30}},
+    {"id": "G", "title": "senaryo G", "params": {"duration_min": 20}},
+)
+
+
 def load(name):
-    return json.load(open(os.path.join(HERE, "data", name), encoding="utf-8"))
+    with open(os.path.join(HERE, "data", name), encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 class Sim:
-    ROUTES = [("GetTimeTable", .34, "tt"), ("GetServiceStatuses", .24, "status"), ("GetAnnouncements/TR", .10, "status"),
+    ROUTES = (("GetTimeTable", .34, "tt"), ("GetServiceStatuses", .24, "status"), ("GetAnnouncements/TR", .10, "status"),
               ("GetStationById", .14, "static"), ("GetLines", .08, "static"), ("GetFaultyEquipments", .06, "equip"),
-              ("GetTicketPrice/TR", .04, "static")]
+              ("GetTicketPrice/TR", .04, "static"))
 
     def __init__(self, a):
         self.a = a
@@ -78,6 +106,8 @@ class Sim:
         self.stats = defaultdict(int)
         self.cur = None
         self.slow_logged = 0
+        self.lazy = bool(getattr(a, "follow", False))      # follow: rollback olayları zamanı gelince üretilir
+        self.rollback_pending = False
 
     # ------------------------------------------------------------------ zaman/durum yardımcıları
     def res(self, svc, pod=None, ver=None):
@@ -147,6 +177,13 @@ class Sim:
 
     # ------------------------------------------------------------------ ana döngü
     def run(self):
+        for _ in self.run_iter():
+            pass
+        self.cur = None
+        return self.sink.recs
+
+    def run_iter(self):
+        """Simülasyonu dakika dakika üretir; her dakika sonunda o dakikanın başlangıcını yield eder (dosya modu hepsini tüketir)."""
         r, a = self.r, self.a
         self.cur = self.day
         if self.f_on:
@@ -163,14 +200,69 @@ class Sim:
                 self.request(t + timedelta(seconds=off))
             self.periodic(t)
             self.background(t)
+            self.scenario_tick(t)
+            yield t
             t += timedelta(minutes=1)
-        self.cur = None
-        return self.sink.recs
+
+    # ------------------------------------------------------------------ gerçek zamanlı senaryo kontrolü (--follow)
+    def scenarios(self):
+        return [dict(x) for x in SCENARIOS]
+
+    def scenario_tick(self, t):
+        if self.rollback_pending and t >= self.f_rb - timedelta(minutes=2):
+            self.emit_rollback_events()
+            self.rollback_pending = False
+
+    def start_scenario(self, sid, cursor, duration_min=None):
+        """Dönen: {start, end, params}. F: v3.4.0 yayınlanır, rollback süre sonunda. G: M7 arızası, talep artışı."""
+        self.cur = cursor
+        if sid == "F":
+            dur = float(duration_min or 30)
+            self.f_deploy = cursor + timedelta(minutes=5)
+            self.f_rb = self.f_deploy + timedelta(minutes=dur)
+            self.f_on = True
+            self.emit_deploy_start()
+            self.rollback_pending = True
+            return {"start": self.f_deploy, "end": self.f_rb, "params": {"duration_min": dur}}
+        if sid == "G":
+            dur = float(duration_min or 20)
+            self.g_start, self.g_end = cursor + timedelta(seconds=10), cursor + timedelta(seconds=10, minutes=dur)
+            self.g_on = True
+            r = Rng(self.a.seed + 101 + int(cursor.timestamp()) % 997)
+            ups = [(self.g_start, "M7", "outage")]
+            t = self.g_start + timedelta(seconds=r.randint(40, 80))
+            while t < self.g_end - timedelta(minutes=4):
+                ups.append((t, "M7", "flap"))
+                t += timedelta(seconds=r.randint(45, 90))
+            self.updates = sorted(self.updates + ups)
+            for u, line, kind in ups:
+                self.status_update(u, line, kind)
+            self.push_broadcast()
+            return {"start": self.g_start, "end": self.g_end, "params": {"duration_min": dur}}
+        raise ValueError(sid)
+
+    # G'nin ops-feed ve bildirim olayları başlangıçta planlandığı için erken durdurulamaz (süre duration_min ile verilir).
+    unstoppable = ("G",)
+
+    def stop_scenario(self, sid, cursor):
+        """F: erken rollback."""
+        self.cur = cursor
+        self.f_rb = max(cursor + timedelta(minutes=2), self.f_deploy + timedelta(minutes=1))
+        return {"end": self.f_rb}
+
+    def scenario_labels(self, sid):
+        """Bu çalıştırmanın altın etiketi (gerçek zamanlarla). Log akışına GİRMEZ."""
+        return next(i for i in golden_labels(self)["incidents"] if i["id"] == "INC-" + sid)
 
     # ------------------------------------------------------------------ senaryo F: deployment
     def emit_deploy_events(self):
+        """Dosya modu / zamanlanmış senaryo: deployment ve rollback olayları birlikte (Rng sırası değişmez)."""
+        self.emit_deploy_start()
+        self.emit_rollback_events()
+
+    def emit_deploy_start(self):
         r = self.r
-        d, rb = self.f_deploy, self.f_rb
+        d = self.f_deploy
         cicd = self.res("cicd")
         self.emit(d - timedelta(minutes=5), "cicd", "INFO",
                   "Pipeline metro-timetable-service#1031 succeeded: image registry.ibb.local/metro/timetable-service:3.4.0 pushed", cicd,
@@ -188,6 +280,11 @@ class Sim:
                       self.res("timetable-service", self.tt_new[i], "3.4.0"), **{"deployment.id": "dep-1031", "log.logger": "Program"})
         self.emit(d + timedelta(minutes=2, seconds=5), "cicd", "INFO", "Rollout complete: deployment/metro-timetable-service 2/2 replicas ready (3.4.0)", cicd,
                   **{"deployment.id": "dep-1031"})
+
+    def emit_rollback_events(self):
+        r = self.r
+        rb = self.f_rb
+        cicd = self.res("cicd")
         self.emit(rb - timedelta(minutes=2), "cicd", "WARN", "Manual rollback requested by oncall (reason: GetTimeTable latency/504, postgres CPU saturated)", cicd,
                   **{"deployment.id": "dep-1032", "actor": "oncall-metro-digital"})
         self.emit(rb, "cicd", "INFO", "Rolling update started: deployment/metro-timetable-service 3.4.0 -> 3.3.2 (rollback of dep-1031)", cicd,
@@ -199,7 +296,6 @@ class Sim:
 
     # ------------------------------------------------------------------ durum güncellemesi / push (senaryo G + rutin)
     def status_update(self, t, line, kind):
-        r = self.r
         sres = self.res("status-service", self.pods["status-service"][0])
         if kind == "outage":
             real = next(s for s in self.snap["service_statuses"] if s["line"] == "M7")
@@ -208,7 +304,7 @@ class Sim:
                       **{"log.logger": "OpsFeed", "peer.service": "ops-center-gateway", "metro.line": "M7", "metro.status": "FAULT"})
         elif kind == "flap":
             self.emit(t - timedelta(seconds=5), "status-service", "INFO",
-                      f"ops-feed event received line=M7 status=FAULT description updated (shuttle service segment changed)", sres,
+                      "ops-feed event received line=M7 status=FAULT description updated (shuttle service segment changed)", sres,
                       **{"log.logger": "OpsFeed", "peer.service": "ops-center-gateway", "metro.line": "M7"})
         else:
             self.emit(t - timedelta(seconds=5), "status-service", "INFO",
@@ -317,7 +413,7 @@ class Sim:
         # istasyon yok: geçersiz parametre (gürültü)
         if name == "GetTimeTable" and r.random() < 0.01:
             q["stationId"] = r.randint(900, 999)
-            full = path + "?stationId=%d&directionId=%d" % (q["stationId"], q["directionId"])
+            full = path + f"?stationId={q['stationId']:d}&directionId={q['directionId']:d}"
             self.emit(t, "mobile-api", "WARN", f"HTTP GET {full} responded 404 in {r.uniform(2, 6):.1f} ms (station not found)", ares, trace, span,
                       **{"http.request.method": "GET", "http.route": API + name, "http.response.status_code": 404, "error.type": "StationNotFound"})
             self.stats["404"] += 1
@@ -325,7 +421,7 @@ class Sim:
         client = r.choices(["android", "ios", "web"], [0.5, 0.35, 0.15])[0]
         common = {"http.request.method": "GET", "http.route": API + name, "client.type": client, "app.version": r.choice(["4.9.1", "4.9.1", "4.8.3"])}
         self.emit(t, "mobile-api", "INFO", f"incoming GET {full}", ares, trace, span, **{**common, "client.address": client_ip(r)})
-        ctx = dict(t=t, trace=trace, span=span, ares=ares, common=common, full=full, name=name, st=st, q=q)
+        ctx = {"t": t, "trace": trace, "span": span, "ares": ares, "common": common, "full": full, "name": name, "st": st, "q": q}
         getattr(self, "route_" + kind)(ctx)
 
     def done(self, t, ctx, status, dur_ms, err=None, **extra):
@@ -487,15 +583,15 @@ def main():
     ap.add_argument("--g-minutes", type=int, default=30, help="Senaryo G süresi (dk); 0 = kapalı")
     ap.add_argument("--surge-mult", type=float, default=9.0, help="Senaryo G tepe trafik çarpanı (ek)")
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
-    ap.add_argument("--sink", choices=["file", "otlp"], default="file")
-    ap.add_argument("--otlp-endpoint", default="http://localhost:4318")
     ap.add_argument("--no-scenarios", action="store_true", help="Yalnızca normal gün (baseline)")
     ap.add_argument("--profile", choices=["traffic", "model"], default="traffic")
     ap.add_argument("--demo", action="store_true",
                     help="Kompakt demo çıktısı: yalnızca anomali pencereleri, tekrarlar şablona indirilir (yerel LLM için). <ad>.demo.jsonl + <ad>.demo.log")
+    add_runtime_args(ap)
     args = ap.parse_args()
-    if args.no_scenarios:
-        args.f_deploy_at = args.f_rollback_at = "00:00"
+    cfg = runtime_setup(args, ("f_deploy_at", "f_rollback_at"))
+    if args.follow:
+        return run_follow(args, "metro", make_sim_factory(Sim, args), cfg)
 
     sim = Sim(args)
     recs = sim.run()
@@ -510,21 +606,24 @@ def main():
         else:
             win = [(sim.f_deploy - 10 * m, sim.f_rb + 10 * m), (sim.g_start - 10 * m, sim.g_end + 15 * m)]
         red = write_demo(recs, win, args.out, stem)
-        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        with open(lp, "w", encoding="utf-8") as fh:
+            json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
         print(f"demo: {len(recs)} log -> {len(red)} satır -> {args.out}")
-        return
-    if args.sink == "file":
+        return 0
+
+    def write_file(rs):
         p = os.path.join(args.out, stem + ".jsonl")
         with open(p, "w", encoding="utf-8") as fh:
-            for rec in recs:
-                fh.write(json.dumps(to_otel(rec), ensure_ascii=False) + "\n")
-        print(f"{len(recs)} log -> {p}")
-    else:
-        print(f"{len(recs)} log -> {send_otlp(recs, args.otlp_endpoint)}")
-    json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+            fh.writelines(json.dumps(to_otel(rec), ensure_ascii=False) + "\n" for rec in rs)
+        return p
+
+    finish_output(args, recs, sim.day, write_file, cfg)
+    with open(lp, "w", encoding="utf-8") as fh:
+        json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
     print(f"etiketler -> {lp}")
     print("özet:", dict(sim.stats))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

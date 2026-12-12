@@ -70,7 +70,7 @@ Plaka, telefon, e-posta, geçerli sağlama haneli TCKN ve IP bilerek bazı logla
   yakından ilişkilidir ama aynı şey değildir. Hafta içi profili yalnızca 5 günün ortalamasıdır.
 - Tarifeler 15 otoparktan alındı; kalan ~220 otopark benzer tipteki örnekten tarife "ödünç alır".
 - Anlık görüntü verisi güncellenmez; yenilemek için `ParkDetay`/`TrafficIndexHistory` çağrılıp `data/` dosyaları elle güncellenmeli.
-- OTLP gönderimi biçim olarak üretilir ancak gerçek bir Collector'a karşı henüz denenmedi.
+- OTLP gönderimi kümedeki gerçek Collector'a karşı denendi (bkz. "Kümede gerçek zamanlı çalıştırma").
 
 ## 2. İstanbulkart Mobil (`generate_istanbulkart.py`)
 
@@ -114,7 +114,7 @@ Hepsi rastgele üretilmiştir.
 - Servis topolojisi, sınıf adları, ücretler ve hata biçimleri kurgudur; BELBİM/İBB'nin iç loglarına erişim yoktur.
 - Redis anahtar sayıları/bellek, düşük istek hızında (`--peak-rps`) üretim ölçeğini göstermek için ölçeklenir; yalnızca bellek ve anahtar
   metriğinde geçerlidir, log satırı sayısı ölçeklenmez.
-- OTLP gönderimi biçim olarak üretilir; gerçek bir Collector'a karşı henüz denenmedi.
+- OTLP gönderimi kümedeki gerçek Collector'a karşı denendi (bkz. "Kümede gerçek zamanlı çalıştırma").
 
 ## Demo modu (`--demo`): yerel LLM için kompakt çıktı
 
@@ -161,7 +161,31 @@ Simüle edilen raylı sistem değil, `MetroMobile/V2` API'sinin arkasındaki **d
 | G | 18:05 - 18:35 | gerçek bir hat arızası (M7) duyurulur; trafik x5-x10, her durum güncellemesinde önbellek geçersizleşir (stampede), status-service Npgsql havuzu (20) tükenir; push-service FCM 429 alır |
 | Gürültü | gün boyu | rate limit, 404 geçersiz istasyon, FCM 503, TLS uyarısı, yavaş rapor sorgusu, durum/ekipman senkronları, T3/TF1/TF2 gerçek süregelen aksamalar |
 
+(Gerçek zamanlı çalıştırma, senaryo tetikleme ve sözleşme öznitelikleri için sayfanın en altındaki "Kümede gerçek zamanlı çalıştırma" bölümüne bakın.)
+
 F ve G çakışmaz ve zıt tiptedir: F deployment kaynaklı (rollback çözer); G'de **deployment yok**, sebep meşru talep artışı + önbellek tasarımı (rollback çözmez).
+
+## Kümede gerçek zamanlı çalıştırma (`--follow`)
+
+Tasarım ve kararlar: `docs/plans/loggen-in-cluster.md`. Kanıt: `docs/research/loggen-in-cluster-test.md`.
+Kurulum: `infra/scripts/steps/60-loggen.ps1` (imajı derler, `demo-city`'ye `loggen` Deployment'ı kurar).
+
+| Bayrak | Anlamı |
+|---|---|
+| `--follow` | Kayıtları duvar saati hızında ve gerçek (şimdiki) zaman damgasıyla OTLP/HTTP'ye yollar; sonsuz döner. Varsayılan: senaryosuz taban çizgisi |
+| `--shift-to-now` (+ `--from/--to HH:MM`) | Tek seferlik gönderim: günün (veya pencerenin) sonunu "şimdi"ye kaydırır (Loki eski kaydı reddeder) |
+| `--sink otlp` | Tek seferlik OTLP gönderimi. Uç nokta: `OTEL_EXPORTER_OTLP_ENDPOINT` (varsayılan `http://localhost:4318`) veya `--otlp-endpoint` |
+| `--contract-attrs auto\|on\|off` | `kentops.team`, `kentops.service_type`, `kentops.synthetic`, `deployment.environment=demo` (`--environment`), `event.name`, `kentops.request_id`; `auto`: OTLP/follow'da açık, dosyada kapalı (dosya çıktısı eskisiyle bayt bayt aynı) |
+| `--level-case lower\|upper` | `severityText` harf biçimi; Loki `detected_level` metni olduğu gibi alır (varsayılan `lower`) |
+| `--scheduled-scenarios` | follow'da senaryoları sabit saatlerinde çalıştır |
+| `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083, traffic 8084) |
+
+Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`.
+Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`; traffic `H` `I`. Altın etiket log akışına girmez; Pod'da `/var/run/loggen/<app>.jsonl`
+üzerindedir; HTTP ile okunamaz (değerlendirici `kubectl exec deploy/loggen -c ispark -- cat /var/run/loggen/ispark.jsonl` ile okur). Servis adları (`ispark-*` vb.) loggen'in kendi adlarıdır ve değişmez; `contracts/topology.yaml` bunları içerir.
+
+Yeni üreteç eklerken sözleşme: `Sim.run_iter()` (dakika başına yield), `scenarios()`, `start_scenario()`, `stop_scenario()`, `scenario_labels()`
+ve `common.TEAMS` kaydı. Testler: `pytest loggen`; lint: `ruff check loggen`.
 G'deki FCM 429 ilgili belirtidir, kök neden değildir. Diğer app'lerle bağımlılığı yoktur. `*.labels.json` AI'a verilmez.
 
 ## 4. İBB Trafik Yönetimi / TKM (`generate_traffic.py`)

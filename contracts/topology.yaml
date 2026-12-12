@@ -1,4 +1,5 @@
-# Service topology (v0): only the thin-slice demo app. v1 (Phase 3) adds the five real apps and synthetic services.
+# Service topology (v0): the thin-slice demo app (odeme-*, namespace demo-city) plus the loggen synthetic services
+# (ispark-*, istanbulkart-*, metro-*, each with its own `namespace`). v1 (Phase 3) adds the five real apps.
 version: 0
 services:
   - name: odeme-web
@@ -18,4 +19,191 @@ services:
     serviceType: db
     synthetic: false
     dependsOn: []
+    sharedInfra: [k8s-node]
+  # loggen services (synthetic log generators, loggen/). Names and service.namespace are loggen's own and are the source of truth
+  # (decision: loggen naming is kept; the contracts follow). `namespace` is service.namespace; entries without it use demo-city.
+  # `externalDependencies` are peers that never emit logs themselves (peer.service values in loggen logs).
+  - name: ispark-mobile-bff
+    namespace: ispark
+    team: otopark
+    serviceType: api
+    synthetic: true
+    dependsOn: [ispark-park-service, ispark-payment-service]
+    externalDependencies: [istanbul-senin-sso]
+    sharedInfra: [k8s-node]
+  - name: ispark-park-service
+    namespace: ispark
+    team: otopark
+    serviceType: api
+    synthetic: true
+    dependsOn: [ispark-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: ispark-payment-service
+    namespace: ispark
+    team: odeme
+    serviceType: api
+    synthetic: true
+    dependsOn: []
+    externalDependencies: [bank-pos-gateway]
+    sharedInfra: [k8s-node]
+  - name: ispark-occupancy-sync
+    namespace: ispark
+    team: otopark
+    serviceType: worker
+    synthetic: true
+    dependsOn: [ispark-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: ispark-postgres
+    namespace: ispark
+    team: otopark
+    serviceType: db
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: ispark-cicd
+    namespace: ispark
+    team: otopark
+    serviceType: worker
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-mobile-api
+    namespace: istanbulkart
+    team: ulasim
+    serviceType: api
+    synthetic: true
+    dependsOn: [istanbulkart-qr-service, istanbulkart-wallet-service, istanbulkart-topup-service]
+    externalDependencies: [istanbul-senin-sso]
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-qr-service
+    namespace: istanbulkart
+    team: ulasim
+    serviceType: api
+    synthetic: true
+    dependsOn: [istanbulkart-redis]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-wallet-service
+    namespace: istanbulkart
+    team: odeme
+    serviceType: api
+    synthetic: true
+    dependsOn: [istanbulkart-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-topup-service
+    namespace: istanbulkart
+    team: odeme
+    serviceType: api
+    synthetic: true
+    dependsOn: [istanbulkart-wallet-service]
+    externalDependencies: [bank-pos-gateway]
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-redis
+    namespace: istanbulkart
+    team: ulasim
+    serviceType: db
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-postgres
+    namespace: istanbulkart
+    team: ulasim
+    serviceType: db
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-settlement-job
+    namespace: istanbulkart
+    team: odeme
+    serviceType: worker
+    synthetic: true
+    dependsOn: [istanbulkart-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-reconcile-job
+    namespace: istanbulkart
+    team: odeme
+    serviceType: worker
+    synthetic: true
+    dependsOn: [istanbulkart-wallet-service]
+    externalDependencies: [bank-pos-gateway]
+    sharedInfra: [k8s-node]
+  - name: istanbulkart-cicd
+    namespace: istanbulkart
+    team: ulasim
+    serviceType: worker
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-mobile-api
+    namespace: metro-digital
+    team: ulasim
+    serviceType: api
+    synthetic: true
+    dependsOn: [metro-timetable-service, metro-status-service]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-timetable-service
+    namespace: metro-digital
+    team: ulasim
+    serviceType: api
+    synthetic: true
+    dependsOn: [metro-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-status-service
+    namespace: metro-digital
+    team: ulasim
+    serviceType: api
+    synthetic: true
+    dependsOn: [metro-postgres, metro-redis]
+    externalDependencies: [ops-center-gateway]
+    sharedInfra: [k8s-node]
+  - name: metro-push-service
+    namespace: metro-digital
+    team: ulasim
+    serviceType: worker
+    synthetic: true
+    dependsOn: []
+    externalDependencies: [fcm]
+    sharedInfra: [k8s-node]
+  - name: metro-equipment-sync
+    namespace: metro-digital
+    team: ulasim
+    serviceType: worker
+    synthetic: true
+    dependsOn: [metro-postgres]
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-postgres
+    namespace: metro-digital
+    team: ulasim
+    serviceType: db
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-redis
+    namespace: metro-digital
+    team: ulasim
+    serviceType: db
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
+    sharedInfra: [k8s-node]
+  - name: metro-cicd
+    namespace: metro-digital
+    team: ulasim
+    serviceType: worker
+    synthetic: true
+    dependsOn: []
+    externalDependencies: []
     sharedInfra: [k8s-node]

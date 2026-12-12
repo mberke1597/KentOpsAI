@@ -22,11 +22,37 @@ Kullanım:
     python generate_traffic.py --no-scenarios --out out/baseline/
     python generate_traffic.py --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os
-from datetime import datetime, timedelta
+import argparse
+import json
+import math
+import os
+import sys
 from collections import defaultdict
+from datetime import datetime, timedelta
 
-from common import (TZ, HERE, build_profile, lerp_profile, Rng, client_ip, Sink, to_otel, send_otlp, write_demo)
+from common import (
+    HERE,
+    TZ,
+    Rng,
+    Sink,
+    build_profile,
+    client_ip,
+    lerp_profile,
+    to_otel,
+    write_demo,
+)
+from runtime import (
+    add_runtime_args,
+    finish_output,
+    make_sim_factory,
+    run_follow,
+    runtime_setup,
+)
+
+SCENARIOS = (
+    {"id": "H", "title": "senaryo H", "params": {"duration_min": 30}},
+    {"id": "I", "title": "senaryo I", "params": {"duration_min": 20}},
+)
 
 SVC = "tkm-"
 CELL = 0.06                       # kavşakları toplama anahtarı (agg-sw) hücrelerine ayırır (~5 km)
@@ -36,7 +62,8 @@ MIN_COVERAGE = 60                 # indeks hesaplayıcı: bunun altında son de�
 
 
 def load(name):
-    return json.load(open(os.path.join(HERE, "data", name), encoding="utf-8"))
+    with open(os.path.join(HERE, "data", name), encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 class Sim:
@@ -99,6 +126,41 @@ class Sim:
 
     # ------------------------------------------------------------------ ana döngü
     def run(self):
+        for _ in self.run_iter():
+            pass
+        self.cur = None
+        return self.sink.recs
+
+    # ------------------------------------------------------------------ gerçek zamanlı senaryo kontrolü (--follow)
+    # H ve I'nın olayları başlangıçta bir kerede üretilir (zaman damgaları geleceğe düşer), bu yüzden erken durdurulamaz.
+    unstoppable = ("H", "I")
+
+    def scenarios(self):
+        return [dict(x) for x in SCENARIOS]
+
+    def start_scenario(self, sid, cursor, duration_min=None):
+        """Dönen: {start, end, params}."""
+        self.cur = cursor
+        if sid == "H":
+            dur = float(duration_min or 30)
+            self.h_start, self.h_end = cursor, cursor + timedelta(minutes=dur)
+            self.h_on = True
+            self.feed_events()
+            return {"start": self.h_start, "end": self.h_end, "params": {"duration_min": dur}}
+        if sid == "I":
+            dur = float(duration_min or 20)
+            self.i_start, self.i_end = cursor + timedelta(seconds=45), cursor + timedelta(seconds=45, minutes=dur)
+            self.i_on = True
+            self.link_events()
+            return {"start": self.i_start, "end": self.i_end, "params": {"duration_min": dur}}
+        raise ValueError(sid)
+
+    def scenario_labels(self, sid):
+        """Bu çalıştırmanın altın etiketi (gerçek zamanlarla). Log akışına GİRMEZ."""
+        return next(i for i in golden_labels(self)["incidents"] if i["id"] == "INC-" + sid)
+
+    def run_iter(self):
+        """Simülasyonu dakika dakika üretir; her dakika sonunda o dakikanın başlangıcını yield eder (dosya modu hepsini tüketir)."""
         r, a = self.r, self.a
         self.cur = self.day
         if self.h_on:
@@ -116,9 +178,8 @@ class Sim:
             self.probe_watch(t)
             self.heartbeat_minute(t)
             self.background(t)
+            yield t
             t += timedelta(minutes=1)
-        self.cur = None
-        return self.sink.recs
 
     # ------------------------------------------------------------------ senaryo H: veri kaynağı sertifikası
     def feed_events(self):
@@ -157,7 +218,6 @@ class Sim:
                   **{"log.logger": "snmp.poll", "net.device": site, "error.type": "OpticalLossOfSignal"})
         self.emit(t0 - timedelta(seconds=38), "netmon", "ERROR", f"device {site} unreachable via ICMP (5/5 probes lost); upstream core-sw-bakirkoy-02 reachable", nm,
                   **{"log.logger": "icmp.probe", "net.device": site, "error.type": "DeviceUnreachable"})
-        gw = self.res("signal-gw", self.pods["signal-gw"][0])
         for j in self.inc_junctions:
             j0 = t0 + timedelta(seconds=r.uniform(3, 55))
             for n, off in ((1, 0), (2, 60), (3, 120)):
@@ -221,7 +281,7 @@ class Sim:
                       icr, **{"log.logger": "IndexJob", "traffic.index": st["idx"], "traffic.coverage_pct": round(cov), "error.type": "LowProbeCoverage",
                               "traffic.data_age_min": age})
             return
-        val = max(0, min(100, int(round(self.raw_index(t) + r.uniform(-2, 2)))))
+        val = max(0, min(100, round(self.raw_index(t) + r.uniform(-2, 2))))
         if st["frozen_since"] is not None:
             dur = int((t - st["frozen_since"]).total_seconds() // 60)
             self.emit(t, "index-calculator", "INFO", f"index backfill completed: recomputed {dur // 5} periods after coverage recovery (frozen {dur}m); history corrected", icr,
@@ -363,14 +423,14 @@ def main():
     ap.add_argument("--i-start", default="08:35", help="Senaryo I: Avcılar toplama anahtarı fiber kopması")
     ap.add_argument("--i-end", default="09:20", help="Senaryo I: bağlantı onarıldı")
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
-    ap.add_argument("--sink", choices=["file", "otlp"], default="file")
-    ap.add_argument("--otlp-endpoint", default="http://localhost:4318")
     ap.add_argument("--no-scenarios", action="store_true", help="Yalnızca normal gün (baseline)")
     ap.add_argument("--profile", choices=["traffic", "model"], default="traffic")
     ap.add_argument("--demo", action="store_true", help="Kompakt demo çıktısı (yerel LLM için): <ad>.demo.jsonl + <ad>.demo.log")
+    add_runtime_args(ap)
     args = ap.parse_args()
-    if args.no_scenarios:
-        args.h_start = args.h_end = args.i_start = args.i_end = "00:00"
+    cfg = runtime_setup(args, ("h_start", "h_end", "i_start", "i_end"))
+    if args.follow:
+        return run_follow(args, "traffic", make_sim_factory(Sim, args), cfg)
 
     sim = Sim(args)
     recs = sim.run()
@@ -385,21 +445,24 @@ def main():
         else:
             win = [(sim.i_start - 10 * m, sim.i_end + 10 * m), (sim.h_start - 10 * m, sim.h_end + 15 * m)]
         red = write_demo(recs, win, args.out, stem)
-        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        with open(lp, "w", encoding="utf-8") as fh:
+            json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
         print(f"demo: {len(recs)} log -> {len(red)} satır -> {args.out}")
-        return
-    if args.sink == "file":
+        return 0
+
+    def write_file(rs):
         p = os.path.join(args.out, stem + ".jsonl")
         with open(p, "w", encoding="utf-8") as fh:
-            for rec in recs:
-                fh.write(json.dumps(to_otel(rec), ensure_ascii=False) + "\n")
-        print(f"{len(recs)} log -> {p}")
-    else:
-        print(f"{len(recs)} log -> {send_otlp(recs, args.otlp_endpoint)}")
-    json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+            fh.writelines(json.dumps(to_otel(rec), ensure_ascii=False) + "\n" for rec in rs)
+        return p
+
+    finish_output(args, recs, sim.day, write_file, cfg)
+    with open(lp, "w", encoding="utf-8") as fh:
+        json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
     print(f"etiketler -> {lp}")
     print("özet:", dict(sim.stats))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

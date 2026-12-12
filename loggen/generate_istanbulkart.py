@@ -22,12 +22,36 @@ Kullanım:
     python generate_istanbulkart.py --no-scenarios --out out/baseline/
     python generate_istanbulkart.py --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os, sys, uuid
-from datetime import datetime, timedelta
+import argparse
+import json
+import os
+import sys
+import uuid
 from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import ClassVar
 
-from common import (TZ, HERE, build_profile, lerp_profile, Rng, phone, tckn, client_ip, email,
-                    Sink, to_otel, send_otlp, write_demo)
+from common import (
+    HERE,
+    TZ,
+    Rng,
+    Sink,
+    build_profile,
+    client_ip,
+    email,
+    lerp_profile,
+    phone,
+    tckn,
+    to_otel,
+    write_demo,
+)
+from runtime import (
+    add_runtime_args,
+    finish_output,
+    make_sim_factory,
+    run_follow,
+    runtime_setup,
+)
 
 SVC = "istanbulkart-"
 # Kurgusal ücret tarifesi (TRY). Gerçek BELBİM tarifesi DEĞİLDİR; yalnızca log gerçekçiliği içindir.
@@ -49,6 +73,13 @@ def ik_card(r):
 
 def bank_card(r):
     return f"{r.choice(['4543', '5406', '5528', '4025'])}-{r.randint(1000, 9999)}-****-{r.randint(1000, 9999)}"
+
+
+SCENARIOS = (
+    {"id": "D", "title": "senaryo D",
+     "params": {"duration_min": 30, "fill_min": 15}},
+    {"id": "B", "title": "senaryo B", "params": {"duration_min": 25}},
+)
 
 
 class Sim:
@@ -76,15 +107,22 @@ class Sim:
         self.redis_base = int(self.redis_max * 0.58)
         self.qr_leaked, self.redis_full, self.purged = 0, False, False
         self.oom_rejects = 0
-        self.cap = self.compute_cap()
-        headroom = self.redis_max - self.redis_base - int(self.redis_max * 0.004)
-        self.keys_per_gen = max(1.0, headroom / (1100.0 * max(1, self.cap)))   # 1 gerçek üretim ~ N üretim ortamı anahtarı
-        self.bytes_per_gen = headroom / max(1, self.cap)
+        self.setup_redis_model()
         # devre kesici (topup -> bank gw), sony/gobreaker benzeri
         self.cb_state, self.cb_open_until, self.cb_window = "closed", None, []
         self.pending_reconcile = []
         self.stats = defaultdict(int)
         self.cur = None
+        # follow modu: rollback ve mutabakat olayları gün başında değil, zamanı gelince üretilir
+        self.lazy = bool(getattr(a, "follow", False))
+        self.rollback_pending = False
+        self.recon_pending = self.lazy and self.gw_end > self.gw_start
+
+    def setup_redis_model(self):
+        self.cap = self.compute_cap()
+        headroom = self.redis_max - self.redis_base - int(self.redis_max * 0.004)
+        self.keys_per_gen = max(1.0, headroom / (1100.0 * max(1, self.cap)))   # 1 gerçek üretim ~ N üretim ortamı anahtarı
+        self.bytes_per_gen = headroom / max(1, self.cap)
 
     # ------------------------------------------------------------------ yardımcılar
     def qr_scenario(self):
@@ -135,12 +173,21 @@ class Sim:
         self.sink.emit(t, SVC + svc, sev, body, res, trace, span, **attrs)
 
     # ------------------------------------------------------------------ ana döngü
-    ROUTES = [("GET", "/v1/cards/{id}/balance", .30, "balance"), ("POST", "/v1/qr", .27, "qr"),
+    ROUTES = (("GET", "/v1/cards/{id}/balance", .30, "balance"), ("POST", "/v1/qr", .27, "qr"),
               ("POST", "/v1/topups", .09, "topup"), ("GET", "/v1/cards/{id}/transactions", .16, "txns"),
-              ("GET", "/v1/me/cards", .14, "cards"), ("POST", "/v1/cards", .04, "link")]
-    ROUTE_P = {"balance": .30, "qr": .27, "topup": .09, "txns": .16, "cards": .14, "link": .04}
+              ("GET", "/v1/me/cards", .14, "cards"), ("POST", "/v1/cards", .04, "link"))
+    ROUTE_P: ClassVar[dict] = {"balance": .30, "qr": .27, "topup": .09, "txns": .16, "cards": .14, "link": .04}
 
     def run(self):
+        for _ in self.run_iter():
+            pass
+        self.cur = None
+        if not self.lazy:
+            self.emit_reconciliation()
+        return self.sink.recs
+
+    def run_iter(self):
+        """Simülasyonu dakika dakika üretir; her dakika sonunda o dakikanın başlangıcını yield eder (dosya modu hepsini tüketir)."""
         r, a = self.r, self.a
         self.cur = self.day
         if self.qr_scenario():
@@ -153,15 +200,68 @@ class Sim:
                 self.request(t + timedelta(seconds=off))
             self.periodic(t)
             self.background(t)
+            self.scenario_tick(t)
+            yield t
             t += timedelta(minutes=1)
-        self.cur = None
-        self.emit_reconciliation()
-        return self.sink.recs
+
+    # ------------------------------------------------------------------ gerçek zamanlı senaryo kontrolü (--follow)
+    def scenarios(self):
+        return [dict(x) for x in SCENARIOS]
+
+    def scenario_tick(self, t):
+        """Gecikmeli olaylar zamanı gelince üretilir: D'de rollback olayları, B'de toparlanma (mutabakat) olayları."""
+        if self.rollback_pending and t >= self.qr_rb - timedelta(minutes=2):
+            self.emit_qr_rollback_events()
+            self.rollback_pending = False
+        if self.recon_pending and t >= self.gw_end:
+            self.emit_reconciliation()
+            self.pending_reconcile = []
+            self.recon_pending = False
+
+    def start_scenario(self, sid, cursor, duration_min=None, fill_min=None):
+        """Dönen: {start, end, params}. D: yeni sürüm yayınlanır, Redis dolar, rollback + purge. B: banka geçidi bozulur."""
+        self.cur = cursor
+        if sid == "D":
+            self.a.fill_min = int(fill_min or 15)
+            self.qr_deploy = cursor + timedelta(minutes=4)
+            self.qr_rb = self.qr_deploy + timedelta(minutes=float(duration_min or 30))
+            self.qr_purge = self.qr_rb + timedelta(minutes=6)
+            self.qr_leaked, self.redis_full, self.purged, self.oom_rejects = 0, False, False, 0
+            self.setup_redis_model()
+            self.emit_qr_deploy_start()
+            self.rollback_pending = True
+            return {"start": self.qr_deploy, "end": self.qr_purge,
+                    "params": {"duration_min": (self.qr_rb - self.qr_deploy).total_seconds() / 60, "fill_min": self.a.fill_min}}
+        if sid == "B":
+            dur = float(duration_min or 25)
+            self.gw_start, self.gw_end = cursor, cursor + timedelta(minutes=dur)
+            self.recon_pending = True
+            return {"start": self.gw_start, "end": self.gw_end, "params": {"duration_min": dur}}
+        raise ValueError(sid)
+
+    def stop_scenario(self, sid, cursor):
+        """Senaryoyu erkenden bitirir: D'de hemen rollback, ardından purge; B'de banka geçidi toparlanır."""
+        self.cur = cursor
+        if sid == "D":
+            self.qr_rb = max(cursor + timedelta(minutes=2), self.qr_deploy + timedelta(minutes=1))
+            self.qr_purge = self.qr_rb + timedelta(minutes=3)
+            return {"end": self.qr_purge}
+        self.gw_end = max(cursor + timedelta(minutes=1), self.gw_start + timedelta(minutes=1))
+        return {"end": self.gw_end}
+
+    def scenario_labels(self, sid):
+        """Bu çalıştırmanın altın etiketi (gerçek zamanlarla). Log akışına GİRMEZ."""
+        return next(i for i in golden_labels(self)["incidents"] if i["id"].endswith("-" + sid) or i["id"] == sid)
 
     # ------------------------------------------------------------------ deployment ve Redis olayları (senaryo D)
     def emit_qr_deploy_events(self):
+        """Dosya modu / zamanlanmış senaryo: deployment ve rollback olayları birlikte (Rng sırası değişmez)."""
+        self.emit_qr_deploy_start()
+        self.emit_qr_rollback_events()
+
+    def emit_qr_deploy_start(self):
         r = self.r
-        d, rb, pg = self.qr_deploy, self.qr_rb, self.qr_purge
+        d = self.qr_deploy
         cicd = self.res("cicd")
         self.emit(d - timedelta(minutes=4), "cicd", "INFO",
                   "Pipeline istanbulkart-qr-service#217 succeeded: image registry.ibb.local/istanbulkart/qr-service:1.9.0 pushed", cicd,
@@ -177,6 +277,11 @@ class Sim:
                       self.res("qr-service", self.qr_new[i], "1.9.0"), **{"deployment.id": "dep-217", "log.logger": "main"})
         self.emit(d + timedelta(minutes=2, seconds=9), "cicd", "INFO",
                   "Rollout complete: deployment/istanbulkart-qr-service 3/3 replicas ready (1.9.0)", cicd, **{"deployment.id": "dep-217"})
+
+    def emit_qr_rollback_events(self):
+        r = self.r
+        rb = self.qr_rb
+        cicd = self.res("cicd")
         self.emit(rb - timedelta(minutes=2), "cicd", "WARN",
                   "Manual rollback requested by oncall (reason: QR generation failing, redis OOM on istanbulkart-redis)", cicd,
                   **{"deployment.id": "dep-218", "actor": "oncall-istanbulkart"})
@@ -299,7 +404,7 @@ class Sim:
         path = route.replace("{id}", "c_" + card.replace(" ", "")[-6:])
         common = {"http.request.method": m, "http.route": route, "url.path": path, "client.type": client,
                   "app.version": r.choice(["5.3.1", "5.3.1", "5.3.0", "5.2.4"]), "enduser.id": user}
-        ctx = dict(t=t, trace=trace, span=span, bres=bres, common=common, card=card, user=user, key=key)
+        ctx = {"t": t, "trace": trace, "span": span, "bres": bres, "common": common, "card": card, "user": user, "key": key}
         self.emit(t, "mobile-api", "INFO", f"incoming request {m} {path}", bres, trace, span, **{**common, "client.address": client_ip(r)})
         sso = max(7, r.lognorm(20, 0.45))
         t1 = t + timedelta(milliseconds=3 + sso)
@@ -627,7 +732,8 @@ class Sim:
         trace, span = r.hexid(32), r.hexid(16)
         bres = self.res("mobile-api", r.choice(self.pods["mobile-api"]))
         common = dict(ctx["common"])
-        c2 = dict(t=t + timedelta(milliseconds=25), trace=trace, span=span, bres=bres, common=common, card=ctx["card"], user=ctx["user"], key="topup")
+        c2 = {"t": t + timedelta(milliseconds=25), "trace": trace, "span": span, "bres": bres, "common": common,
+              "card": ctx["card"], "user": ctx["user"], "key": "topup"}
         self.emit(t, "mobile-api", "INFO", f"incoming request POST /v1/topups (client retry, idempotency_key={idem})", bres, trace, span,
                   **{**common, "retry.attempt": 2})
         self.route_topup(c2, {"card": ctx["card"], "user": ctx["user"], "is_retry": True, "idem": idem})
@@ -714,16 +820,16 @@ def main():
     ap.add_argument("--gw-start", default="15:40", help="Senaryo B: banka geçidi bozulma başlangıcı (İSPARK ile aynı varsayılan)")
     ap.add_argument("--gw-end", default="16:20", help="Senaryo B: bitiş")
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
-    ap.add_argument("--sink", choices=["file", "otlp"], default="file")
-    ap.add_argument("--otlp-endpoint", default="http://localhost:4318")
     ap.add_argument("--no-scenarios", action="store_true", help="Yalnızca normal gün (baseline)")
     ap.add_argument("--profile", choices=["traffic", "model"], default="traffic")
     ap.add_argument("--demo", action="store_true",
                     help="Kompakt demo çıktısı: yalnızca anomali pencereleri, tekrarlar şablona indirilir (yerel LLM için). "
                          "<ad>.demo.jsonl + <ad>.demo.log yazar")
+    add_runtime_args(ap)
     args = ap.parse_args()
-    if args.no_scenarios:
-        args.qr_deploy_at = args.qr_rollback_at = args.qr_purge_at = args.gw_start = args.gw_end = "00:00"
+    cfg = runtime_setup(args, ("qr_deploy_at", "qr_rollback_at", "qr_purge_at", "gw_start", "gw_end"))
+    if args.follow:
+        return run_follow(args, "istanbulkart", make_sim_factory(Sim, args), cfg)
 
     sim = Sim(args)
     recs = sim.run()
@@ -735,22 +841,25 @@ def main():
                [(sim.qr_deploy - 10 * m, sim.qr_purge + 5 * m), (sim.gw_start - 10 * m, sim.gw_end + 20 * m)])
         red = write_demo(recs, win, args.out, f"istanbulkart_{args.date}")
         lp = os.path.join(args.out, f"istanbulkart_{args.date}.labels.json")
-        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        with open(lp, "w", encoding="utf-8") as fh:
+            json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
         print(f"demo: {len(recs)} log -> {len(red)} satır -> {args.out}")
-        return
-    if args.sink == "file":
+        return 0
+
+    def write_file(rs):
         p = os.path.join(args.out, f"istanbulkart_{args.date}.jsonl")
         with open(p, "w", encoding="utf-8") as fh:
-            for rec in recs:
-                fh.write(json.dumps(to_otel(rec), ensure_ascii=False) + "\n")
-        print(f"{len(recs)} log -> {p}")
-    else:
-        print(f"{len(recs)} log -> {send_otlp(recs, args.otlp_endpoint)}")
+            fh.writelines(json.dumps(to_otel(rec), ensure_ascii=False) + "\n" for rec in rs)
+        return p
+
+    finish_output(args, recs, sim.day, write_file, cfg)
     lp = os.path.join(args.out, f"istanbulkart_{args.date}.labels.json")
-    json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    with open(lp, "w", encoding="utf-8") as fh:
+        json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
     print(f"etiketler -> {lp}")
     print("özet:", dict(sim.stats))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
