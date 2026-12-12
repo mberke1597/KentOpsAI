@@ -3,6 +3,7 @@ using Kentops.Bff.Auth;
 using Kentops.Bff.Domain.Json;
 using Kentops.Bff.Endpoints;
 using Kentops.Bff.Hosting;
+using Kentops.Bff.Knowledge;
 using Kentops.Bff.Realtime;
 using Kentops.Bff.Infrastructure.Persistence;
 using Kentops.Bff.Infrastructure.Redis;
@@ -18,12 +19,18 @@ if (args.Contains(MigrationRunner.Flag, StringComparer.Ordinal))
     return await MigrationRunner.RunAsync(args);
 }
 
+if (args.Contains(KnowledgeReindexRunner.Flag, StringComparer.Ordinal))
+{
+    return await KnowledgeReindexRunner.RunAsync(args);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<InternalOptions>(builder.Configuration.GetSection(InternalOptions.SectionName));
 builder.Services.Configure<TopologyOptions>(builder.Configuration.GetSection(TopologyOptions.SectionName));
 builder.Services.AddKentOpsPersistence(builder.Configuration);
 builder.Services.AddKentOpsRedis(builder.Configuration);
+builder.Services.AddKentOpsKnowledge(builder.Configuration);
 builder.Services.AddHostedService<TopologySeeder>();
 
 builder.Services.AddScoped<AlertIngestService>();
@@ -71,6 +78,7 @@ app.MapMetrics().ExcludeFromDescription();
 
 app.MapInternalEndpoints();
 app.MapBffEndpoints();
+app.MapKnowledgeEndpoints();
 app.MapHub<OpsHub>(OpsHub.Route);
 
 app.Run();
