@@ -1,0 +1,69 @@
+# Ingress: bff (ns kentops), agents (ns kentops-ai), Prometheus scrape (ns observability), smoke pods (any namespace).
+# Egress: only to Ollama (ns kentops-ai, port 11434). No internet. DNS comes from the bootstrap allow-dns policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-gateway-ingress
+  namespace: kentops
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: model-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: bff
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agents
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              kentops.io/role: smoke
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-gateway-egress-ollama
+  namespace: kentops
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: model-gateway
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ollama
+      ports:
+        - protocol: TCP
+          port: 11434

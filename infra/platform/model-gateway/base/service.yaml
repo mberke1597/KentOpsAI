@@ -1,0 +1,18 @@
+# ClusterIP for the model gateway (kentops). Reached as model-gateway.kentops.svc:8080.
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-gateway
+  namespace: kentops
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: model-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

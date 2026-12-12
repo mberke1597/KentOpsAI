@@ -1,0 +1,9 @@
+# Kustomize base for the model gateway (namespace kentops). Apply via an overlay (dev or demo), not directly:
+# the overlay creates the model-gateway-config ConfigMap that the Deployment reads CHAT_MODEL / EMBED_MODEL from.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml

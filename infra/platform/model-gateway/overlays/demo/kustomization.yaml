@@ -1,0 +1,16 @@
+# Demo profile (12 GB machine): larger chat model and multilingual embedding model.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - ../../base
+configMapGenerator:
+  - name: model-gateway-config
+    literals:
+      - CHAT_MODEL=qwen2.5:7b
+      - EMBED_MODEL=bge-m3
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: model-gateway
+    app.kubernetes.io/part-of: kentops
