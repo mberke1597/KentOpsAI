@@ -58,7 +58,7 @@ tags:
   - { name: chat, description: Operator chat with the AI. }
 paths:
   /bff/overview:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [overview]
       operationId: getOverview
@@ -67,7 +67,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } }
   /bff/summary:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [overview]
       operationId: getExecutiveSummary
@@ -75,7 +75,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ExecutiveSummary' } } } }
   /bff/services:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: listServices
@@ -87,7 +87,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ServiceOverview' } } } } }
   /bff/services/topology:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: getTopology
@@ -95,7 +95,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Topology' } } } }
   /bff/services/{id}:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: getService
@@ -105,7 +105,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceDetail' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/teams:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: listTeams
@@ -259,7 +259,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Illegal transition. }
   /bff/agents:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: listAgents
@@ -267,7 +267,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AgentStatus' } } } } }
   /bff/stats/kpis:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getKpis
@@ -276,7 +276,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Kpis' } } } }
   /bff/stats/alarms:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getAlarmStats
@@ -285,7 +285,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AlarmStats' } } } }
   /bff/stats/ai-usage:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getAiUsage
