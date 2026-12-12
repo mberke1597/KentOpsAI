@@ -1,0 +1,387 @@
+"""
+KentOps loggen gerçek zamanlı (follow) modu: ortak altyapı.
+
+- Clock: duvar saati (testte sahte saat verilebilir).
+- Sender: OTLP/HTTP gönderici iş parçacığı; 1-2 sn'lik toplu (batch) gönderim, Collector yokken geri çekilmeli yeniden deneme,
+  SIGTERM'de kalanı boşaltma.
+- Follower: simülasyonu dakika dakika üretir, kayıtları kendi zaman damgalarında (duvar saati) bırakır. Simüle edilen gün
+  "bugün" (Europe/Istanbul) olduğundan zaman damgaları gerçektir; kaydırma gerekmez. Gün bitince bir sonraki gün başlar (sonsuz döngü).
+- ControlServer: yalnızca küme içi HTTP uç noktası (GET /healthz, GET /scenarios, POST /scenarios/{id}/start|stop, GET /labels).
+
+Gizli etiket (ground truth) log akışına GİRMEZ: --labels-file'a (pod'daki emptyDir) ve GET /labels uç noktasına yazılır.
+Yalnızca Python standart kütüphanesi.
+"""
+import heapq
+import json
+import os
+import queue
+import random
+import signal
+import threading
+import time
+from collections import deque
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlparse
+
+from common import TZ, OtlpError, enrich, logs_url, post_otlp, to_otlp_batches
+
+MIN = timedelta(minutes=1)
+
+
+def _jsonable(d):
+    return {k: v.isoformat() if isinstance(v, datetime) else v for k, v in d.items()}
+
+
+class Clock:
+    def now(self):
+        return datetime.now(TZ)
+
+    def sleep(self, s):
+        time.sleep(s)
+
+
+class Sender:
+    """Kayıtları kuyruğa alır, arka plan iş parçacığında toplu OTLP/HTTP ile gönderir."""
+
+    def __init__(self, endpoint, post=post_otlp, batch_max=500, flush_interval=1.0, max_queue=50000,
+                 backoff_max=30.0, log=print, jitter=random.random):
+        self.url = logs_url(endpoint)
+        self.post, self.batch_max, self.flush_interval = post, batch_max, flush_interval
+        self.max_queue, self.backoff_max, self.log, self.jitter = max_queue, backoff_max, log, jitter
+        self.q = deque()
+        self.cv = threading.Condition()
+        self.closing = False
+        self.deadline = float("inf")
+        self.sent = self.failed_posts = self.dropped = 0
+        self.backoff = 0.0
+        self.thread = threading.Thread(target=self._loop, name="otlp-sender", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def submit(self, recs):
+        if not recs:
+            return
+        with self.cv:
+            self.q.extend(recs)
+            over = len(self.q) - self.max_queue
+            for _ in range(max(0, over)):      # Collector uzun süre yoksa en eski kayıtlar atılır (bellek sınırı)
+                self.q.popleft()
+                self.dropped += 1
+            if len(self.q) >= self.batch_max:
+                self.cv.notify()
+
+    def pending(self):
+        with self.cv:
+            return len(self.q)
+
+    def _take(self):
+        n = min(self.batch_max, len(self.q))
+        return [self.q.popleft() for _ in range(n)]
+
+    def _send(self, batch):
+        """True: gönderildi veya kalıcı ret nedeniyle atıldı; False: yeniden denenecek."""
+        body = json.dumps(to_otlp_batches(batch)).encode()
+        try:
+            self.post(self.url, body)
+        except OtlpError as e:
+            self.failed_posts += 1
+            if e.retriable:
+                self.backoff = min(self.backoff_max, max(1.0, self.backoff * 2))
+                self.log(f"loggen: gönderim başarısız ({len(batch)} kayıt bekliyor), {self.backoff:.0f} sn sonra yeniden: {e}", flush=True)
+                return False
+            self.dropped += len(batch)
+            self.log(f"loggen: Collector isteği reddetti (kalıcı hata, {len(batch)} kayıt atıldı): {e}", flush=True)
+            return True
+        self.sent += len(batch)
+        self.backoff = 0.0
+        return True
+
+    def _loop(self):
+        while True:
+            with self.cv:
+                if not self.q and not self.closing:
+                    self.cv.wait(self.flush_interval)
+                if not self.q:
+                    if self.closing:
+                        return
+                    continue
+                batch = self._take()
+            if self._send(batch):
+                continue
+            with self.cv:                       # başarısız: aynı sırayla başa geri koy
+                self.q.extendleft(reversed(batch))
+                if self.closing:
+                    if time.monotonic() >= self.deadline:
+                        return
+                    self.cv.wait(min(0.2, self.backoff))     # kapanışta daha sık dene, süre dolana kadar
+                else:
+                    self.cv.wait(self.backoff * (0.75 + 0.5 * self.jitter()))
+
+    def close(self, timeout=10.0):
+        """Kalanı boşaltmayı dener (timeout'a kadar yeniden dener). Gönderilemeyen kayıt sayısını döner."""
+        with self.cv:
+            self.deadline = time.monotonic() + timeout
+            self.closing = True
+            self.cv.notify_all()
+        self.thread.join(timeout + 3)
+        with self.cv:
+            return len(self.q)
+
+
+class Follower:
+    """Simülasyonu duvar saatiyle yürütür. Sim sözleşmesi (generate_*.py):
+       run_iter() -> her simüle dakika için yield; sink.recs; day;
+       scenarios() / start_scenario(id, cursor, **p) / stop_scenario(id, cursor) / scenario_labels(id)."""
+
+    def __init__(self, app, make_sim, sender, clock=None, cfg=None, labels_path=None, lookahead_s=1.0, tick_s=0.25,
+                 log=print, stats_every_s=30.0):
+        self.app, self.make_sim, self.sender = app, make_sim, sender
+        self.clock = clock or Clock()
+        self.cfg, self.labels_path, self.log = cfg, labels_path, log
+        self.look, self.tick, self.stats_every = timedelta(seconds=lookahead_s), tick_s, stats_every_s
+        self.cmds = queue.Queue()
+        self.stop_evt = threading.Event()
+        self.heap, self.seq = [], 0
+        self.sim = self.it = None
+        self.cursor = self.day_end = self.floor = None
+        self.exhausted = False
+        self.runs = {}               # senaryo kimliği -> son çalıştırma bilgisi
+        self.labels = []             # bellekteki etiket günlüğü (aynısı labels_path'e de yazılır)
+        self.emitted = 0
+        self._last_stats = 0.0
+
+    # ---- zaman çizelgesi
+    def _gen(self):
+        """Bir sonraki simüle dakikayı üretir. Gün bittiyse False."""
+        try:
+            t = next(self.it)
+        except StopIteration:
+            self.exhausted = True
+            return False
+        self.cursor = t + MIN
+        self._drain()
+        return True
+
+    def _drain(self):
+        recs, self.sim.sink.recs = self.sim.sink.recs, []
+        for r in recs:
+            self.seq += 1
+            heapq.heappush(self.heap, (r["ts"], self.seq, r))
+
+    def _release(self, now, send=True):
+        out = []
+        while self.heap and self.heap[0][0] <= now:
+            ts, _, r = heapq.heappop(self.heap)
+            if ts >= self.floor:
+                out.append(self.enrich(r))
+        if send and out:
+            self.sender.submit(out)
+            self.emitted += len(out)
+
+    def enrich(self, r):
+        return enrich(r, self.cfg) if self.cfg is not None else r
+
+    def start_day(self, now):
+        date = now.strftime("%Y-%m-%d")
+        self.sim = self.make_sim(date, now.toordinal())
+        self.it = self.sim.run_iter()
+        self.exhausted = False
+        self.day_end = self.sim.day + timedelta(days=1)
+        self.cursor = self.sim.day
+        self.floor = self.sim.day if now - self.sim.day < MIN else now      # yeniden başlatmada geçmiş dakikalar tekrar gönderilmez
+        while self.cursor + MIN <= now:                                    # hızlı sarma: bugünün durumunu şimdiye kadar ilerlet
+            if not self._gen():
+                break
+        self._release(now, send=False)
+        self.runs = {}
+        self.log(f"loggen[{self.app}]: gün başladı {date}, simülasyon {self.cursor:%H:%M}'e sarıldı; gerçek zamanlı akış başlıyor", flush=True)
+
+    # ---- komutlar (HTTP iş parçacığından kuyruğa, döngüden uygulanır: yarış yok)
+    def submit_cmd(self, op, sid=None, params=None, timeout=10.0):
+        ev, box = threading.Event(), {}
+        self.cmds.put((op, sid, params or {}, ev, box))
+        if not ev.wait(timeout):
+            return 504, {"error": "loggen döngüsü yanıt vermedi"}
+        return box["status"], box["body"]
+
+    def _apply_cmds(self, now):
+        while True:
+            try:
+                op, sid, params, ev, box = self.cmds.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                box["status"], box["body"] = self._handle(op, sid, params, now)
+            except Exception as e:      # noqa: BLE001  HTTP istemcisine hata dön, döngü çökmesin
+                box["status"], box["body"] = 500, {"error": str(e)}
+            ev.set()
+
+    def _handle(self, op, sid, params, now):
+        if op == "list":
+            return 200, {"app": self.app, "sim_time": self.cursor.isoformat(), "scenarios": self._scenario_list()}
+        if op == "labels":
+            return 200, {"app": self.app, "runs": self.labels}
+        known = {s["id"] for s in self.sim.scenarios()}
+        if sid not in known:
+            return 404, {"error": f"bilinmeyen senaryo '{sid}'", "known": sorted(known)}
+        if op == "start":
+            cur = self._state(sid)
+            if cur["state"] == "active":
+                return 409, {"error": f"senaryo {sid} zaten etkin", "run": cur}
+            info = self.sim.start_scenario(sid, self.cursor, **params)
+            self._drain()
+            run_id = f"{self.app}-{sid}-{now:%Y%m%dT%H%M%S}"
+            self.runs[sid] = {"run_id": run_id, "started": info["start"].isoformat(), "planned_end": info["end"].isoformat(),
+                              "_end": info["end"]}
+            self._label("start", sid, run_id, info)
+            self.log(f"loggen[{self.app}]: senaryo {sid} başladı run_id={run_id} {info['start']:%H:%M:%S} -> {info['end']:%H:%M:%S}", flush=True)
+            return 200, {"run_id": run_id, **_jsonable(info)}
+        if op == "stop":
+            cur = self._state(sid)
+            if cur["state"] != "active":
+                return 409, {"error": f"senaryo {sid} etkin değil", "run": cur}
+            info = self.sim.stop_scenario(sid, self.cursor)
+            self._drain()
+            run = self.runs[sid]
+            run["planned_end"], run["_end"] = info["end"].isoformat(), info["end"]
+            self._label("stop", sid, run["run_id"], info)
+            self.log(f"loggen[{self.app}]: senaryo {sid} durduruluyor run_id={run['run_id']} bitiş {info['end']:%H:%M:%S}", flush=True)
+            return 200, {"run_id": run["run_id"], **_jsonable(info)}
+        return 400, {"error": f"bilinmeyen işlem {op}"}
+
+    def _state(self, sid):
+        run = self.runs.get(sid)
+        if not run:
+            return {"id": sid, "state": "idle"}
+        active = self.cursor < run["_end"]
+        return {"id": sid, "state": "active" if active else "idle", **{k: v for k, v in run.items() if k != "_end"}}
+
+    def _scenario_list(self):
+        return [{**s, **self._state(s["id"])} for s in self.sim.scenarios()]
+
+    def _label(self, event, sid, run_id, info):
+        entry = {"event": event, "run_id": run_id, "app": self.app, "scenario": sid, "at": self.clock.now().isoformat(),
+                 "sim_cursor": self.cursor.isoformat(), "params": info.get("params", {}),
+                 "incident": self.sim.scenario_labels(sid)}
+        self.labels.append(entry)
+        if self.labels_path:
+            os.makedirs(os.path.dirname(os.path.abspath(self.labels_path)), exist_ok=True)
+            with open(self.labels_path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    # ---- ana döngü
+    def step(self):
+        """Tek döngü adımı (testte doğrudan çağrılır). False: durdurulmalı."""
+        now = self.clock.now()
+        if self.sim is None or now >= self.day_end:
+            if self.sim is not None:
+                self._release(self.day_end, send=True)       # gün sonuna düşen kalan kayıtlar
+            self.start_day(now)
+        self._apply_cmds(now)
+        while not self.exhausted and self.cursor <= now + self.look:
+            if not self._gen():
+                break
+        self._release(now)
+        mono = time.monotonic()
+        if mono - self._last_stats >= self.stats_every:
+            self._last_stats = mono
+            s = self.sender
+            self.log(f"loggen[{self.app}]: üretilen={self.emitted} gönderilen={s.sent} kuyrukta={s.pending()} "
+                     f"atılan={s.dropped} başarısız_istek={s.failed_posts}", flush=True)
+        return not self.stop_evt.is_set()
+
+    def run(self):
+        while self.step():
+            self.clock.sleep(self.tick)
+
+    def stop(self, *_):
+        self.stop_evt.set()
+
+
+class ControlServer:
+    """Küme içi kontrol uç noktası. Kimlik doğrulama yok (NetworkPolicy ile sınırlı); token verilirse Bearer zorunlu."""
+
+    def __init__(self, follower, port, token=None, host="0.0.0.0"):
+        f = follower
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, status, body):
+                data = json.dumps(body, ensure_ascii=False).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _authed(self):
+                return not token or self.headers.get("Authorization") == f"Bearer {token}"
+
+            def _route(self, method):
+                u = urlparse(self.path)
+                parts = [p for p in u.path.split("/") if p]
+                if parts == ["healthz"]:
+                    return self._send(200, {"status": "ok", "app": f.app})
+                if not self._authed():
+                    return self._send(401, {"error": "yetkisiz"})
+                q = dict(parse_qsl(u.query))
+                if method == "GET" and parts == ["scenarios"]:
+                    return self._send(*f.submit_cmd("list"))
+                if method == "GET" and parts == ["labels"]:
+                    return self._send(*f.submit_cmd("labels"))
+                if method == "POST" and len(parts) == 3 and parts[0] == "scenarios" and parts[2] in ("start", "stop"):
+                    n = int(self.headers.get("Content-Length") or 0)
+                    params = dict(q)
+                    if n:
+                        try:
+                            body = json.loads(self.rfile.read(n) or b"{}")
+                            params.update(body if isinstance(body, dict) else {})
+                        except ValueError:
+                            return self._send(400, {"error": "gövde JSON değil"})
+                    params = {k: float(v) if str(v).replace(".", "", 1).isdigit() else v for k, v in params.items()}
+                    return self._send(*f.submit_cmd(parts[2], parts[1], params if parts[2] == "start" else {}))
+                return self._send(404, {"error": "bulunamadı", "routes": [
+                    "GET /healthz", "GET /scenarios", "GET /labels", "POST /scenarios/{id}/start", "POST /scenarios/{id}/stop"]})
+
+            def do_GET(self):
+                self._route("GET")
+
+            def do_POST(self):
+                self._route("POST")
+
+        self.httpd = ThreadingHTTPServer((host, port), H)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, name="control", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def run_follow(args, app, make_sim, cfg):
+    """Her iki üretecin ortak follow girişi."""
+    sender = Sender(args.otlp_endpoint, batch_max=args.batch_size, flush_interval=args.flush_interval)
+    fol = Follower(app, make_sim, sender, cfg=cfg, labels_path=args.labels_file)
+    signal.signal(signal.SIGTERM, fol.stop)
+    signal.signal(signal.SIGINT, fol.stop)
+    sender.start()
+    srv = None
+    if args.control_port:
+        srv = ControlServer(fol, args.control_port, token=args.control_token or os.environ.get("LOGGEN_CONTROL_TOKEN"))
+        srv.start()
+        print(f"loggen[{app}]: kontrol uç noktası :{args.control_port} (GET /scenarios, POST /scenarios/{{id}}/start|stop)", flush=True)
+    print(f"loggen[{app}]: follow modu, OTLP -> {logs_url(args.otlp_endpoint)}", flush=True)
+    try:
+        fol.run()
+    finally:
+        left = sender.close(timeout=args.shutdown_timeout)
+        if srv:
+            srv.close()
+        print(f"loggen[{app}]: kapanıyor; gönderilen={sender.sent} gönderilemeyen={left} atılan={sender.dropped}", flush=True)
+    return 0

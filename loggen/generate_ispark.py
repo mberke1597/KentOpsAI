@@ -15,15 +15,37 @@ Kullanım:
     python generate_ispark.py --date 2026-12-11 --out out/
     python generate_ispark.py --peak-rps 2 --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os, random, re, sys, uuid
-from datetime import datetime, timedelta, timezone
+import argparse
+import json
+import os
+import re
+import sys
+import uuid
 from collections import defaultdict
+from datetime import datetime, timedelta
 
-from common import (TZ, HERE, SEV, HOURLY, build_profile, lerp_profile, Rng, plate, phone, tckn,
-                    client_ip, email, Sink, to_otel, to_otlp_batches, send_otlp, write_demo)
-
-
-
+from common import (
+    HERE,
+    TZ,
+    Rng,
+    Sink,
+    build_profile,
+    client_ip,
+    email,
+    lerp_profile,
+    phone,
+    plate,
+    tckn,
+    to_otel,
+    write_demo,
+)
+from runtime import (
+    add_runtime_args,
+    finish_output,
+    make_sim_factory,
+    run_follow,
+    runtime_setup,
+)
 
 # --------------------------------------------------------------------------- tarife (ParkDetay)
 _TARIFF_RE = re.compile(r"^(?:(\d+)-(\d+) Saat|Tam Gün)(?: (.+))?$")
@@ -34,7 +56,8 @@ class Tariffs:
     aynı parkType'tan kararlı (deterministik) bir örnek tarife seçilir."""
 
     def __init__(self):
-        raw = json.load(open(os.path.join(HERE, "data", "ispark_tariffs.json"), encoding="utf-8"))["parks"]
+        with open(os.path.join(HERE, "data", "ispark_tariffs.json"), encoding="utf-8") as fh:
+            raw = json.load(fh)["parks"]
         self.parks = {int(k): v for k, v in raw.items()}
         for v in self.parks.values():
             v["tiers"], v["full_day"] = self.parse(v["tariff"])
@@ -77,8 +100,8 @@ class Tariffs:
         return (t["full_day"] if t["full_day"] is not None else t["tiers"][-1][1]), "Tam Gün", src
 
     def monthly(self, park):
-        src, t = self.for_park(park)
-        own = self.parks.get(park["parkID"], {}).get("monthlyFee")
+        src, _ = self.for_park(park)
+        own =self.parks.get(park["parkID"], {}).get("monthlyFee")
         if own:
             return own, park["parkID"]
         vals = [self.parks[p]["monthlyFee"] for p in self.by_type.get(park["parkType"], []) if self.parks[p]["monthlyFee"]]
@@ -87,6 +110,12 @@ class Tariffs:
 
 
 # --------------------------------------------------------------------------- simülasyon
+SCENARIOS = (
+    {"id": "A", "title": "park-service v2.14.0 bağlantı sızıntısı (deploy + rollback)", "params": {"duration_min": 40, "leak_p": None}},
+    {"id": "B", "title": "banka POS geçidi zaman aşımı / devre kesici", "params": {"duration_min": 25}},
+)
+
+
 class Sim:
     def __init__(self, args):
         self.a = args
@@ -94,7 +123,8 @@ class Sim:
         self.sink = Sink()
         d = datetime.strptime(args.date, "%Y-%m-%d").replace(tzinfo=TZ)
         self.day = d
-        self.parks = json.load(open(os.path.join(HERE, "data", "ispark_parks.json"), encoding="utf-8"))
+        with open(os.path.join(HERE, "data", "ispark_parks.json"), encoding="utf-8") as fh:
+            self.parks = json.load(fh)
         self.parks_open = [p for p in self.parks if p["isOpen"]]
         # sensörlü otoparklar (YOL ÜSTÜ otoparklarda ParkDetay.updateDate null: sensör akışı yok)
         self.parks_sensor = [p for p in self.parks_open if p["parkType"] != "YOL ÜSTÜ"]
@@ -121,6 +151,8 @@ class Sim:
         self.cb_state, self.cb_open_until, self.cb_window = "CLOSED", None, []
         self.rolled_back = False
         self.stats = defaultdict(int)
+        self.lazy = bool(getattr(args, "follow", False))     # follow: rollback olayları zamanı gelince (gün başında değil) üretilir
+        self.rollback_pending = False
 
     # ---- resource
     def res(self, svc, pod=None, ver=None):
@@ -152,8 +184,57 @@ class Sim:
         x = (t - self.gw_start).total_seconds() / total
         return min(1.0, x / 0.12) * min(1.0, (1 - x) / 0.2)
 
+    # ---- gerçek zamanlı senaryo kontrolü (--follow; HTTP uç noktası follow.py'de). Dosya modunda hiçbiri çağrılmaz.
+    def scenarios(self):
+        return [dict(x) for x in SCENARIOS]
+
+    def scenario_tick(self, t):
+        """Rollback olayları, zamanı gelince (rollback'ten 2 dk önce) üretilir; böylece 'stop' ile erkene çekilebilir."""
+        if self.rollback_pending and t >= self.rollback_at - timedelta(minutes=2):
+            self.emit_rollback_events()
+            self.rollback_pending = False
+
+    def start_scenario(self, sid, cursor, duration_min=None, leak_p=None):
+        """Senaryoyu simülasyon saatinin 'cursor' anından itibaren başlatır. Dönen: {start, end, params}."""
+        self.cur = cursor
+        if sid == "A":
+            dur = float(duration_min or 40)
+            self.deploy_at = cursor + timedelta(minutes=3)
+            self.rollback_at = self.deploy_at + timedelta(minutes=dur)
+            self.leaked = dict.fromkeys(self.leaked, 0)
+            if leak_p:
+                self.leak_p = min(1.0, float(leak_p))
+            self.emit_deploy_start()
+            self.rollback_pending = True
+            return {"start": self.deploy_at, "end": self.rollback_at, "params": {"duration_min": dur, "leak_p": self.leak_p}}
+        if sid == "B":
+            dur = float(duration_min or 25)
+            self.gw_start, self.gw_end = cursor, cursor + timedelta(minutes=dur)
+            return {"start": self.gw_start, "end": self.gw_end, "params": {"duration_min": dur}}
+        raise ValueError(sid)
+
+    def stop_scenario(self, sid, cursor):
+        """Senaryoyu erkenden bitirir (A: rollback, B: banka geçidi toparlanır). Dönen: {end}."""
+        self.cur = cursor
+        if sid == "A":
+            self.rollback_at = max(cursor + timedelta(minutes=2), self.deploy_at + timedelta(minutes=1))
+            return {"end": self.rollback_at}
+        self.gw_end = max(cursor + timedelta(minutes=1), self.gw_start + timedelta(minutes=1))
+        return {"end": self.gw_end}
+
+    def scenario_labels(self, sid):
+        """Bu çalıştırmanın altın etiketi (gerçek zamanlarla). Log akışına GİRMEZ."""
+        return next(i for i in golden_labels(self)["incidents"] if i["id"] == "INC-" + sid)
+
     # ---- ana döngü
     def run(self):
+        for _ in self.run_iter():
+            pass
+        self.cur = None
+        return self.sink.recs
+
+    def run_iter(self):
+        """Simülasyonu dakika dakika üretir; her dakika sonunda o dakikanın başlangıcını yield eder (dosya modu hepsini tüketir)."""
         r, a = self.r, self.a
         self.cur = self.day
         if self.deploy_at != self.rollback_at:
@@ -178,14 +259,19 @@ class Sim:
                 self.occupancy_sync(t)
                 next_sync = t + timedelta(minutes=5)
             self.background(t)
+            self.scenario_tick(t)
+            yield t
             t += timedelta(minutes=1)
-        self.cur = None
-        return self.sink.recs
 
     # ---- deployment olayları
     def emit_deploy_events(self):
+        """Dosya modu / zamanlanmış senaryo: deployment ve rollback olayları birlikte (Rng sırası değişmez)."""
+        self.emit_deploy_start()
+        self.emit_rollback_events()
+
+    def emit_deploy_start(self):
         r, S = self.r, self.sink
-        d, rb = self.deploy_at, self.rollback_at
+        d = self.deploy_at
         cicd = self.res("ispark-cicd")
         S.emit(d - timedelta(minutes=3), "ispark-cicd", "INFO",
                "Pipeline ispark-park-service#482 succeeded: image registry.ibb.local/ispark/park-service:2.14.0 pushed", cicd,
@@ -202,6 +288,11 @@ class Sim:
         S.emit(d + timedelta(minutes=2, seconds=14), "ispark-cicd", "INFO",
                "Rollout complete: deployment/ispark-park-service 3/3 replicas ready (2.14.0)", cicd,
                **{"deployment.id": "dep-482"})
+
+    def emit_rollback_events(self):
+        S = self.sink
+        rb = self.rollback_at
+        cicd = self.res("ispark-cicd")
         S.emit(rb - timedelta(minutes=2), "ispark-cicd", "WARN",
                "Manual rollback requested by oncall (reason: elevated 5xx on ispark-park-service)", cicd,
                **{"deployment.id": "dep-483", "actor": "oncall-ispark"})
@@ -296,9 +387,9 @@ class Sim:
                                district=p["district"], **{"log.logger": "occupancy.sync"})
 
     # ---- bir istek
-    ROUTES = [("GET", "/api/v1/parks", 0.42), ("GET", "/api/v1/parks/{id}", 0.24),
+    ROUTES = (("GET", "/api/v1/parks", 0.42), ("GET", "/api/v1/parks/{id}", 0.24),
               ("POST", "/api/v1/sessions", 0.10), ("POST", "/api/v1/payments", 0.13),
-              ("GET", "/api/v1/me/vehicles", 0.07), ("POST", "/api/v1/subscriptions/renew", 0.04)]
+              ("GET", "/api/v1/me/vehicles", 0.07), ("POST", "/api/v1/subscriptions/renew", 0.04))
 
     def request(self, t):
         r, S = self.r, self.sink
@@ -648,17 +739,17 @@ def main():
     ap.add_argument("--gw-end", default="16:20", help="Senaryo B: bitiş")
     ap.add_argument("--leak-p", type=float, default=0.35, help="Sızıntı olasılığı (peak-rps'e göre otomatik ölçeklenir)")
     ap.add_argument("--out", default=os.path.join(HERE, "out"))
-    ap.add_argument("--sink", choices=["file", "otlp"], default="file")
-    ap.add_argument("--otlp-endpoint", default="http://localhost:4318")
     ap.add_argument("--no-scenarios", action="store_true", help="Yalnızca normal gün (baseline)")
     ap.add_argument("--profile", choices=["traffic", "model"], default="traffic",
                     help="Saatlik yük profili: traffic=gerçek İBB trafik indeksi (varsayılan), model=eski elle modellenmiş eğri")
     ap.add_argument("--demo", action="store_true",
                     help="Kompakt demo çıktısı: yalnızca anomali penceresi, tekrarlar şablona indirilir (yerel LLM için). "
                          "<ad>.demo.jsonl + <ad>.demo.log yazar")
+    add_runtime_args(ap)
     args = ap.parse_args()
-    if args.no_scenarios:
-        args.deploy_at = args.rollback_at = args.gw_start = args.gw_end = "00:00"
+    cfg = runtime_setup(args, ("deploy_at", "rollback_at", "gw_start", "gw_end"))
+    if args.follow:
+        return run_follow(args, "ispark", make_sim_factory(Sim, args), cfg)
 
     sim = Sim(args)
     recs = sim.run()
@@ -670,27 +761,25 @@ def main():
                [(min(sim.deploy_at, sim.gw_start) - 10 * m, max(sim.rollback_at, sim.gw_end) + 5 * m)])
         red = write_demo(recs, win, args.out, f"ispark_{args.date}")
         lp = os.path.join(args.out, f"ispark_{args.date}.labels.json")
-        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        with open(lp, "w", encoding="utf-8") as fh:
+            json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
         print(f"demo: {len(recs)} log -> {len(red)} satır ({win[0][0]:%H:%M}-{win[-1][1]:%H:%M}) -> {args.out}")
-        return
-    if args.sink == "file":
+        return 0
+
+    def write_file(rs):
         p = os.path.join(args.out, f"ispark_{args.date}.jsonl")
         with open(p, "w", encoding="utf-8") as f:
-            for rec in recs:
-                f.write(json.dumps(to_otel(rec), ensure_ascii=False) + "\n")
-        print(f"{len(recs)} log -> {p}")
-    else:
-        url = args.otlp_endpoint.rstrip("/") + "/v1/logs"
-        for i in range(0, len(recs), 2000):
-            body = json.dumps(to_otlp_batches(recs[i:i + 2000])).encode()
-            req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=30).read()
-        print(f"{len(recs)} log -> {url}")
+            f.writelines(json.dumps(to_otel(rec), ensure_ascii=False) + "\n" for rec in rs)
+        return p
+
+    finish_output(args, recs, sim.day, write_file, cfg)
     lp = os.path.join(args.out, f"ispark_{args.date}.labels.json")
-    json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    with open(lp, "w", encoding="utf-8") as fh:
+        json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
     print(f"etiketler -> {lp}")
     print("özet:", dict(sim.stats))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
