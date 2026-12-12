@@ -1,0 +1,113 @@
+# Grafana (chart grafana/grafana 10.5.15) values for the KentOps observability stack.
+# The chart has no fullnameOverride: the Service is named after the Helm release, so the release is "grafana"
+# and the Service is grafana.observability.svc:3000 (service port set to 3000 below).
+# Datasource uids (prometheus, loki, alertmanager) are referenced by the dashboards in extras/.
+# Note: the chart is marked deprecated upstream; it is kept because it is the pinned chart in helm-versions.yaml.
+# Apply with: helm upgrade --install grafana grafana --repo <repo> --version 10.5.15 -n observability -f this-file
+
+# Keep the chart's own rendering minimal: no helm test pod.
+testFramework:
+  enabled: false
+
+rbac:
+  # Namespace-scoped Role for the dashboard sidecar instead of a cluster-wide ClusterRole.
+  namespaced: true
+
+replicas: 1
+
+service:
+  type: ClusterIP
+  port: 3000
+  targetPort: 3000
+
+# Admin credentials come from the Secret created by steps/30-obs.ps1 (Ensure-Secret / grafana-admin).
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+# Demo: anonymous read-only access so the dashboards can be opened without a login.
+grafana.ini:
+  server:
+    root_url: http://grafana.localhost
+  auth.anonymous:
+    enabled: true
+    org_role: Viewer
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  hosts:
+    - grafana.localhost
+
+# Dashboards are provisioned from ConfigMaps (see extras/kustomization.yaml); nothing is stored on disk.
+persistence:
+  enabled: false
+
+# No plugins: the cluster has no internet egress.
+plugins: []
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.observability.svc:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 10s
+          httpMethod: POST
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki.observability.svc:3100
+        editable: false
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://alertmanager.observability.svc:9093
+        editable: false
+        jsonData:
+          implementation: prometheus
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Init container that would chown the (absent) data volume; not needed without persistence.
+initChownData:
+  enabled: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 50m
+      memory: 32Mi
+
+sidecar:
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+    searchNamespace: observability
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi

@@ -1,0 +1,7 @@
+# Kustomize entry for the GPU metrics exporter (nvidia_gpu_exporter) and its Service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml

@@ -1,0 +1,99 @@
+# OpenTelemetry Collector (chart opentelemetry-collector 0.184.3) values for the KentOps observability stack.
+# Receives OTLP gRPC (4317) and HTTP (4318) from workloads, forwards metrics to Prometheus (remote write)
+# and logs to Loki (native OTLP endpoint). Traces go to the debug exporter only (no trace backend in Phase 1).
+# Apply with: helm upgrade --install otel-collector opentelemetry-collector --repo <repo> --version 0.184.3 -n observability -f this-file
+mode: deployment
+fullnameOverride: otel-collector
+
+# Image tag defaults to the chart appVersion (0.166.0). Repository is the contrib distribution (needed for
+# prometheusremotewrite and otlphttp exporters, which are not in the core image).
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+replicaCount: 1
+
+# Every container gets requests AND limits (Docker Desktop VM has ~10.7 GiB RAM in total).
+# memory_limiter (chart default) derives its limits from this memory limit (80% hard, 25% spike).
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Only the OTLP receiver is needed; remove the default jaeger/zipkin/self-scrape receivers and their ports.
+ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  otlp:
+    hostPort: null
+  otlp-http:
+    hostPort: null
+
+# Presets that would need extra RBAC or host access are all disabled (chart defaults, kept explicit).
+presets:
+  kubernetesAttributes:
+    enabled: false
+  logsCollection:
+    enabled: false
+  hostMetrics:
+    enabled: false
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  processors:
+    # Adds a deployment label to all telemetry if the sender did not set one (insert never overwrites).
+    resource:
+      attributes:
+        - key: deployment.environment
+          value: demo
+          action: insert
+  exporters:
+    debug:
+      verbosity: basic
+    # Remote write into the Prometheus server (its Service is named "prometheus", port 9090).
+    prometheusremotewrite:
+      endpoint: http://prometheus.observability.svc:9090/api/v1/write
+      resource_to_telemetry_conversion:
+        enabled: true
+    # Loki native OTLP ingestion. Index labels and structured metadata are decided in loki.yaml.
+    otlp_http/loki:
+      endpoint: http://loki.observability.svc:3100/otlp
+  service:
+    pipelines:
+      metrics:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - resource
+          - batch
+        exporters:
+          - prometheusremotewrite
+      logs:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - resource
+          - batch
+        exporters:
+          - otlp_http/loki
+      traces:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - debug

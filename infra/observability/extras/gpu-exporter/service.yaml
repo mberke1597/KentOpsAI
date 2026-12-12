@@ -1,0 +1,17 @@
+# Service for the GPU exporter (scraped by Prometheus through the pod annotations on the Deployment).
+apiVersion: v1
+kind: Service
+metadata:
+  name: gpu-exporter
+  labels:
+    app.kubernetes.io/name: gpu-exporter
+    app.kubernetes.io/part-of: kentops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: gpu-exporter
+  ports:
+    - name: metrics
+      port: 9835
+      targetPort: metrics
+      protocol: TCP
