@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KentOps Kubernetes API map</title>
+<meta name="claude:search" content="Kubernetes deployment and API relationship map for an AIOps operations center. Shows namespaces, pods, a local LLM pod behind a model gateway, and every numbered connection between services, with an endpoint catalog, real-time events, network policies and an architecture decision record. Looks like a survey map with a large cluster diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#132c38);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#4a5a63,#a9bcc4);--brown:light-dark(#a8551b,#e08a4c);--mag:light-dark(#d6127e,#ff5bb0);--card:light-dark(#ffffff,#10242e);--line:light-dark(#d9d6c4,#24414e);--ns:light-dark(#f1efe2,#0f222b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;font-weight:800;margin:0 0 16px}
+h3{font-size:19px;margin:22px 0 8px}
+p{max-width:70ch;margin:0 0 12px}
+.note{font-size:14px;color:var(--soft)}
+.hero{background:var(--sea)}
+.dia{overflow-x:auto;background:var(--card);border:1px solid var(--line)}
+.dia svg{display:block;width:100%;min-width:860px;height:auto;color:var(--ink)}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+nav.scroll{display:flex;gap:18px;padding:8px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--ink);font-weight:600;text-decoration:none;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--mag)}
+.scroll{overflow-x:auto}
+.alt{background:var(--sea)}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800;font-size:15px}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
+.n{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:13px;background:var(--mag);color:#fff;font-weight:800;font-size:13px;padding:0 6px}
+.m{font-weight:800;font-family:"Overpass Mono",monospace;font-size:13px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+input[type=search]{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:min(100%,360px)}
+button.chip{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px}
+.card{background:var(--card);border:1px solid var(--line);padding:16px}
+.card h3{margin-top:0}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:10px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brown);color:#fff;font-weight:800}
+.dec{border-left:6px solid var(--brown);background:var(--card);padding:16px 18px;margin-bottom:20px}
+.yes{color:var(--mag);font-weight:800}
+.no{color:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band hero">
+<div class="in">
+<h1>KentOps on Kubernetes: every API connection</h1>
+<p>14 workloads in 5 namespaces. The local AI runs in its own <b>ollama</b> pod, and only <b>model-gateway</b> can reach it. Only the executor can change the cluster, and only after an operator approves.</p>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1360 730" role="img" aria-label="Kubernetes cluster with five namespaces. The browser reaches web and kentops-api through ingress. kentops-api and agent-worker share Redis and PostgreSQL. agent-worker calls model-gateway, which calls the ollama pod; only model-gateway may reach an external model, with masked summaries. agent-worker queries Prometheus and Loki. Alertmanager sends alerts to kentops-api by webhook. Demo city services send telemetry to the OpenTelemetry collector. The executor changes demo deployments through the Kubernetes API after approval.">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--mag)"/></marker>
+</defs>
+<g font-family="Overpass, sans-serif" font-size="13" fill="currentColor">
+
+<rect x="180" y="14" width="1005" height="706" fill="none" stroke="var(--brown)" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="194" y="34" font-weight="800" fill="var(--brown)">k3d cluster</text>
+
+<g fill="var(--ns)" stroke="var(--line)">
+<rect x="340" y="50" width="500" height="420"/>
+<rect x="860" y="50" width="310" height="200"/>
+<rect x="860" y="270" width="310" height="200"/>
+<rect x="340" y="480" width="500" height="210"/>
+<rect x="860" y="480" width="310" height="210"/>
+</g>
+<g font-size="12" font-weight="800" fill="var(--brown)">
+<text x="350" y="68">ns: kentops</text>
+<text x="870" y="68">ns: kentops-ai</text>
+<text x="870" y="288">ns: data</text>
+<text x="350" y="498">ns: observability</text>
+<text x="870" y="498">ns: demo-city</text>
+</g>
+
+<g fill="var(--card)" stroke="currentColor">
+<rect x="20" y="110" width="140" height="56"/>
+<rect x="200" y="110" width="120" height="56"/>
+<rect x="200" y="600" width="120" height="56"/>
+<rect x="360" y="80" width="140" height="56"/>
+<rect x="360" y="190" width="140" height="70" stroke="var(--mag)" stroke-width="2"/>
+<rect x="360" y="330" width="140" height="56"/>
+<rect x="540" y="190" width="130" height="70" stroke="var(--mag)" stroke-width="2"/>
+<rect x="690" y="190" width="130" height="70" stroke="var(--mag)" stroke-width="2"/>
+<rect x="540" y="330" width="130" height="56"/>
+<rect x="900" y="110" width="220" height="84" stroke="var(--mag)" stroke-width="2.5"/>
+<rect x="900" y="330" width="220" height="80"/>
+<rect x="360" y="540" width="130" height="50"/>
+<rect x="520" y="540" width="130" height="50"/>
+<rect x="680" y="540" width="130" height="50"/>
+<rect x="520" y="620" width="130" height="50"/>
+<rect x="680" y="620" width="130" height="50"/>
+<rect x="880" y="530" width="130" height="44"/>
+<rect x="1030" y="530" width="130" height="44"/>
+<rect x="880" y="600" width="130" height="44"/>
+<rect x="1030" y="600" width="130" height="44"/>
+</g>
+<rect x="1200" y="120" width="145" height="60" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+
+<g text-anchor="middle">
+<text x="90" y="135" font-weight="800">Browser</text><text x="90" y="152" font-size="11">operator</text>
+<text x="260" y="135" font-weight="800">Ingress</text><text x="260" y="152" font-size="11">ingress-nginx</text>
+<text x="260" y="625" font-weight="800">kube-apiserver</text><text x="260" y="642" font-size="11">Kubernetes API</text>
+<text x="430" y="104" font-weight="800">web</text><text x="430" y="121" font-size="11">React SPA · nginx</text>
+<text x="430" y="214" font-weight="800">kentops-api ×2</text><text x="430" y="231" font-size="11">ASP.NET Core</text><text x="430" y="246" font-size="11">REST + SignalR</text>
+<text x="430" y="354" font-weight="800">redis</text><text x="430" y="371" font-size="11">streams · backplane</text>
+<text x="605" y="214" font-weight="800">agent-worker</text><text x="605" y="231" font-size="11">6 agents</text><text x="605" y="246" font-size="11">PII masking</text>
+<text x="755" y="214" font-weight="800">model-gateway</text><text x="755" y="231" font-size="11">routing · cost</text><text x="755" y="246" font-size="11">2nd mask check</text>
+<text x="605" y="354" font-weight="800">executor</text><text x="605" y="371" font-size="11">approved actions</text>
+<text x="1010" y="140" font-weight="800">ollama</text><text x="1010" y="158" font-size="12">StatefulSet · PVC models</text><text x="1010" y="176" font-size="12">qwen2.5:3b · embeddings</text>
+<text x="1010" y="360" font-weight="800">postgres + pgvector</text><text x="1010" y="378" font-size="12">StatefulSet · PVC</text><text x="1010" y="395" font-size="12">incidents · runbooks · audit</text>
+<text x="1272" y="146" font-weight="800">External LLM</text><text x="1272" y="163" font-size="11">optional, masked only</text>
+<text x="425" y="570" font-weight="800">otel-collector</text>
+<text x="585" y="570" font-weight="800">prometheus</text>
+<text x="745" y="570" font-weight="800">loki</text>
+<text x="585" y="650" font-weight="800">alertmanager</text>
+<text x="745" y="650" font-weight="800">grafana</text>
+<text x="945" y="557" font-weight="800">citizen-app</text>
+<text x="1095" y="557" font-weight="800">parking</text>
+<text x="945" y="627" font-weight="800">payment</text>
+<text x="1095" y="627" font-weight="800">chaos-gen</text>
+</g>
+
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<path d="M160 138 H198" marker-end="url(#a)"/>
+<path d="M320 125 L358 110" marker-end="url(#a)"/>
+<path d="M430 262 V328" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M560 262 L502 338" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M470 262 V300 H880 V360 H898" marker-end="url(#a)"/>
+<path d="M650 262 V300"/>
+<path d="M678 262 V512 H585 V538" marker-end="url(#a)"/>
+<path d="M678 512 H760 V538" marker-end="url(#a)"/>
+<path d="M520 645 H346 V243 H358" marker-end="url(#a)"/>
+<path d="M945 646 V705 H425 V592" marker-end="url(#a)"/>
+<path d="M490 565 H518" marker-end="url(#a)"/>
+<path d="M425 538 V526 H730 V538" marker-end="url(#a)"/>
+<path d="M585 592 V618" marker-end="url(#a)"/>
+<path d="M605 388 V455 H260 V598" marker-end="url(#a)"/>
+<path d="M280 598 V252 H358" marker-end="url(#a)"/>
+<path d="M320 640 H330 V712 H1020 V692" marker-end="url(#a)"/>
+<path d="M1095 598 V576" marker-end="url(#a)"/>
+<path d="M745 618 V592" marker-end="url(#a)"/>
+<path d="M690 630 L650 592" marker-end="url(#a)"/>
+<path d="M585 538 V475 H440 V388" stroke-dasharray="3 3" marker-end="url(#a)"/>
+</g>
+<g fill="none" stroke="var(--mag)" stroke-width="2.6">
+<path d="M320 150 L358 212" marker-end="url(#am)"/>
+<path d="M670 225 H688" marker-end="url(#am)"/>
+<path d="M820 205 L898 160" marker-end="url(#am)"/>
+<path d="M605 262 V328" marker-end="url(#am)"/>
+</g>
+<path d="M760 190 V40 H1272 V118" fill="none" stroke="var(--mag)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#am)"/>
+
+<g id="badges" font-size="12" font-weight="800" text-anchor="middle"></g>
+</g>
+</svg>
+</div>
+<figcaption>Each number is one connection, listed in the table below. Pink lines are the AI path and the action path. Dashed lines are optional or are scrapes.</figcaption>
+</figure>
+</div>
+</section>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#relations">API relationships</a><a href="#catalog">Endpoint catalog</a><a href="#events">Real-time events</a><a href="#flow">Life of an alarm</a><a href="#pods">Pods</a><a href="#netpol">Network policy</a><a href="#adr">ADR-0001</a>
+</nav>
+
+<section class="band" id="relations">
+<div class="in">
+<h2>22 connections, each with one job</h2>
+<div class="ctl">
+<label for="q" class="note">Filter</label>
+<input type="search" id="q" placeholder="pod, endpoint or protocol">
+<div id="chips" role="group" aria-label="Namespace filter"></div>
+</div>
+<div class="scroll">
+<table class="stack" id="rel">
+<thead><tr><th>#</th><th>From → To</th><th>Protocol</th><th>Endpoint / channel</th><th>Purpose</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="catalog">
+<div class="in">
+<h2>Endpoint catalog</h2>
+<p>Only <code>kentops-api</code> is exposed through ingress. Everything else is a ClusterIP Service that only other pods can reach. Every pod also serves <code>/healthz</code>, <code>/readyz</code> and <code>/metrics</code>.</p>
+<div id="cat"></div>
+</div>
+</section>
+
+<section class="band" id="events">
+<div class="in">
+<h2>Real-time events on <code>/hubs/ops</code></h2>
+<p>The SignalR hub runs in both <code>kentops-api</code> replicas. The Redis backplane makes sure an event published by either replica reaches every connected browser.</p>
+<div class="scroll">
+<table class="stack" id="ev">
+<thead><tr><th>Event</th><th>Direction</th><th>Payload</th><th>Shown as</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="flow">
+<div class="in">
+<h2>Life of one alarm, edge by edge</h2>
+<ol class="steps" id="steps"></ol>
+</div>
+</section>
+
+<section class="band" id="pods">
+<div class="in">
+<h2>Pods and their resources</h2>
+<p class="note">Sized for a 16 GB laptop running k3d. Ollama holds most of the memory, so use the 7B model only on a machine with a GPU.</p>
+<div class="scroll">
+<table class="stack" id="pod">
+<thead><tr><th>Workload</th><th>Namespace</th><th>Kind × replicas</th><th>Image</th><th>Memory request / limit</th><th>Storage</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="netpol">
+<div class="in">
+<h2>Default deny; only these paths are open</h2>
+<p>NetworkPolicies turn the claim "raw logs never leave the cluster" into a rule that you can show the jury: <code>model-gateway</code> is the only pod with internet egress.</p>
+<div class="grid" id="np"></div>
+</div>
+</section>
+
+<section class="band" id="adr">
+<div class="in">
+<h2>ADR-0001: local Kubernetes, with the AI in its own pod</h2>
+<p class="note">Status: proposed · 2026-12-12 · Deciders: KentOps team. Full text: <code>docs/adr/0001-kubernetes-local-ai.md</code></p>
+<div class="dec"><b>Decision.</b> Run on local Kubernetes (k3d or Docker Desktop) with Helm/Kustomize, in 5 namespaces. Ollama runs in its own StatefulSet behind <code>model-gateway</code>, not as a sidecar. Keep a <code>docker-compose.yml</code> as a fallback for demo day.</div>
+<div class="scroll">
+<table class="stack" id="opt">
+<thead><tr><th>Option</th><th>Complexity</th><th>Cost</th><th>Real rollback demo</th><th>Provable data sovereignty</th><th>Verdict</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<div class="grid" style="margin-top:22px">
+<div class="card"><h3>Why not a sidecar</h3><p style="margin:0">With Ollama as a sidecar, every agent-worker replica would load its own ~2–6 GB model, and every worker restart would reload it. In its own pod, the model is cached on a PVC, scales separately, and has one gate where masking and cost are enforced.</p></div>
+<div class="card"><h3>Easier</h3><p style="margin:0">Real rollout undo/restart through RBAC, NetworkPolicy as evidence, scaling the API and the AI separately, moving to a municipality's on-prem cluster.</p></div>
+<div class="card"><h3>Harder / revisit</h3><p style="margin:0">Local setup and debugging across pods (also trace our own services with OTel). GPU passthrough in k3d on Windows/WSL2 is fragile: default to CPU with qwen2.5:3b. Revisit Redis vs a Postgres outbox as the queue.</p></div>
+</div>
+<h3>Action items</h3>
+<ol class="steps" id="acts"></ol>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=[
+[1,'Browser → Ingress','HTTPS','kentops.local','Single entry point for the operator','kentops',160+19,138],
+[2,'Ingress → web','HTTP','/','Serve the React SPA','kentops',339,117],
+[3,'Ingress → kentops-api','HTTP + WebSocket','/api/*, /hubs/ops','REST calls and the live SignalR connection (sticky sessions on)','kentops',339,181],
+[4,'kentops-api ↔ redis','RESP','stream alerts.in · SignalR backplane','Queue incoming alerts for the worker; fan out hub events across replicas','kentops',430,295],
+[5,'agent-worker ↔ redis','RESP','XREADGROUP alerts.in · XADD incidents.events','Consume alerts, publish incident updates that the API pushes to browsers','kentops',545,281],
+[6,'agent-worker → model-gateway','HTTP/JSON','POST /v1/chat · POST /v1/embed','All model calls go through the gateway, with text already masked','kentops',679,225],
+[7,'model-gateway → ollama','HTTP/JSON','POST /api/chat · POST /api/embed','Local inference: qwen2.5:3b for reasoning, embedding model for RAG','kentops-ai',859,182],
+[8,'model-gateway → External LLM','HTTPS','provider API','Optional; only masked summaries; the only egress in the cluster','kentops',1010,40],
+[9,'kentops-api, agent-worker → postgres','PostgreSQL','EF Core · pgvector similarity','Incidents, alerts, runbooks + embeddings, actions, model calls, audit log','data',780,300],
+[10,'agent-worker → prometheus, loki','HTTP','GET /api/v1/query_range · GET /loki/api/v1/query_range','Fetch evidence: metric changes and log lines around the incident window','observability',678,400],
+[11,'alertmanager → kentops-api','HTTP webhook','POST /api/ingest/alerts','Firing and resolved alerts enter KentOps','observability',346,420],
+[12,'demo-city services → otel-collector','OTLP gRPC',':4317','Logs, metrics and traces from the simulated municipal services','demo-city',425,650],
+[13,'otel-collector → prometheus','Prometheus remote write','/api/v1/write','Metrics storage','observability',504,565],
+[14,'otel-collector → loki','OTLP/HTTP','/otlp/v1/logs','Log storage','observability',580,526],
+[15,'prometheus → alertmanager','HTTP','/api/v2/alerts','Threshold rules fire alerts','observability',585,605],
+[16,'agent-worker → executor','HTTP/JSON','POST /v1/exec {actionId}','Run an action only after operator approval; executor re-checks the guard rules','kentops',605,315],
+[17,'executor → kube-apiserver','HTTPS (ServiceAccount)','PATCH deployments · rollout undo / restart / scale','Real remediation; RBAC Role limited to demo-city, no delete','kentops',430,455],
+[18,'kentops-api → kube-apiserver','HTTPS (ServiceAccount)','WATCH deployments, replicasets (read-only)','Deployment events for correlation ("14:32 deploy")','kentops',280,420],
+[19,'kube-apiserver → demo-city','Kubernetes control','Deployment rollout','Applies the approved change to the demo services','demo-city',720,712],
+[20,'chaos-gen → demo-city services','HTTP','POST /chaos/{scenario}','Inject the demo faults: bad deploy, connection leak, CPU spike','demo-city',1095,587],
+[21,'grafana → prometheus, loki','HTTP','PromQL / LogQL','Human dashboards next to KentOps','observability',745,605],
+[22,'prometheus → all pods','HTTP scrape','GET /metrics','Self-monitoring of KentOps pods (dashed line)','observability',512,475]];
+const NS=['all','kentops','kentops-ai','data','observability','demo-city'];
+let ns='all';
+const b=document.getElementById('badges');
+b.innerHTML=R.map(r=>'<circle cx="'+r[6]+'" cy="'+r[7]+'" r="11" fill="var(--mag)"/><text x="'+r[6]+'" y="'+(r[7]+4)+'" fill="#fff">'+r[0]+'</text>').join('');
+const tb=document.querySelector('#rel tbody'),q=document.getElementById('q'),ch=document.getElementById('chips');
+ch.innerHTML=NS.map(n=>'<button class="chip" data-ns="'+n+'" aria-pressed="'+(n==='all')+'">'+n+'</button>').join('');
+const draw=()=>{const t=q.value.trim().toLowerCase();tb.innerHTML=R.filter(r=>(ns==='all'||r[5]===ns)&&(!t||r.slice(1,5).join(' ').toLowerCase().includes(t))).map(r=>'<tr><td><span class="n">'+r[0]+'</span></td><td><b>'+esc(r[1])+'</b></td><td>'+esc(r[2])+'</td><td><code>'+esc(r[3])+'</code></td><td>'+esc(r[4])+'</td></tr>').join('')||'<tr><td colspan="5">No connection matches.</td></tr>'};
+q.addEventListener('input',draw);
+ch.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;ns=x.dataset.ns;ch.querySelectorAll('button').forEach(y=>y.setAttribute('aria-pressed',y===x));draw()});
+draw();
+
+const C=[
+['kentops-api (public via ingress)',[
+['GET','/api/incidents?status=open&page=1','List incidents with alert count, confidence, status'],
+['GET','/api/incidents/{id}','Incident detail: timeline, root-cause hypothesis, confidence'],
+['GET','/api/incidents/{id}/alerts','Grouped alerts'],
+['GET','/api/incidents/{id}/evidence','Log lines, metric deltas, deploy events behind the hypothesis'],
+['GET','/api/incidents/{id}/runbook','Proposed steps, each with guard class: allowed / needs approval / blocked'],
+['POST','/api/incidents/{id}/feedback','Operator verdict: approve / edit / reject + note'],
+['POST','/api/actions/{id}/approve','Approve one step; forwards to executor (#16)'],
+['POST','/api/actions/{id}/reject','Reject one step'],
+['GET','/api/incidents/{id}/postmortem','Postmortem draft (Markdown)'],
+['POST','/api/incidents/{id}/postmortem','Generate or regenerate the draft'],
+['GET','/api/services/topology','Service dependency graph for the map view'],
+['GET','/api/stats/model-usage?from=&to=','Cost agent: calls, local %, latency, cost'],
+['GET','/api/audit?incidentId=','Audit log'],
+['WS','/hubs/ops','SignalR hub (events below)'],
+['POST','/api/ingest/alerts','Alertmanager webhook (#11), internal only via NetworkPolicy'],
+['POST','/api/ingest/deployments','Deploy events from CI as well as the Kubernetes watch (#18)']]],
+['model-gateway (internal)',[
+['POST','/v1/chat','{task, messages, maxTokens} → {text, model, local, tokens, latencyMs, cost}'],
+['POST','/v1/embed','{texts[]} → {vectors[]}'],
+['GET','/v1/models','Available local/external models and routing policy']]],
+['executor (internal)',[
+['POST','/v1/exec','{actionId} → loads the approved action from Postgres, re-checks the allowlist, calls kube-apiserver'],
+['GET','/v1/exec/{id}','Execution status and output']]],
+['ollama (internal, only model-gateway)',[
+['POST','/api/chat','Ollama chat completion'],
+['POST','/api/embed','Ollama embeddings'],
+['POST','/api/pull','Used once by an init Job to pull models onto the PVC']]],
+['chaos-gen (internal)',[
+['POST','/chaos/bad-deploy','Rolls out a demo image with a connection leak'],
+['POST','/chaos/cpu-spike','CPU stress on parking'],
+['POST','/chaos/reset','Back to healthy']]]];
+document.getElementById('cat').innerHTML=C.map(s=>'<h3>'+esc(s[0])+'</h3><div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>Path</th><th>Does</th></tr></thead><tbody>'+s[1].map(e=>'<tr><td><span class="m">'+esc(e[0])+'</span></td><td><code>'+esc(e[1])+'</code></td><td>'+esc(e[2])+'</td></tr>').join('')+'</tbody></table></div>').join('');
+
+const E=[
+['incidentCreated','server → client','{id, title, services[], alertCount}','New card on the board'],
+['incidentUpdated','server → client','{id, alertCount, status}','Card count grows as alerts join'],
+['rootCauseReady','server → client','{id, hypothesis, confidence, evidenceIds[]}','Hypothesis with confidence, or "needs review" below the threshold'],
+['runbookReady','server → client','{id, steps[{actionId, text, guard}]}','Steps with allowed / approve / blocked badges'],
+['actionPending','server → client','{actionId, incidentId, command}','Approval prompt'],
+['actionExecuted','server → client','{actionId, ok, output}','Result + audit entry'],
+['modelUsage','server → client','{localPct, avgLatencyMs, cost}','Cost agent widget'],
+['subscribeIncident','client → server','{id}','Join the group for one incident']];
+document.querySelector('#ev tbody').innerHTML=E.map(e=>'<tr><td><code>'+esc(e[0])+'</code></td><td>'+esc(e[1])+'</td><td><code>'+esc(e[2])+'</code></td><td>'+esc(e[3])+'</td></tr>').join('');
+
+const S=[
+'chaos-gen rolls out a bad image to payment (#20). kube-apiserver emits a deployment event, which kentops-api records as "14:32 deploy" (#18).',
+'payment, parking and citizen-app send telemetry to otel-collector (#12), which stores metrics and logs (#13, #14).',
+'Prometheus rules fire, Alertmanager posts the alerts to kentops-api (#11, #15). The API puts them on alerts.in (#4).',
+'agent-worker consumes the alerts (#5). The Correlation agent groups them by time window, the service graph and the deploy.',
+'The Root Cause agent pulls evidence (#10), masks PII, asks model-gateway (#6), which asks ollama (#7). Hypothesis + confidence are saved (#9).',
+'The Runbook agent retrieves similar runbooks with pgvector (#9, #6 embed). The Security Guard labels every step.',
+'Events reach the browser through Redis and the hub (#5 → #4 → #3): incidentCreated, rootCauseReady, runbookReady.',
+'The operator approves "rollout undo payment" (POST /api/actions/{id}/approve). The worker calls executor (#16), executor calls kube-apiserver (#17, #19).',
+'Alerts resolve and the incident closes. The Postmortem agent writes the draft. Every step is in the audit log.'];
+document.getElementById('steps').innerHTML=S.map(s=>'<li><span>'+esc(s)+'</span></li>').join('');
+
+const P=[
+['ingress-nginx','ingress-nginx','Deployment ×1','registry.k8s.io/ingress-nginx/controller','90Mi / 256Mi','—'],
+['web','kentops','Deployment ×1','kentops/web (nginx + React)','32Mi / 128Mi','—'],
+['kentops-api','kentops','Deployment ×2','kentops/api (ASP.NET Core 9)','256Mi / 512Mi','—'],
+['agent-worker','kentops','Deployment ×1','kentops/worker (.NET worker)','256Mi / 512Mi','—'],
+['model-gateway','kentops','Deployment ×1','kentops/model-gateway','128Mi / 256Mi','—'],
+['executor','kentops','Deployment ×1','kentops/executor','64Mi / 128Mi','—'],
+['redis','kentops','StatefulSet ×1','redis:7','64Mi / 256Mi','—'],
+['ollama','kentops-ai','StatefulSet ×1','ollama/ollama','4Gi / 8Gi','PVC 20Gi (models)'],
+['postgres','data','StatefulSet ×1','pgvector/pgvector:pg16','512Mi / 1Gi','PVC 5Gi'],
+['otel-collector','observability','Deployment ×1','otel/opentelemetry-collector-contrib','128Mi / 256Mi','—'],
+['prometheus + alertmanager','observability','StatefulSet ×1 each','prom/prometheus, prom/alertmanager','512Mi / 1Gi','PVC 5Gi'],
+['loki','observability','StatefulSet ×1','grafana/loki (single binary)','256Mi / 512Mi','PVC 5Gi'],
+['grafana','observability','Deployment ×1','grafana/grafana','128Mi / 256Mi','—'],
+['citizen-app, parking, payment, chaos-gen','demo-city','Deployment ×1 each','kentops/demo-*','64Mi / 128Mi each','—']];
+document.querySelector('#pod tbody').innerHTML=P.map(r=>'<tr>'+r.map((c,i)=>'<td>'+(i===0?'<b>'+esc(c)+'</b>':esc(c))+'</td>').join('')+'</tr>').join('');
+
+const N=[
+['ollama','Ingress only from model-gateway. No egress except DNS.'],
+['model-gateway','Egress to ollama and to the external LLM host. The only pod with internet access.'],
+['postgres','Ingress only from kentops-api, agent-worker, executor, and the migrations job.'],
+['executor','Ingress only from agent-worker. Egress only to kube-apiserver and postgres.'],
+['kentops-api','Ingress from ingress-nginx and alertmanager. Egress to redis, postgres, kube-apiserver.'],
+['demo-city','Egress only to otel-collector. Ingress from chaos-gen and from each other.']];
+document.getElementById('np').innerHTML=N.map(n=>'<div class="card"><h3>'+esc(n[0])+'</h3><p style="margin:0">'+esc(n[1])+'</p></div>').join('');
+
+const O=[
+['A · Docker Compose only','Low','Free','<span class="no">No</span>','<span class="no">No</span>','Fallback for demo day'],
+['B · Local Kubernetes (k3d)','Medium','Free, 16 GB+ RAM','<span class="yes">Yes</span>','<span class="yes">Yes</span>','<span class="yes">Chosen</span>'],
+['C · Managed cloud K8s','Medium–High','GPU nodes cost money','Yes','Weak (logs in a foreign cloud)','Later, on-prem instead']];
+document.querySelector('#opt tbody').innerHTML=O.map(r=>'<tr><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>').join('');
+
+const A=['k3d cluster file + make up (cluster, ingress-nginx, namespaces)','Helm chart or Kustomize base; default-deny NetworkPolicies','ollama StatefulSet + PVC + init Job pulling qwen2.5:3b and an embedding model','postgres (pgvector) StatefulSet + migrations Job','Images: api, worker, model-gateway, executor, web','executor ServiceAccount + Role on demo-city deployments (get, list, patch; never delete)','Observability stack + Alertmanager webhook to kentops-api','demo-city services with the OTel SDK + chaos-gen scenarios','Fallback docker-compose.yml'];
+document.getElementById('acts').innerHTML=A.map(s=>'<li><span>'+esc(s)+'</span></li>').join('');
+}
+</script>
+</body>
+</html>
