@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/streams-envelope.json",
+  "title": "Redis Streams envelope (v0)",
+  "description": "Every message on alerts.in, agent.tasks and incidents.events carries this object as JSON in the single stream field `data`.",
+  "type": "object",
+  "required": ["schema", "id", "ts", "type", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "type": "string", "pattern": "^kentops\\.[a-z-]+\\.v[0-9]+$", "description": "e.g. kentops.alert.v1" },
+    "id": { "type": "string", "format": "uuid" },
+    "ts": { "type": "string", "format": "date-time", "description": "RFC 3339, UTC" },
+    "type": { "type": "string", "description": "Event type, e.g. alert.firing" },
+    "payload": { "type": "object" }
+  }
+}

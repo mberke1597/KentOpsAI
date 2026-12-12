@@ -1,0 +1,7 @@
+{
+  "schema": "kentops.alert.v1",
+  "id": "0b3c2f58-3a0c-4b53-8d2e-9a1f6c4e7a11",
+  "ts": "2026-12-12T14:33:05Z",
+  "type": "alert.firing",
+  "payload": { "alertId": "5d1c6a56-7d9a-4c1d-8d58-1c5e7f0a2b10" }
+}

@@ -1,0 +1,14 @@
+{
+  "alertId": "5d1c6a56-7d9a-4c1d-8d58-1c5e7f0a2b10",
+  "fingerprint": "a1b2c3d4e5f60718",
+  "status": "firing",
+  "alertname": "OdemeDbPoolSaturation",
+  "service": "odeme-api",
+  "team": "odeme",
+  "severity": "critical",
+  "startsAt": "2026-12-12T14:33:00Z",
+  "endsAt": null,
+  "labels": { "alertname": "OdemeDbPoolSaturation", "service": "odeme-api", "team": "odeme", "severity": "critical", "service_type": "api" },
+  "annotations": { "summary": "Ödeme API veritabanı bağlantı havuzu doldu", "description": "Havuz kullanımı %90 üzerinde.", "runbook_id": "RB-ODEME-001" },
+  "value": 0.97
+}

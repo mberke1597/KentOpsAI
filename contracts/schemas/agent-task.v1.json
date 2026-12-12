@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kentops.local/contracts/agent-task.v1.json",
+  "title": "agent-task.v1",
+  "description": "Payload of agent.tasks messages (BFF to agents). v0 only defines the shape; no v0 flow produces it. Types: chat.request, postmortem.request, reanalyze.request.",
+  "type": "object",
+  "required": ["taskId"],
+  "additionalProperties": false,
+  "properties": {
+    "taskId": { "type": "string", "format": "uuid" },
+    "sessionId": { "type": "string" },
+    "incidentId": { "type": ["string", "null"], "format": "uuid" },
+    "text": { "type": "string", "description": "Operator text for chat.request." }
+  }
+}
