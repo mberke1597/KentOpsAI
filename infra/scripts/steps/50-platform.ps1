@@ -100,7 +100,12 @@ Write-Step 'platform: bff'
 Invoke-Kustomize 'infra\platform\bff'
 
 Write-Step 'platform: stub-odeme (demo-city)'
-Invoke-Kustomize 'infra\city-manifests\stub-odeme'
+$argoApp = @()
+try { $argoApp = Invoke-Kubectl @('get', 'applications.argoproj.io', 'odeme-api', '-n', 'gitops', '-o', 'name', '--ignore-not-found') } catch { }   # CRD absent before the gitops step
+if (@($argoApp | Where-Object { $_ -ne '' }).Count -gt 0) {
+    Write-Info 'odeme-api is managed by Argo CD (step gitops): not applying infra/city-manifests with kubectl'
+}
+else { Invoke-Kustomize 'infra\city-manifests\stub-odeme' }
 
 Write-Step 'platform: agents'
 Invoke-Kustomize 'infra\platform\agents'

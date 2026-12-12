@@ -1,0 +1,6 @@
+# Only the NetworkPolicies live here; Argo CD itself is installed with Helm (values.yaml) by steps/70-gitops.ps1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - networkpolicy.yaml
+  - gitconfig.yaml

@@ -1,5 +1,5 @@
-# Port 80 on purpose: Gitea's ROOT_URL is http://gitea.localhost/ (no port), and Argo CD clones the same URL through a
-# hostAlias that points gitea.localhost at this Service (see infra/gitops/argocd/values.yaml).
+# Port 80 on purpose: Gitea's ROOT_URL is http://gitea.localhost/ (no port), and Argo CD's git rewrites that URL to
+# http://gitea-http.gitops.svc/ (url.insteadOf, see infra/gitops/argocd/values.yaml).
 apiVersion: v1
 kind: Service
 metadata:
