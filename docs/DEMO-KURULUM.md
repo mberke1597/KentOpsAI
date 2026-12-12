@@ -96,7 +96,7 @@ kubectl --context docker-desktop -n observability get secret grafana-admin -o js
 ## 6. Demo akışı (Senaryo S1)
 
 1. Yönetici panelini ve Grafana'yı açık tutun.
-2. Senaryoyu başlatın: `.\infra\scripts\demo-s1.ps1` (hatalı yayın: ödeme veritabanı bağlantı sınırı düşürülür).
+2. Senaryoyu başlatın: `.\infra\scripts\demo-s1.ps1` (hatalı yayın: ödeme veritabanı bağlantı sınırı düşürülür). *Not: bu betik Faz 6 ile ekleniyor; henüz yoksa `docs/demo/README.md` adımlarını izleyin.*
 3. Alarmlar gelir → panelde **tek olay** ve Türkçe kök neden özeti görünür.
 4. Yapay zekâ Gitea'da bir **düzeltme PR'ı** açar (birleştirme yetkisi yoktur).
 5. **Siz** Gitea'da PR'ı birleştirirsiniz → Argo CD değişikliği uygular → hizmet düzelir, panel yeşile döner.
