@@ -94,8 +94,7 @@ function Navigation() {
   const match = useMatch('/uygulama/:id')
   const onOverview = useMatch({ path: '/', end: true })
   const onOperator = useLocation().pathname.startsWith('/incidents')
-  // Ödeme is left out of the menu; its card and table row stay on the overview.
-  const groups = useMemo(() => groupByLanguage((apps.data ?? []).filter((a) => a.id !== 'odeme')), [apps.data])
+  const groups = useMemo(() => groupByLanguage(apps.data ?? []), [apps.data])
   return (
     <SideNav
       header={
