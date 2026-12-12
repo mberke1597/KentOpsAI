@@ -45,3 +45,15 @@ def test_all_pii_categories_and_counts() -> None:
         "tckn": 1,
     }
     assert res.redacted_count == 6
+
+
+def test_iso_timestamps_are_not_masked_as_plates() -> None:
+    raw = "2026-12-11T07:30:01.079229+00:00 dep-418, 2026-12-11T14:32 deploy"
+    res = redact_pii(raw)
+    assert res.text == raw
+    assert res.redacted_count == 0
+
+
+def test_plate_next_to_punctuation_is_still_masked() -> None:
+    res = redact_pii("vehicle.plate=34ABC123, plaka:06 TR 45: giris")
+    assert res.categories == {"plate": 2}

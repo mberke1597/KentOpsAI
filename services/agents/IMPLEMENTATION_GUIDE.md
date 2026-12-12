@@ -201,6 +201,7 @@ class MonitoringSubagent:
 
 Kurallar:
 - Toplam kanıt bütçesi: `envelope.max_log_lines` (varsayılan 30). Kalan bütçe sıfırlanırsa sonraki katmanları atla.
+- Deploy/config kayıtları (`change_event`) her zaman okunur ve kanıt bütçesinin üçte biri onlara ayrılır. Gating varsayılan olarak kapalıdır.
 - `use_llm_gating=True` ise 1–4. adımlardan sonra (en fazla `envelope.max_investigation_steps` kez) `gateway.chat(task="monitoring.gate", agent="monitoring", json_mode=True, max_tokens=120, ...)` çağır.
   - Beklenen JSON: `{"root_cause_visible": true/false, "reason": "..."}`.
   - `root_cause_visible is True` ise döngüden çıkıp senteze geç. Parse hatası veya eksik anahtarda `False` sayıp devam et.
@@ -214,7 +215,7 @@ Kurallar:
   - İstenen JSON: `{"hypothesis": str, "plainSummaryTr": str, "confidence": float, "root_cause_category": str, "evidence_ids": [str]}`.
 - Savunmacı çıktı işleme:
   - Bozuk JSON → `confidence=0.0`, `needs_review=True`, `root_cause_category="unknown"`.
-  - `confidence` `[0, 1]` aralığına kırp; `< confidence_threshold` ise `needs_review=True`.
+  - `confidence` `[0, 1]` aralığına kırp; `< confidence_threshold` veya kategori `unknown` ise `needs_review=True` (öneri üretilmez).
   - Geçersiz kategori → `"unknown"`.
   - Toplanmamış / uydurma `evidence_ids` öğelerini sil; geçerli atıfları `evidence` listesinin başına al.
 

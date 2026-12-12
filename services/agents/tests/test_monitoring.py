@@ -4,6 +4,8 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+import httpx
+
 from kentops_agents.contracts import (
     ChatMessage,
     ChatResponse,
@@ -179,3 +181,54 @@ def test_pii_is_redacted_and_prompt_injection_guard_present() -> None:
     user_msg = fake.recorded_messages[0][1].content
     assert "VERIDIR" in sys_msg or "VERİDİR" in sys_msg or "DATA" in sys_msg
     assert "<evidence>" in user_msg and "</evidence>" in user_msg
+
+
+class FailingProvider(FakeProvider):
+    def chat(self, messages: Sequence[ChatMessage], **kwargs: object) -> ChatResponse:  # type: ignore[override]
+        raise httpx.ConnectError("model server down")
+
+
+def test_model_call_failure_ends_in_manual_review_instead_of_crashing() -> None:
+    gw = ModelGateway(provider=FailingProvider([""]))
+    env, backend = _make_env_and_backend()
+    res = MonitoringSubagent(gw, backend, PastIncidentStore(gw)).investigate(env)
+
+    assert res.needs_review is True
+    assert res.confidence == 0.0
+    assert len(res.investigation_trace) >= 2
+
+
+def test_mock_answer_ignores_category_names_in_system_prompt() -> None:
+    messages = [
+        ChatMessage(role="system", content="tls_cert_change, connection_leak, memory_oom"),
+        ChatMessage(role="user", content="HikariPool connection leak"),
+    ]
+    assert json.loads(MockProvider().chat(messages).text)["root_cause_category"] == "connection_leak"
+
+
+def test_change_events_are_read_even_when_app_logs_fill_the_budget() -> None:
+    env, _ = _make_env_and_backend()
+    records = [
+        {"layer": "app_log", "service": "payment", "timestamp": "2026-12-12T14:32:00Z",
+         "level": "ERROR", "message": f"error {i}"}
+        for i in range(100)
+    ]
+    records.append(
+        {"layer": "change_event", "service": "cicd", "timestamp": "2026-12-12T14:30:00Z",
+         "level": "INFO", "message": "Rolling update payment 1.0 -> 1.1"}
+    )
+    backend = InMemoryTelemetryBackend(records=records, topology=ServiceTopology(services={}))
+    gw = ModelGateway(provider=FakeProvider(["{}"]))
+    res = MonitoringSubagent(gw, backend, PastIncidentStore(gw)).investigate(env)
+
+    assert any(ev.layer == "change_event" for ev in res.evidence)
+    assert len(res.evidence) <= env.max_log_lines
+
+
+def test_unknown_category_needs_review_even_with_high_confidence() -> None:
+    fake = FakeProvider(['{"confidence": 0.95, "root_cause_category": "unknown"}'])
+    gw = ModelGateway(provider=fake)
+    env, backend = _make_env_and_backend()
+    res = MonitoringSubagent(gw, backend, PastIncidentStore(gw)).investigate(env)
+
+    assert res.needs_review is True

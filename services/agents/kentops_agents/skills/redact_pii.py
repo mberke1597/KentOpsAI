@@ -58,7 +58,8 @@ _PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "plate",
-        re.compile(r"\b(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4}\b"),
+        # The lookarounds keep ISO timestamps ("2026-12-11T07:30") from matching as a plate.
+        re.compile(r"(?<![\w-])(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4}\b(?!:\d)"),
         "[REDACTED_PLATE]",
     ),
 ]

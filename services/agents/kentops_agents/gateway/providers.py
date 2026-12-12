@@ -218,7 +218,15 @@ class MockProvider(LLMProvider):
         task: str = "generic",
     ) -> ChatResponse:
         t0 = time.perf_counter()
-        combined = "\n".join(m.content for m in messages).lower()
+        # Only this incident's own signals may drive the answer: system prompts list every category name
+        # and past_incident evidence describes other incidents.
+        combined = "\n".join(
+            line
+            for m in messages
+            if m.role != "system"
+            for line in m.content.splitlines()
+            if "(past_incident," not in line
+        ).lower()
 
         if "postmortem" in combined:
             text = (
@@ -258,6 +266,16 @@ class MockProvider(LLMProvider):
                     "plainSummaryTr": "Yeni surum sonrasi veritabani baglantilari tukendigi icin servisler yavasladi.",
                     "confidence": 0.87,
                     "root_cause_category": "connection_leak",
+                },
+                ensure_ascii=False,
+            )
+        elif "oomkilled" in combined or "outofmemory" in combined:
+            text = json.dumps(
+                {
+                    "hypothesis": "Bellek siniri asildigi icin pod OOMKilled ile yeniden basliyor.",
+                    "plainSummaryTr": "Servisin bellegi tukendigi icin surekli yeniden basliyor.",
+                    "confidence": 0.83,
+                    "root_cause_category": "memory_oom",
                 },
                 ensure_ascii=False,
             )
