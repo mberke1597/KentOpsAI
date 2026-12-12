@@ -1,0 +1,46 @@
+# Ingress to postgres:5432 only from the workloads that need it. No egress rules: default-deny-all and
+# allow-dns from the bootstrap branch remain in force. NetworkPolicy is not enforced on Docker Desktop
+# (no CNI) but the policy is kept valid for the real cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-ingress
+  namespace: data
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: bff
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: bff-migrations
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kentops-ai
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agents
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data
+          podSelector:
+            matchLabels:
+              kentops.io/role: smoke
+      ports:
+        - protocol: TCP
+          port: 5432

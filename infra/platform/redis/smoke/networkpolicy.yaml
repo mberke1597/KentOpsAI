@@ -1,0 +1,23 @@
+# Lets the redis smoke Job (pods labelled kentops.io/role=smoke, ns kentops) reach redis:6379.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-smoke-egress
+  namespace: kentops
+  labels:
+    app.kubernetes.io/part-of: kentops
+    kentops.io/role: smoke
+spec:
+  podSelector:
+    matchLabels:
+      kentops.io/role: smoke
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - protocol: TCP
+          port: 6379

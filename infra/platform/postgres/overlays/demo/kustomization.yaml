@@ -1,0 +1,16 @@
+# Demo overlay (teammate RTX 4070 12 GB): embedding profile bge-m3, dimension 1024.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data
+resources:
+  - ../../base
+configMapGenerator:
+  - name: kentops-embedding
+    literals:
+      - EMBED_DIM=1024
+      - EMBED_MODEL=bge-m3
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: kentops

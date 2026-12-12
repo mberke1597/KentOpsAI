@@ -1,0 +1,15 @@
+# Redis smoke test (NOT part of base). Applied by 20-data.ps1 after redis is ready. Runs in ns kentops.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - job.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: redis-smoke-script
+    files:
+      - smoke.sh
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/part-of: kentops
