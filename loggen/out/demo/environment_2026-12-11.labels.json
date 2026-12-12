@@ -1,0 +1,78 @@
+{
+  "app": "ibb-cevre-hava-kalitesi",
+  "date": "2026-12-11",
+  "seed": 31,
+  "load_profile": "traffic",
+  "real_data": [
+    "data/air_quality.json (GetAQIStations 28 istasyon + GetAQIByStationId 2026-12-05..11 saatlik ölçüm ve AQI)",
+    "API rotaları gerçek: GetAQIStations, GetAQIByStationId",
+    "gerçek eksik ölçümler (CO hiçbir istasyonda yok; Bağcılar neredeyse tamamen çevrimdışı)"
+  ],
+  "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
+  "incidents": [
+    {
+      "id": "INC-J",
+      "root_cause": "env-aqi-calculator v2.3.0 deploy'u (dep-418) girdi doğrulamasını sıkılaştırdı: CO kanalı hiçbir istasyonda raporlanmadığı için her istasyonda NullPointerException, AQI satırı yazılmıyor. API 200 döner ama en yeni saatler eksik/bayat; bir kısım istek NaN serileştirme hatasıyla 500.",
+      "root_cause_type": "bad_deployment_strict_validation_null_handling",
+      "started": "2026-12-11T10:20:00+03:00",
+      "mitigated": "2026-12-11T12:05:00+03:00",
+      "resolution": "rollback 2.2.4 (dep-419) + AQI backfill",
+      "affected": [
+        "env-aqi-calculator",
+        "env-aqi-api (bayat veri, 500)"
+      ],
+      "affected_routes": [
+        "/havakalitesi/OpenDataPortalHandler/GetAQIByStationId"
+      ],
+      "evidence": [
+        "Pipeline env-aqi-calculator#418 / Rolling update 2.2.4 -> 2.3.0",
+        "NullPointerException ... reading.co is null (28 istasyon, her 10 dk)",
+        "AqiJob finished: succeeded=0 failed=28",
+        "stale data: newest ReadTime ... min old",
+        "500 JsonSerializationException NaN",
+        "rollback sonrası backfill completed"
+      ],
+      "not_affected": [
+        "env-station-ingest (paketler kabul ediliyor)",
+        "env-postgres",
+        "GetAQIStations"
+      ]
+    },
+    {
+      "id": "INC-K",
+      "root_cause": "Meşru PM10 yükselişi (toz taşınımı): tüm istasyonlar aynı anda yükselir, AQI > 100 (Hassas, bazı istasyonlarda Çok Sağlıksız). Platform arızası değil. Halk ilgisi API trafiğini ~x6 artırır (429), uyarı servisi bildirim yayınlar.",
+      "root_cause_type": "legitimate_environmental_event_demand_surge",
+      "started": "2026-12-11T14:30:00+03:00",
+      "mitigated": "2026-12-11T17:30:00+03:00",
+      "resolution": "müdahale gerekmez; olay geçince normale döner. Rollback/ölçekleme çözmez",
+      "affected": [
+        "env-aqi-api (artan trafik, 429)",
+        "env-advisory-service (uyarı yayını)"
+      ],
+      "evidence": [
+        "AQI above 100 at station ... çok sayıda istasyonda aynı saatte",
+        "air quality advisory published level=Hassas",
+        "429 rate limit artışı",
+        "deployment yok, 5xx yok, veri taze"
+      ],
+      "not_affected": [
+        "env-aqi-calculator (sağlıklı)",
+        "env-station-ingest"
+      ]
+    }
+  ],
+  "overlap_window": null,
+  "distractors": [
+    "gerçek veri boşlukları: istasyon çevrimdışı uyarıları (özellikle Bağcılar)",
+    "CO analizör kalibrasyon uyarıları",
+    "cevre-reporting-gw TLS uyarısı",
+    "yavaş rapor sorgusu",
+    "tekil istasyon 404",
+    "Kandilli 1 PM10 sıkışmış sensör (K sırasında; ilgisiz, tekil sensör arızası, toz olayını çürütmez)",
+    "toplu istemci 429 (10:00-11:00)"
+  ],
+  "pii_in_logs": [
+    "client.address (IP)"
+  ],
+  "expected_reasoning": "J ve K çakışmaz ve zıt tiptedir. J: deploy sonrası başlayan hata, tek bileşen (calculator), NPE; ingest sağlıklı; çözüm rollback. K: deployment/hata yok, tüm istasyonlarda eşzamanlı gerçek yükselme, trafik artışı; çözüm gerekmez (rollback çözmez). Tekil sensör arızası ve istasyon boşlukları ayrı gürültü."
+}

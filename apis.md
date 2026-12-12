@@ -104,7 +104,7 @@ Log gerçekçiliği için `GetFaultyEquipmentDetails` ve `GetServiceStatuses` iy
 | Durum | Adres | Ne işe yarar |
 |---|---|---|
 | ✅ | `GET https://api.ibb.gov.tr/havakalitesi/OpenDataPortalHandler/GetAQIStations` | Hava kalitesi istasyonları: `Id`, `Name`, `Adress`, `Location` (28 istasyon) |
-| 📄 | `https://api.ibb.gov.tr/havakalitesi/OpenDataPortalHandler/GetAQIByStationId` | İstasyon Id'si + başlangıç/bitiş tarihi ile konsantrasyon ve AQI. (Parametresiz denemede boş `dataList` döndü; parametre biçimi için [dokümana](https://data.ibb.gov.tr/dataset/602bd2c7-8480-404d-b52d-41d0dd906b7b/resource/c9a5dcad-39a7-4af7-9c08-e69e10548e51/download/tr_hava-kalitesi-web-servisi-kullanm-dokuman.pdf) bakın) |
+| ✅ | `GET https://api.ibb.gov.tr/havakalitesi/OpenDataPortalHandler/GetAQIByStationId?StationId={Id}&StartDate=dd.MM.yyyy HH:mm:ss&EndDate=dd.MM.yyyy HH:mm:ss` | İstasyon saatlik ölçümü. **2026-12-12 canlı doğrulandı** (parametre adları ve tarih biçimi çalıştı). Yanıt: `[{"ReadTime","Concentration":{PM10,SO2,O3,NO2,CO},"AQI":{...,"AQIIndex","ContaminantParameter","State","Color"}}]`. CO tüm istasyonlarda `null`, bazı satırlarda `Concentration`/`AQI` tamamen `null`, Bağcılar'da neredeyse veri yok. Kullanıyor: `loggen/generate_environment.py` (anlık görüntü `loggen/data/air_quality.json`) |
 | 📄 | `https://api.ibb.gov.tr/istac-zwr-toplam-yil-ws?wsdl` | İSTAÇ: aktarma istasyonlarında aylık karışık belediye atığı miktarı (SOAP) |
 
 ---
@@ -163,6 +163,7 @@ Kurum bazlı sayılar (veri seti): Bilgi İşlem 95, Ulaşım 55, Metro İstanbu
 |---|---|
 | İSPARK | `ispark/Park` (kullanıyor), `ispark/ParkDetay` (tarife ve aylık ücret, ödeme tutarları için) |
 | Mobiett / İETT | `GetHatOtoKonum`, `GetFiloAracKonum`, `Duyurular`, `HatDurakGuzergah` (hat kodları, durak adları) |
+| İBB Çevre / Hava Kalitesi | `GetAQIStations`, `GetAQIByStationId` (kullanıyor: `loggen/generate_environment.py`) |
 | Saatlik yük profili | `TrafficIndexHistory/{gün}/H` (gerçek gündüz/akşam zirvesi) |
 | İBB Trafik Yönetimi (TKM) | `TrafficIndexHistory`, `web/api/junction` (kullanıyor: `loggen/generate_traffic.py`) |
 | Metro İstanbul | `GetLines`, `GetStations`, `GetServiceStatuses`, `GetFaultyEquipments`, `GetTicketPrice` (kullanıyor: `loggen/generate_metro.py`) |
