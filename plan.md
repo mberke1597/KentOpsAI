@@ -251,7 +251,7 @@ Phase 4, 5 ve 6 birbirine karşı paralel yürür. Web, BFF'in OpenAPI'sine kar�
   - [x] ADR-0001 durumunu `Accepted, partially superseded by ADR-0002/0003` yap, `executor` ve dış LLM satırlarına not düş
   - [x] `docs/api-architecture.html` ve `spec.md` başına "Bu sayfa ADR-0002/0003 ile kısmen geçersizdir, güncel tasarım: plan.md" bandı ekle (tam güncelleme Phase 8'de)
   - [ ] GitHub'da `master` için branch protection (PR zorunlu, 1 onay, CI yeşil). Bunu Berke elle yapar.
-  - [ ] `ci.yml`: `dotnet build/test` (services/bff, services/model-gateway), `npm ci && npm run lint && npm test` (web), `kustomize build` + `kubeconform` (infra), `ruff` + `pytest` (services/agents, varsa), JSON Schema örnek doğrulama (contracts)
+  - [x] `ci.yml`: `dotnet build/test` (services/bff, services/model-gateway), `npm ci && npm run lint && npm test` (web), `kustomize build` + `kubeconform` (infra), `ruff` + `pytest` (services/agents, varsa), JSON Schema örnek doğrulama (contracts)
 - **Çıktılar:** iskelet, ADR-0002/0003, CI, sahiplik dosyaları
 - **Bitti sayılır:** `master` üzerinde CI yeşil. Üç ekip üyesi CODEOWNERS'ta. ADR-0002 ve ADR-0003 PR'ları açılmış ve ekip review'ında.
 - **Bağımlılık:** yok
