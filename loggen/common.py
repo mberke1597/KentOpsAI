@@ -198,8 +198,8 @@ def reduce_demo(recs, windows, keep_info=1, keep_warn=1):
             out.append(r)
             continue
         # sağlıklı rutin trafik (WARN+ içermeyen INFO/DEBUG) demo çıktısına alınmaz; hatalı isteğin bağlamı (aynı trace) kalır
-        if SEV[r["sev"]] < SEV["WARN"] and r["trace"] not in bad_traces:
-            continue
+        if SEV[r["sev"]] < SEV["WARN"] and r["trace"] and r["trace"] not in bad_traces:
+            continue        # iz taşımayan sistem/arka plan INFO satırları (cache invalidation, senkron, janitor...) kalır ve şablona indirilir
         k = _template(r)
         g = groups.setdefault(k, {"seen": 0, "first": r["ts"], "last": None, "lastrec": None})
         limit = keep_warn if SEV[r["sev"]] >= SEV["WARN"] else keep_info

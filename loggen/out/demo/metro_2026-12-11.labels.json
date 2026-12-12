@@ -1,0 +1,94 @@
+{
+  "app": "metro-istanbul-dijital",
+  "date": "2026-12-11",
+  "seed": 11,
+  "load_profile": "traffic",
+  "real_data": [
+    "data/metro_lines.json (GetLines, 18 hat)",
+    "data/metro_stations.json (GetStations, 248 istasyon)",
+    "data/metro_snapshot.json (GetServiceStatuses arıza metinleri, GetFaultyEquipments sayıları, GetTicketPrice)",
+    "data/traffic_index_hourly.json (saatlik yük şekli)"
+  ],
+  "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
+  "incidents": [
+    {
+      "id": "INC-F",
+      "root_cause": "metro-timetable-service v3.4.0 (deployment dep-1031) timetable_entries üzerinde doğrudan sorgu çalıştırıyor; gereken indeks migration'ı (V42) lock timeout ile sessizce atlandı. Seq Scan, sabah zirvesinde paylaşılan Postgres'i doyuruyor.",
+      "root_cause_type": "missing_index_after_deployment",
+      "started": "2026-12-11T07:40:00+03:00",
+      "mitigated": "2026-12-11T09:10:00+03:00",
+      "permanent_fix": "V42 indeksini CONCURRENTLY oluşturmak, sonra 3.4.0'ı yeniden yayınlamak",
+      "affected": [
+        "metro-timetable-service",
+        "metro-postgres",
+        "metro-mobile-api",
+        "metro-status-service (yalnızca ortak DB nedeniyle yavaşlama)"
+      ],
+      "affected_routes": [
+        "GetTimeTable (504/yavaş)",
+        "GetServiceStatuses (hafif yavaşlama, önbellek miss'lerinde)"
+      ],
+      "evidence": [
+        "db-migrate: V42 ... skipped: lock timeout",
+        "git.subject: direct query ... (needs V42 index)",
+        "postgres: duration > 1000ms statement ... timetable_entries (yalnızca 3.4.0)",
+        "auto_explain: Seq Scan on timetable_entries, Rows Removed by Filter: 2087311",
+        "timetable.mode=direct yalnızca 3.4.0",
+        "yavaşlama trafik arttıkça büyür; rollback sonrası biter"
+      ],
+      "not_affected": [
+        "GetStationById",
+        "GetLines",
+        "GetTicketPrice",
+        "push-service"
+      ]
+    },
+    {
+      "id": "INC-G",
+      "root_cause": "Gerçek bir hat arızası (M7) duyurusu meşru trafik artışı yarattı; her durum güncellemesinde önbellek geçersizleşip cache stampede oluşuyor (single-flight yok), metro-status-service Npgsql havuzu (max 20) tükeniyor. Deployment yok.",
+      "root_cause_type": "demand_surge_cache_stampede",
+      "business_trigger": "M7 arıza duyurusu (ops-feed event)",
+      "started": "2026-12-11T18:05:00+03:00",
+      "mitigated": "2026-12-11T18:35:00+03:00",
+      "affected": [
+        "metro-status-service",
+        "metro-mobile-api"
+      ],
+      "affected_routes": [
+        "GetServiceStatuses (503/504)",
+        "GetAnnouncements/TR (503/504)"
+      ],
+      "related_not_root": [
+        "metro-push-service: FCM 429 (toplu bildirim kotası), yalnızca ilgili belirti"
+      ],
+      "evidence": [
+        "ops-feed event received line=M7 status=FAULT",
+        "rate watch: requests/min x5-x10 baseline",
+        "status cache invalidated (sık tekrar)",
+        "Npgsql: The connection pool has been exhausted (max 20)",
+        "upstream timeout 4s (mobile-api) / 5s (pool) uyumsuzluğu",
+        "aynı pencerede deployment yok",
+        "FCM 429 RESOURCE_EXHAUSTED"
+      ],
+      "not_affected": [
+        "GetTimeTable",
+        "metro-timetable-service",
+        "GetStationById/GetLines"
+      ]
+    }
+  ],
+  "overlap_window": null,
+  "distractors": [
+    "rate limit 429 (tek istemci)",
+    "404 geçersiz istasyon",
+    "FCM 503 (tek tek)",
+    "TLS sertifika uyarısı",
+    "yavaş rapor sorgusu (postgres)",
+    "ekipman/durum senkronları",
+    "T3/TF1/TF2 gerçek süregelen aksamalar (G ile ilgisiz)"
+  ],
+  "pii_in_logs": [
+    "client.address (IP)"
+  ],
+  "expected_reasoning": "F ve G zamansal olarak çakışmaz. F: deployment sonrası, tek servis (timetable) ve yalnızca 3.4.0 sürümünde yavaş sorgu; indeks migration'ı atlandı; çözüm rollback + indeks. G: deployment yok, trafik artışı gerçek bir hat arızasından, önbellek geçersizleşmesi + havuz tükenmesi; çözüm single-flight/stale-while-revalidate ve havuz/ölçek ayarı, kod geri alma değil. FCM 429 kök neden değildir."
+}

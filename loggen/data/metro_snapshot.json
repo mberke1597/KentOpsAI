@@ -1,0 +1,73 @@
+{
+ "_source": "MetroMobile/V2 GetServiceStatuses, GetFaultyEquipments, GetTicketPrice/TR (canlı anlık görüntü)",
+ "_fetched": "2026-12-12T17:00+03:00",
+ "_note": "GetServiceStatuses yalnızca aktif aksama olan hatları döndürdü (4 kayıt). Metinler gerçektir, UpdateDate API'den.",
+ "service_statuses": [
+  {
+   "line": "T3",
+   "description": "Hat bakım ve ray yenileme çalışmaları nedeniyle hattımız işletmeye kapalıdır. Çalışma süresince İETT’ye ait elektrikli araçlar ile hizmet verilecektir.",
+   "updated": "2026-10-19T07:44:06"
+  },
+  {
+   "line": "M7",
+   "description": "Teknik bir arıza nedeniyle seferler Nurtepe-Mahmutbey arasında normal işletme döngüsünde, Nurtepe-Çağlayan arasında ise mekik seferi olarak yapılmaktadır.",
+   "updated": "2026-12-07T19:39:37"
+  },
+  {
+   "line": "TF1",
+   "description": "Hava muhalefeti nedeniyle seferler  yapılamamaktadır.",
+   "updated": "2026-12-12T16:50:32"
+  },
+  {
+   "line": "TF2",
+   "description": "Hava muhalefeti nedeniyle seferler  yapılamamaktadır.",
+   "updated": "2026-12-12T16:50:41"
+  }
+ ],
+ "equipment": {
+  "lines": {
+   "active": 18,
+   "inactive": 2
+  },
+  "escalators": {
+   "active": 1966,
+   "inactive": 41
+  },
+  "moving_walkways": {
+   "active": 52,
+   "inactive": 6
+  },
+  "elevators": {
+   "active": 669,
+   "inactive": 27
+  },
+  "stations": {
+   "active": 248,
+   "inactive": 12
+  },
+  "gates": {
+   "active": 619,
+   "inactive": 5
+  }
+ },
+ "failure_types": [
+  "Arıza",
+  "Planlı Bakım",
+  "Planlı Yenileme / Revizyon",
+  "Tasarruf-Güvenlik"
+ ],
+ "ticket_prices_try": {
+  "Anonim İstanbul Kart": {
+   "Tam": 46.2,
+   "Öğrenci": 22.55,
+   "Sosyal": 33.08
+  },
+  "Elektronik İstanbul Kart": {
+   "1 geçiş": 65,
+   "2 geçiş": 120,
+   "3 geçiş": 185,
+   "5 geçiş": 275,
+   "10 geçiş": 530
+  }
+ }
+}

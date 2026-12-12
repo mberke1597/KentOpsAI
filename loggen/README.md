@@ -10,7 +10,10 @@ sahte PII) `common.py` içindedir; her app'in script'i `generate_<app>.py`.
 |---|---|---|---|
 | İSPARK Mobil | `generate_ispark.py` | hazır | A (connection leak), B (banka geçidi) |
 | İstanbulkart Mobil | `generate_istanbulkart.py` | hazır | D (QR token TTL'siz, Redis OOM), B (banka geçidi) |
+| Metro İstanbul (dijital servisler) | `generate_metro.py` | hazır | F (timetable v3.4.0, eksik indeks), G (hat arızası talep artışı + cache stampede) |
 | İstanbul Senin, Mobiett, Beyaz Masa | – | yok | – |
+
+(Metro İstanbul, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek bir örnektir.)
 
 - **Demoda LLM'e ne verilir:** `--demo` çıktısı (`out/demo/*.demo.log`, olay başına yaklaşık 4-5 bin token). Tam gün çıktısı (~100 bin satır) 8k bağlama sığmaz.
 - **Asla verilmez:** `*.labels.json` (altın etiket). Yalnızca AI sonucunu ölçmek için; kök neden ve kanıtlar içindedir.
@@ -118,8 +121,9 @@ Tam gün çıktısı (~100 bin satır) 8k bağlamlı yerel modele (qwen2.5:7b, R
 (aynı seed, aynı anomaliler) ama çıktıyı küçültür; yalnızca **çıktı** değişir, kayıt üretimi aynıdır:
 
 ```bash
-python generate_ispark.py      --demo --out out/demo/    # ~100 satır, ~18 KB
-python generate_istanbulkart.py --demo --out out/demo/   # ~165 satır, ~29 KB (iki olay, iki pencere)
+python generate_ispark.py       --demo --out out/demo/   # ~105 satır, ~18 KB
+python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~31 KB (iki olay, iki pencere)
+python generate_metro.py        --demo --out out/demo/   # ~90 satır, ~17 KB (iki olay, iki pencere)
 ```
 
 Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo.log` (LLM için tek satırlık kompakt metin) yazar;
@@ -127,10 +131,33 @@ Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo
 
 Küçültme kuralları (`common.reduce_demo`):
 1. Yalnızca anomali pencereleri (olay başlangıcı -10 dk ... bitişi +5/+20 dk).
-2. WARN+ içermeyen sağlıklı rutin trafik (INFO/DEBUG) atılır; hatalı isteğin aynı `traceId`'li bağlam satırları kalır.
+2. WARN+ içermeyen sağlıklı **istek** trafiği (iz taşıyan INFO/DEBUG) atılır; hatalı isteğin aynı `traceId`'li bağlam satırları kalır. İz taşımayan sistem satırları (cache invalidation, senkron, janitor, memory watch) şablona indirilerek kalır.
 3. Aynı şablondaki (sayı, id, plaka, telefon, `=değer` normalize edilir) satırlardan ilk 1 (INFO/DEBUG) veya ilk 1 (WARN+) tutulur,
    kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`.
 4. Deployment, devre kesici, rollback, purge gibi durum değişiklikleri hiç atılmaz.
 
 Kayıp: sağlıklı trafiğin taban çizgisi ve ham hacim demo dosyasında yoktur (özette sayılar vardır). Tam kanıt için gerçek sistemde
 Loki/Prometheus sorgusu kullanılır (plan.md §4); demo dosyası ajanın **kanıt paketi** boyutunu temsil eder.
+
+## 3. Metro İstanbul (`generate_metro.py`)
+
+```bash
+python generate_metro.py --date 2026-12-11 --out out/
+python generate_metro.py --demo --out out/demo/
+```
+
+Simüle edilen raylı sistem değil, `MetroMobile/V2` API'sinin arkasındaki **dijital katman**: `metro-mobile-api` → `metro-status-service` (Redis önbellek, Npgsql)
+/ `metro-timetable-service` (EF Core + Postgres); `metro-push-service` (FCM), `metro-postgres`, `metro-redis`, `metro-cicd`. Servis adları ve hata biçimleri kurgudur.
+
+**Gerçek veri** (`data/`, anlık görüntü 2026-12-12, script ağa çıkmaz; kaynak `apis.md` §3): `metro_lines.json` (GetLines, 18 hat), `metro_stations.json`
+(GetStations, 248 istasyon), `metro_snapshot.json` (GetServiceStatuses'taki gerçek aksama metinleri, GetFaultyEquipments ekipman sayıları, GetTicketPrice),
+`traffic_index_hourly.json` (yük şekli). İstek hedefleri gerçek istasyon/hat; M7 arıza duyurusu gerçek API metnidir. Yenilemek için ilgili uçlar elle çağrılıp dosyalar güncellenir.
+
+| Olay | Zaman | Özet |
+|---|---|---|
+| F | 07:40 deploy, 09:10 rollback | timetable-service v3.4.0 indekssiz sorgu çalıştırır (V42 migration lock timeout ile sessizce atlandı); sabah zirvesinde Postgres doyar, `GetTimeTable` yavaşlar/504 |
+| G | 18:05 - 18:35 | gerçek bir hat arızası (M7) duyurulur; trafik x5-x10, her durum güncellemesinde önbellek geçersizleşir (stampede), status-service Npgsql havuzu (20) tükenir; push-service FCM 429 alır |
+| Gürültü | gün boyu | rate limit, 404 geçersiz istasyon, FCM 503, TLS uyarısı, yavaş rapor sorgusu, durum/ekipman senkronları, T3/TF1/TF2 gerçek süregelen aksamalar |
+
+F ve G çakışmaz ve zıt tiptedir: F deployment kaynaklı (rollback çözer); G'de **deployment yok**, sebep meşru talep artışı + önbellek tasarımı (rollback çözmez).
+G'deki FCM 429 ilgili belirtidir, kök neden değildir. Diğer app'lerle bağımlılığı yoktur. `*.labels.json` AI'a verilmez.

@@ -1,0 +1,169 @@
+{
+"_source": "https://api.ibb.gov.tr/MetroIstanbul/api/MetroMobile/V2/ (GetLines, GetStations)",
+"_fetched": "2026-12-12T17:00+03:00",
+"_license": "İBB Açık Veri Lisansı",
+"lines": [
+{
+"id": 4,
+"name": "F1",
+"long": "Taksim-Kabataş Füniküler Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 17
+},
+{
+"id": 20,
+"name": "F4",
+"long": "Boğaziçi Üniversitesi | Hisarüstü-Aşiyan Füniküler Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 18
+},
+{
+"id": 9,
+"name": "M1A",
+"long": "Yenikapı-Atatürk Havalimanı Metro Hattı",
+"first": "00:35",
+"last": "00:00",
+"active": true,
+"order": 1
+},
+{
+"id": 10,
+"name": "M1B",
+"long": "Yenikapı-Kirazlı Metro Hattı",
+"first": "06:00",
+"last": "00:03",
+"active": true,
+"order": 2
+},
+{
+"id": 1,
+"name": "M2",
+"long": "Yenikapı-Seyrantepe-Hacıosman Metro Hattı",
+"first": "00:20",
+"last": "00:00",
+"active": true,
+"order": 3
+},
+{
+"id": 2,
+"name": "M3",
+"long": "Bakırköy-Kayaşehir Metro Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 4
+},
+{
+"id": 3,
+"name": "M4",
+"long": "Kadıköy-Sabiha Gökçen Havalimanı Metro Hattı",
+"first": "00:30",
+"last": "23:59",
+"active": true,
+"order": 5
+},
+{
+"id": 5,
+"name": "M5",
+"long": "Üsküdar-Sultanbeyli Metro Hattı",
+"first": "00:14",
+"last": "00:04",
+"active": true,
+"order": 6
+},
+{
+"id": 6,
+"name": "M6",
+"long": "Levent-Boğaziçi Ü. | Hisarüstü Metro Hattı",
+"first": "00:30",
+"last": "00:00",
+"active": true,
+"order": 7
+},
+{
+"id": 7,
+"name": "M7",
+"long": "Yıldız-Mahmutbey Metro Hattı",
+"first": "06:00",
+"last": "00:30",
+"active": true,
+"order": 8
+},
+{
+"id": 8,
+"name": "M8",
+"long": "Bostancı-Parseller Metro Hattı",
+"first": "06:05",
+"last": "00:00",
+"active": true,
+"order": 9
+},
+{
+"id": 17,
+"name": "M9",
+"long": "Ataköy-Olimpiyat Metro Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 10
+},
+{
+"id": 11,
+"name": "T1",
+"long": "Kabataş-Bağcılar Tramvay Hattı",
+"first": "06:00",
+"last": "23:36",
+"active": true,
+"order": 11
+},
+{
+"id": 12,
+"name": "T3",
+"long": "Kadıköy-Moda Tramvay Hattı",
+"first": "08:30",
+"last": "21:00",
+"active": true,
+"order": 12
+},
+{
+"id": 13,
+"name": "T4",
+"long": "Topkapı-Mescid-i Selam Tramvay Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 13
+},
+{
+"id": 14,
+"name": "T5",
+"long": "Eminönü-Alibeyköy Tramvay Hattı",
+"first": "06:00",
+"last": "00:00",
+"active": true,
+"order": 14
+},
+{
+"id": 15,
+"name": "TF1",
+"long": "Maçka-Taşkışla Teleferik Hattı",
+"first": "08:00",
+"last": "20:00",
+"active": true,
+"order": 15
+},
+{
+"id": 16,
+"name": "TF2",
+"long": "Eyüp-Piyer Loti Teleferik Hattı",
+"first": "08:00",
+"last": "22:00",
+"active": true,
+"order": 16
+}
+]
+}

@@ -84,6 +84,8 @@ Taban: `https://api.ibb.gov.tr/MetroIstanbul/api/MetroMobile/V2/` , yardım sayf
 
 Log gerçekçiliği için `GetFaultyEquipmentDetails` ve `GetServiceStatuses` iyi: gerçek arıza mesajı metinleri içeriyor.
 
+> **2026-12-12 canlı doğrulama (loggen/generate_metro.py için):** ✅ `GetServiceStatuses` (yalnızca aktif aksamalı hatları döndürür, gerçek metinler), ✅ `GetLines` (18 hat), ✅ `GetStations` (248 istasyon, koordinat, asansör/yürüyen merdiven sayısı), ✅ `GetFaultyEquipments` (toplu ekipman sayıları), ✅ `GetFailureTypes`, ✅ `GetTicketPrice/TR`. ⚠️ `GetFaultyEquipmentDetails` düz GET ile **HTTP 405** verdi (parametre/POST gerekiyor olabilir, çözülmedi). Yanıtlar büyüktür (GetLines ~150 KB, GetStations ~70 KB); anlık görüntüler `loggen/data/metro_*.json`.
+
 ---
 
 ## 4. Trafik ve ulaşım yönetimi
@@ -162,7 +164,7 @@ Kurum bazlı sayılar (veri seti): Bilgi İşlem 95, Ulaşım 55, Metro İstanbu
 | İSPARK | `ispark/Park` (kullanıyor), `ispark/ParkDetay` (tarife ve aylık ücret, ödeme tutarları için) |
 | Mobiett / İETT | `GetHatOtoKonum`, `GetFiloAracKonum`, `Duyurular`, `HatDurakGuzergah` (hat kodları, durak adları) |
 | Saatlik yük profili | `TrafficIndexHistory/{gün}/H` (gerçek gündüz/akşam zirvesi) |
-| Metro İstanbul | `GetServiceStatuses`, `GetFaultyEquipmentDetails` (gerçek arıza metni) |
+| Metro İstanbul | `GetLines`, `GetStations`, `GetServiceStatuses`, `GetFaultyEquipments`, `GetTicketPrice` (kullanıyor: `loggen/generate_metro.py`) |
 | İstanbul Senin, İstanbulkart, Beyaz Masa | Canlı API yok. Sentetik üretim; Çözüm Merkezi toplu istatistik dosyaları (2022) ve Şikayetvar örüntüleri referans |
 
 ## Kaynaklar
