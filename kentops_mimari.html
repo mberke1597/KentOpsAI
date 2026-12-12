@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KentOps AI mimarisi</title>
+<meta name="claude:search" content="Belediye dijital servisleri için yapay zekâ destekli bir AIOps operasyon merkezinin mimari özeti. Alarmların olaya dönüştürülmesini, altı ajanı, lokal model yönlendirmesini, güvenlik katmanını ve demo hedeflerini tek sayfada gösterir. Harita lejantı tarzında, büyük bir mimari diyagram ve altında spesifikasyon bölümleri içerir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#132c38);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#4a5a63,#a9bcc4);--brown:light-dark(#a8551b,#e08a4c);--mag:light-dark(#d6127e,#ff5bb0);--card:light-dark(#ffffff,#10242e);--line:light-dark(#d9d6c4,#24414e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;font-weight:800;margin:0 0 16px}
+p{max-width:68ch;margin:0 0 12px}
+.note{font-size:14px;color:var(--soft)}
+.hero{background:var(--sea)}
+.hgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.legend{background:var(--card);border:1px solid var(--line);padding:18px;font-size:15px}
+.legend h3{margin:0 0 8px;font-size:17px}
+.legend ul{margin:0;padding-left:18px}
+.legend li{margin-bottom:6px}
+figure{margin:0}
+.dia{overflow-x:auto;background:var(--card);border:1px solid var(--line)}
+.dia svg{display:block;width:100%;min-width:720px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--ink);font-weight:600;text-decoration:none;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--mag)}
+.pre,.scroll{overflow-x:auto}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+.alarms{display:grid;gap:8px}
+.al{background:var(--card);border:1px solid var(--line);padding:10px 14px}
+.inc{border:2px solid var(--mag);background:var(--card);padding:16px}
+.inc b{color:var(--mag)}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:10px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--brown);color:#fff;font-weight:800}
+.bars{display:grid;gap:18px}
+.bar .lab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:600}
+.track{background:var(--line);height:26px;margin-top:6px;position:relative}
+.fill{height:100%;background:var(--brown)}
+.fill.after{background:var(--mag)}
+.big{font-size:clamp(28px,4vw,40px);font-weight:800;line-height:1}
+.alt{background:var(--sea)}
+ul.rules{padding-left:18px;margin:0}
+ul.rules li{margin-bottom:6px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band hero">
+<div class="in">
+<h1>KentOps AI mimarisi</h1>
+<p>Belediye servislerinden gelen 40 alarmı 3 olaya indiren, kök nedeni kanıtla gösteren ve hiçbir komutu insan onayı olmadan çalıştırmayan, tamamen kurum içinde çalışan bir AIOps operasyon merkezi.</p>
+<div class="hgrid">
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1000 510" role="img" aria-label="Alarmlar OpenTelemetry ve Prometheus üzerinden KentOps API'ye gelir, PII maskelemeden geçer, korelasyon, kök neden, runbook ve Security Guard ajanlarından geçerek SignalR ile operatör dashboard'una ulaşır; Model Gateway lokal Ollama'yı kullanır, dış modele yalnızca maskeli özet gider; tüm veri PostgreSQL ve pgvector'de tutulur.">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--mag)"/></marker>
+</defs>
+<g font-family="Overpass, sans-serif" font-size="13" fill="currentColor">
+<rect x="8" y="8" width="984" height="494" fill="none" stroke="var(--brown)" stroke-dasharray="6 5"/>
+<text x="20" y="492" font-size="12" fill="var(--brown)">Docker Compose: tüm sistem tek komutla</text>
+
+<text x="20" y="40" font-weight="800">Belediye servisleri</text>
+<g fill="none" stroke="currentColor">
+<rect x="20" y="55" width="150" height="38"/><rect x="20" y="103" width="150" height="38"/><rect x="20" y="151" width="150" height="38"/><rect x="20" y="199" width="150" height="38"/>
+</g>
+<text x="95" y="79" text-anchor="middle">Vatandaş uygulaması</text>
+<text x="95" y="127" text-anchor="middle">Otopark</text>
+<text x="95" y="175" text-anchor="middle">Ödeme</text>
+<text x="95" y="223" text-anchor="middle">Veritabanı</text>
+
+<rect x="215" y="105" width="140" height="56" fill="var(--sea)" stroke="currentColor"/>
+<text x="285" y="130" text-anchor="middle" font-weight="800">OpenTelemetry</text>
+<text x="285" y="148" text-anchor="middle" font-size="12">toplayıcı</text>
+<line x1="170" y1="146" x2="213" y2="136" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="192" y="100" text-anchor="middle" font-size="11">log · metrik</text>
+<text x="192" y="113" text-anchor="middle" font-size="11">trace · deploy</text>
+
+<rect x="215" y="215" width="140" height="56" fill="var(--sea)" stroke="currentColor"/>
+<text x="285" y="240" text-anchor="middle" font-weight="800">Prometheus</text>
+<text x="285" y="258" text-anchor="middle" font-size="12">+ Grafana</text>
+<line x1="285" y1="161" x2="285" y2="213" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="292" y="192" font-size="11">metrik</text>
+
+<rect x="395" y="30" width="370" height="345" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="410" y="52" font-weight="800">KentOps API · ASP.NET Core</text>
+<rect x="410" y="64" width="340" height="32" fill="var(--sea)" stroke="currentColor"/>
+<text x="580" y="85" text-anchor="middle">PII maskeleme (TCKN, telefon, e-posta, IP, plaka)</text>
+
+<path d="M355 243 H380 V80 H408" fill="none" stroke="var(--mag)" stroke-width="2.5" marker-end="url(#am)"/>
+<text x="362" y="300" font-size="11" fill="var(--mag)">alarm</text>
+
+<g stroke="currentColor">
+<rect x="410" y="120" width="155" height="48" fill="var(--card)"/>
+<rect x="595" y="120" width="155" height="48" fill="var(--card)"/>
+<rect x="595" y="190" width="155" height="48" fill="var(--card)"/>
+<rect x="410" y="190" width="155" height="48" fill="var(--card)" stroke="var(--mag)" stroke-width="2"/>
+<rect x="410" y="258" width="155" height="40" fill="var(--card)"/>
+<rect x="595" y="258" width="155" height="40" fill="var(--card)"/>
+</g>
+<text x="487" y="141" text-anchor="middle" font-weight="800">Korelasyon</text>
+<text x="487" y="158" text-anchor="middle" font-size="11">zaman + topoloji kuralı</text>
+<text x="672" y="141" text-anchor="middle" font-weight="800">Kök neden</text>
+<text x="672" y="158" text-anchor="middle" font-size="11">kanıt + güven skoru</text>
+<text x="672" y="211" text-anchor="middle" font-weight="800">Runbook</text>
+<text x="672" y="228" text-anchor="middle" font-size="11">RAG, onaylı adımlar</text>
+<text x="487" y="211" text-anchor="middle" font-weight="800">Security Guard</text>
+<text x="487" y="228" text-anchor="middle" font-size="11">izin · onay · engel</text>
+<text x="487" y="283" text-anchor="middle" font-weight="800">Cost</text>
+<text x="672" y="283" text-anchor="middle" font-weight="800">Postmortem</text>
+
+<g fill="none" stroke="var(--mag)" stroke-width="2.5">
+<line x1="487" y1="96" x2="487" y2="118" marker-end="url(#am)"/>
+<line x1="565" y1="144" x2="593" y2="144" marker-end="url(#am)"/>
+<line x1="672" y1="168" x2="672" y2="188" marker-end="url(#am)"/>
+<line x1="595" y1="214" x2="567" y2="214" marker-end="url(#am)"/>
+</g>
+
+<rect x="410" y="318" width="340" height="40" fill="var(--sea)" stroke="currentColor"/>
+<text x="580" y="336" text-anchor="middle" font-weight="800">Model Gateway</text>
+<text x="580" y="351" text-anchor="middle" font-size="11">lokal/dış yönlendirme · maliyet · gecikme</text>
+<line x1="487" y1="298" x2="487" y2="316" stroke="currentColor" stroke-dasharray="3 3"/>
+
+<rect x="410" y="410" width="160" height="50" fill="var(--card)" stroke="currentColor" stroke-width="2"/>
+<text x="490" y="432" text-anchor="middle" font-weight="800">Ollama (lokal)</text>
+<text x="490" y="449" text-anchor="middle" font-size="11">Qwen2.5 / Llama · ≥%70</text>
+<rect x="590" y="410" width="160" height="50" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="670" y="432" text-anchor="middle" font-weight="800">Dış model</text>
+<text x="670" y="449" text-anchor="middle" font-size="11">yalnızca maskeli özet</text>
+<line x1="490" y1="358" x2="490" y2="408" stroke="currentColor" marker-end="url(#ar)"/>
+<line x1="670" y1="358" x2="670" y2="408" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="498" y="390" font-size="11">her istek</text>
+<text x="678" y="390" font-size="11">isteğe bağlı</text>
+
+<rect x="20" y="395" width="335" height="66" fill="var(--card)" stroke="var(--brown)" stroke-width="2"/>
+<text x="187" y="420" text-anchor="middle" font-weight="800">PostgreSQL + pgvector (veya Qdrant)</text>
+<text x="187" y="440" text-anchor="middle" font-size="12">olaylar · alarmlar · runbook'lar · embedding'ler</text>
+<text x="187" y="455" text-anchor="middle" font-size="12">model çağrıları · audit log</text>
+<line x1="395" y1="360" x2="357" y2="410" stroke="currentColor" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="345" y="380" font-size="11" text-anchor="end">okur / yazar</text>
+
+<rect x="810" y="120" width="170" height="64" fill="var(--card)" stroke="var(--mag)" stroke-width="2"/>
+<text x="895" y="146" text-anchor="middle" font-weight="800">Dashboard</text>
+<text x="895" y="164" text-anchor="middle" font-size="12">olay · kanıt · adımlar</text>
+<path d="M565 214 H585 V250 H790 V152 H808" fill="none" stroke="var(--mag)" stroke-width="2.5" marker-end="url(#am)"/>
+<text x="795" y="112" font-size="11" fill="var(--mag)">SignalR canlı akış</text>
+
+<rect x="810" y="230" width="170" height="70" fill="var(--sea)" stroke="currentColor"/>
+<text x="895" y="256" text-anchor="middle" font-weight="800">Operatör</text>
+<text x="895" y="274" text-anchor="middle" font-size="12">onayla · düzelt · reddet</text>
+<text x="895" y="290" text-anchor="middle" font-size="11">son karar insanda</text>
+<line x1="895" y1="184" x2="895" y2="228" stroke="currentColor" marker-end="url(#ar)"/>
+<path d="M810 285 H780 V300 H767" fill="none" stroke="currentColor" marker-end="url(#ar)"/>
+<text x="822" y="322" font-size="11">onay + geri bildirim</text>
+</g>
+</svg>
+</div>
+<figcaption>Pembe yol bir alarmın operatöre ulaşana kadar izlediği rota. Kesikli çizgiler isteğe bağlı bağlantılar.</figcaption>
+</figure>
+<aside class="legend">
+<h3>Tasarımın üç kuralı</h3>
+<ul>
+<li>İlişkilendirmeyi deterministik kurallar yapar; LLM yalnızca açıklar ve önceliklendirir.</li>
+<li>Ham log kurum dışına çıkmaz; dış modele yalnızca maskeli özet gidebilir.</li>
+<li>Değişiklik yapan her komut operatör onayı ister; kritik komutlar engellidir.</li>
+</ul>
+<p class="note" style="margin-top:14px">Bu fikir PDF'teki 8. tema (AIOps ve Ağ Güvenliği) ile örtüşüyor, 1. tema (Afet Asistanı ve Mesh Ağı) ile değil.</p>
+</aside>
+</div>
+</div>
+</section>
+
+<nav class="scroll" aria-label="Bölümler">
+<a href="#senaryo">Senaryo</a><a href="#ajanlar">Ajanlar</a><a href="#akis">Olay akışı</a><a href="#katmanlar">Teknoloji</a><a href="#guvenlik">Güvenlik</a><a href="#riskler">Riskler</a><a href="#demo">Demo hedefleri</a>
+</nav>
+
+<section class="band" id="senaryo">
+<div class="in">
+<h2>Dört alarm tek olaya dönüşür</h2>
+<div class="two">
+<div class="alarms" id="alarms"></div>
+<div class="inc">
+<p><b>Olay #1</b> · 4 alarm birleştirildi</p>
+<p><b>Muhtemel kök neden:</b> 14.32 deployment'ı sonrasında veritabanı connection leak.</p>
+<p><b>Güven:</b> %87 <span class="note">(örnek değer)</span></p>
+<p style="margin:0"><b>Öneri:</b> ilgili runbook adımları; değişiklik yapanlar operatör onayı bekler.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="ajanlar">
+<div class="in">
+<h2>Altı ajan, her biri tek bir iş yapar</h2>
+<table class="stack">
+<thead><tr><th>Ajan</th><th>Girdi</th><th>Çıktı</th><th>Yöntem</th></tr></thead>
+<tbody id="agents"></tbody>
+</table>
+</div>
+</section>
+
+<section class="band" id="akis">
+<div class="in">
+<h2>Bir olay dokuz adımda kapanır</h2>
+<ol class="steps" id="steps"></ol>
+</div>
+</section>
+
+<section class="band alt" id="katmanlar">
+<div class="in">
+<h2>Tamamı açık kaynak, tek komutla kurulur</h2>
+<table class="stack">
+<thead><tr><th>Katman</th><th>Bileşen</th><th>Görev</th></tr></thead>
+<tbody id="layers"></tbody>
+</table>
+</div>
+</section>
+
+<section class="band" id="guvenlik">
+<div class="in">
+<h2>Yapay zekâ öneri verir, komutu insan çalıştırır</h2>
+<div class="two">
+<div>
+<h3>Security Guard</h3>
+<ul class="rules">
+<li>Allowlist'teki okuma işlemleri otomatik çalışabilir.</li>
+<li>Değişiklik yapan her komut operatör onayı ister.</li>
+<li>Silme, drop ve toplu yeniden başlatma tamamen engellidir.</li>
+<li>Tüm öneri ve aksiyonlar audit log'a yazılır.</li>
+</ul>
+</div>
+<div>
+<h3>KVKK ve prompt injection</h3>
+<ul class="rules">
+<li>TCKN, telefon, e-posta, IP ve plaka modele gitmeden maskelenir.</li>
+<li>Varsayılan çalışma tamamen lokal (Ollama).</li>
+<li>Log içeriği modele talimat olarak değil, veri olarak verilir.</li>
+<li>Model Gateway her çağrının maliyetini ve gecikmesini ölçer.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="riskler">
+<div class="in">
+<h2>En büyük risk yanlış kök neden</h2>
+<table class="stack">
+<thead><tr><th>Risk</th><th>Önlem</th></tr></thead>
+<tbody id="risks"></tbody>
+</table>
+<p class="note" style="margin-top:14px">Hata durumunda operatör öneriyi tek tıkla reddedip manuel sürece döner. Onaylı bir müdahale beklenmedik sonuç verirse runbook'taki geri alma adımları uygulanır ve olay Postmortem Agent tarafından kayda alınır.</p>
+</div>
+</section>
+
+<section class="band" id="demo">
+<div class="in">
+<h2>Demoda ölçülecek hedefler</h2>
+<p class="note">Bunlar kanıtlanmış sonuç değil; 30–40 sentetik alarmla demoda ölçülecek hedefler.</p>
+<div class="bars" id="bars"></div>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const row=a=>'<tr>'+a.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>';
+const alarms=['Otopark servisi yanıt süresi yükseldi','Vatandaş uygulamasında hata oranı arttı','Veritabanı bağlantı havuzu doluyor','Son deployment sonrası CPU kullanımı yükseldi'];
+document.getElementById('alarms').innerHTML=alarms.map(a=>'<div class="al">'+esc(a)+'</div>').join('');
+const agents=[
+['Incident Correlation','Ham alarmlar','Gruplanmış olay','Zaman penceresi, servis bağımlılık grafiği, deployment olayları; ek olarak embedding benzerliği'],
+['Root Cause','Olay + log, metrik, deployment','Hipotez, güven skoru, kanıtlar','LLM kanıtlara dayanarak açıklar ve sıralar'],
+['Runbook','Olay + kök neden','Onaylı müdahale adımları','RAG: geçmiş olaylar ve runbook arşivi'],
+['Security Guard','Önerilen komutlar','İzin, onay gerekir ya da engel','Kural tabanlı allowlist ve blocklist'],
+['Cost','Model çağrıları','Maliyet, gecikme, lokal/dış oranı','Model Gateway metrikleri'],
+['Postmortem','Zaman çizelgesi + aksiyonlar','Rapor taslağı','LLM ile özetleme']];
+document.getElementById('agents').innerHTML=agents.map(row).join('');
+const steps=['Servisler log, metrik ve trace üretir; OpenTelemetry toplar.','Prometheus eşik kuralları alarm üretir ve KentOps API\'ye iletir.','Olay normalize edilir, PII maskeleme katmanından geçer.','Korelasyon ajanı alarmı açık bir olaya ekler ya da yeni olay açar.','Kök neden ajanı kanıtları toplar, hipotez ve güven skoru üretir. Eşik altındaysa "inceleme gerekli" der.','Runbook ajanı adımları getirir; Security Guard her adımı sınıflandırır.','Dashboard olayı, kanıtları ve adımları SignalR ile canlı gösterir.','Operatör onaylar, düzeltir ya da reddeder; geri bildirim saklanır.','Olay kapanınca Postmortem ajanı rapor taslağı üretir; her şey audit log\'a yazılır.'];
+document.getElementById('steps').innerHTML=steps.map(s=>'<li><span>'+esc(s)+'</span></li>').join('');
+const layers=[['Toplama','OpenTelemetry','Log, metrik, trace'],['Metrik ve alarm','Prometheus + Grafana','Eşik alarmları, görselleştirme'],['Uygulama','ASP.NET Core','API, ajan orkestrasyonu'],['Canlı akış','SignalR','Dashboard\'a gerçek zamanlı olay'],['Veri','PostgreSQL','Olay geçmişi, runbook, audit log'],['Vektör arama','pgvector veya Qdrant','Benzer olay ve runbook araması'],['Model','Ollama: Qwen2.5 / Llama','Lokal dil modelleri'],['Yönlendirme','Model Gateway','Lokal/dış seçimi, maliyet, gecikme'],['Güvenlik','Kural tabanlı Security Guard','Tehlikeli komut engeli, onay akışı'],['Dağıtım','Docker Compose','Tek komutla kurulum']];
+document.getElementById('layers').innerHTML=layers.map(row).join('');
+const risks=[['Yanlış kök neden','Güven skoru ve kanıt gösterimi; eşik altında öneri yok; deterministik ilişkilendirme'],['Kişisel veri / KVKK','PII maskeleme; varsayılan lokal çalışma; ham log dışarı çıkmaz'],['Tehlikeli otomatik müdahale','Allowlist, onay akışı, kritik komut engeli, audit log'],['Aşırı güven','Karar desteği, karar değil; operatör onaylar, düzeltir ya da reddeder']];
+document.getElementById('risks').innerHTML=risks.map(row).join('');
+const bars=[
+{t:'Alarm sayısı → olay sayısı',a:'40 alarm',b:'3 olay',pa:100,pb:7.5},
+{t:'Olay başına inceleme süresi',a:'~8 dakika',b:'~90 saniye',pa:100,pb:18.75},
+{t:'Lokal modelle karşılanan çağrı',a:'',b:'en az %70',pb:70},
+{t:'Kurum içinde kalan ham log',a:'',b:'%100',pb:100}];
+document.getElementById('bars').innerHTML=bars.map(x=>'<div class="bar"><div class="lab"><span>'+esc(x.t)+'</span><span class="big">'+esc(x.b)+'</span></div>'+(x.a?'<div class="track"><div class="fill" style="width:'+x.pa+'%"></div></div><div class="note">önce: '+esc(x.a)+'</div>':'')+'<div class="track"><div class="fill after" style="width:'+x.pb+'%"></div></div></div>').join('');
+}
+</script>
+</body>
+</html>
