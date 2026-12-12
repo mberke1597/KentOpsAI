@@ -16,6 +16,16 @@ public sealed class ApiException(int statusCode, string title, string? detail = 
 
     public static ApiException Validation(IDictionary<string, string[]> errors) =>
         new(StatusCodes.Status400BadRequest, "Validation failed", "The request is invalid.", errors);
+
+    /// <summary>A write conflicts with stored state (for example a fix PR that is already registered).</summary>
+    public static ApiException Conflict(string detail) => new(StatusCodes.Status409Conflict, "Conflict", detail);
+
+    /// <summary>The request is well formed but the domain rejects it (for example an invalid status transition).</summary>
+    public static ApiException Unprocessable(string title, string detail) =>
+        new(StatusCodes.Status422UnprocessableEntity, title, detail);
+
+    /// <summary>A body or header is larger than the endpoint accepts.</summary>
+    public static ApiException TooLarge(string detail) => new(StatusCodes.Status413PayloadTooLarge, "Payload too large", detail);
 }
 
 /// <summary>Converts <see cref="ApiException"/> to problem+json; other exceptions are left to the default 500 handler.</summary>
@@ -23,6 +33,17 @@ public sealed class ApiExceptionHandler : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        if (exception is BadHttpRequestException)
+        {
+            // Malformed JSON or an unknown enum value in a body or parameter: a client error, not a server fault.
+            httpContext.Response.Clear();
+            await Results.Problem(
+                detail: "The request body or a parameter is malformed or has an invalid value.",
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Bad request").ExecuteAsync(httpContext);
+            return true;
+        }
+
         if (exception is not ApiException api)
         {
             return false;

@@ -57,6 +57,7 @@ internal sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
         b.Property(i => i.Services).HasConversion(ColumnConverters.Json<List<string>>()).HasColumnType("jsonb").IsRequired();
         b.Property(i => i.Correlation).HasConversion(ColumnConverters.Json<Correlation?>()).HasColumnType("jsonb");
         b.HasIndex(i => i.CreatedAt);
+        b.HasIndex(i => i.UpdatedAt);
         b.HasIndex(i => i.Status);
         // Unique: a repeated create with the same key resolves to the existing row (NULLs are allowed repeatedly).
         b.HasIndex(i => i.DedupeKey).IsUnique();
