@@ -1,0 +1,76 @@
+# Stub monitoring agent (services/agents/stub_agent): consumes alerts.in, opens incidents, posts analyses.
+# No ports and no Service: it only makes outbound calls. Secrets are copied into kentops-ai by the manager.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agents
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: agents
+    app.kubernetes.io/part-of: kentops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agents
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agents
+        app.kubernetes.io/part-of: kentops
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agents
+          image: kentops/stub-agent:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_HOST
+              value: redis.kentops.svc
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: REDIS_PASSWORD
+            - name: BFF_URL
+              value: http://bff.kentops.svc:8080
+            - name: GATEWAY_URL
+              value: http://model-gateway.kentops.svc:8080
+            - name: LOKI_URL
+              value: http://loki.observability.svc:3100
+            - name: PROMETHEUS_URL
+              value: http://prometheus.observability.svc:9090
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: bff-internal-token
+                  key: TOKEN
+                  optional: true
+            - name: AGENT_NAME
+              value: stub-agent
+            - name: GROUP_WINDOW_SECONDS
+              value: "60"
+            - name: REVIEW_CONFIDENCE_THRESHOLD
+              value: "0.6"
+            - name: MAX_TOKENS
+              value: "400"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
