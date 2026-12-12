@@ -79,6 +79,7 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
     public FakeStreamPublisher Publisher { get; } = new();
     public FakeRedisProbe Redis { get; } = new();
     public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 12, 14, 33, 0, TimeSpan.Zero));
+    public FakePrometheusClient Prometheus { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -111,6 +112,9 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
             services.AddSingleton<IRedisProbe>(Redis);
 
             services.AddSingleton<TimeProvider>(Clock);
+
+            services.RemoveAll<Kentops.Bff.Services.Prometheus.IPrometheusClient>();
+            services.AddSingleton<Kentops.Bff.Services.Prometheus.IPrometheusClient>(Prometheus);
         });
     }
 
