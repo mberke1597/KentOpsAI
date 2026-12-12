@@ -7,7 +7,7 @@ for seamless interoperability with the .NET BFF while keeping Pythonic snake_cas
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -56,7 +56,7 @@ class AlertEvent(CamelModel):
     severity: Severity = Severity.WARNING
     summary: str
     team: str = "platform"
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     labels: dict[str, str] = Field(default_factory=dict)
 
 
@@ -191,7 +191,7 @@ class PostmortemDraft(CamelModel):
     incident_id: str
     markdown: str
     skill_card_draft: SkillCardDraft | None = None
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class IncidentRecord(CamelModel):
@@ -203,7 +203,7 @@ class IncidentRecord(CamelModel):
     status: IncidentStatus = IncidentStatus.OPEN
     services: list[str] = Field(default_factory=list)
     alerts: list[AlertEvent] = Field(default_factory=list)
-    opened_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    opened_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     closed_at: datetime | None = None
     root_cause: RootCauseResult | None = None
     runbook: RunbookProposal | None = None
@@ -226,7 +226,7 @@ class ChatResponse(CamelModel):
 
 
 class ModelCallMetric(CamelModel):
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     agent: str = "agents"
     task: str
     model: str

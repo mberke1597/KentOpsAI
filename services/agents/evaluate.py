@@ -6,13 +6,17 @@ import argparse
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from kentops_agents.contracts import AlertEvent, ServiceNode, ServiceTopology
 from kentops_agents.gateway import ModelGateway
 from kentops_agents.orchestrator import Orchestrator
-from kentops_agents.skills import InMemoryTelemetryBackend, PastIncidentStore, RunbookStore
+from kentops_agents.skills import (
+    InMemoryTelemetryBackend,
+    PastIncidentStore,
+    RunbookStore,
+)
 
 
 def _evaluate_scenario(scenario_path: Path, base_dir: Path) -> dict[str, object]:
@@ -96,7 +100,7 @@ def _run_ispark_sample(sample_path: Path, base_dir: Path) -> None:
     orch = Orchestrator(gateway, topo, telemetry, runbooks, past)
 
     # Synthesize 2 firing alerts matching the OTel excerpt services
-    sample_ts = datetime(2026, 12, 11, 14, 56, 0, tzinfo=timezone.utc)
+    sample_ts = datetime(2026, 12, 11, 14, 56, 0, tzinfo=UTC)
     alerts = [
         AlertEvent(
             id="ispark-1",
@@ -147,7 +151,7 @@ def main() -> int:
             passed_count += 1
         status_str = "GECTI" if row["passed"] else "KALDI"
         print(
-            f"{str(row['scenario']):<18} | "
+            f"{row['scenario']!s:<18} | "
             f"{str(row['exp_count']) + '/' + str(row['act_count']):<10} | "
             f"{','.join(row['exp_cats']):<28} | "
             f"{','.join(row['act_cats']):<28} | "

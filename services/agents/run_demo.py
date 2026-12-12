@@ -10,7 +10,11 @@ from pathlib import Path
 from kentops_agents.contracts import AlertEvent, ServiceTopology
 from kentops_agents.gateway import ModelGateway
 from kentops_agents.orchestrator import Orchestrator
-from kentops_agents.skills import InMemoryTelemetryBackend, PastIncidentStore, RunbookStore
+from kentops_agents.skills import (
+    InMemoryTelemetryBackend,
+    PastIncidentStore,
+    RunbookStore,
+)
 
 
 def main() -> int:

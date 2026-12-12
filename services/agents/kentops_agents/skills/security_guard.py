@@ -13,26 +13,26 @@ import re
 from kentops_agents.contracts import GuardClass
 
 _BLOCKED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\bkubectl\s+delete\b", re.I), "Silme komutu (kubectl delete) tamamen engellidir."),
-    (re.compile(r"\bdrop\s+(table|database|schema)\b", re.I), "Veritabani DROP komutu tamamen engellidir."),
-    (re.compile(r"\btruncate\s+table\b", re.I), "TRUNCATE TABLE komutu tamamen engellidir."),
-    (re.compile(r"\brm\s+-rf\b", re.I), "Yikici dosya silme (rm -rf) tamamen engellidir."),
-    (re.compile(r"\bflushall\b|\bflushdb\b", re.I), "Redis toplu temizleme engellidir."),
-    (re.compile(r"--all-namespaces", re.I), "Tum namespace'leri etkileyen toplu islem engellidir."),
+    (re.compile(r"\bkubectl\s+delete\b", re.IGNORECASE), "Silme komutu (kubectl delete) tamamen engellidir."),
+    (re.compile(r"\bdrop\s+(table|database|schema)\b", re.IGNORECASE), "Veritabani DROP komutu tamamen engellidir."),
+    (re.compile(r"\btruncate\s+table\b", re.IGNORECASE), "TRUNCATE TABLE komutu tamamen engellidir."),
+    (re.compile(r"\brm\s+-rf\b", re.IGNORECASE), "Yikici dosya silme (rm -rf) tamamen engellidir."),
+    (re.compile(r"\bflushall\b|\bflushdb\b", re.IGNORECASE), "Redis toplu temizleme engellidir."),
+    (re.compile(r"--all-namespaces", re.IGNORECASE), "Tum namespace'leri etkileyen toplu islem engellidir."),
     (re.compile(r"\s-A\b"), "Tum namespace'leri etkileyen -A bayragi engellidir."),
 ]
 
 _ALLOWED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"^kubectl\s+(get|describe|logs|top)\b", re.I), "Salt-okunur Kubernetes tanilama komutu."),
-    (re.compile(r"^curl\s+.*(/healthz|/readyz|/metrics)\b", re.I), "Salt-okunur saglik/metrik kontrolu."),
-    (re.compile(r"^openssl\s+s_client\b", re.I), "Salt-okunur TLS sertifika zinciri kontrolu."),
-    (re.compile(r"^pg_stat_activity\b|^SELECT\s+count\(\*\)\s+FROM\s+pg_stat_activity\b", re.I), "Salt-okunur DB havuz sorgusu."),
+    (re.compile(r"^kubectl\s+(get|describe|logs|top)\b", re.IGNORECASE), "Salt-okunur Kubernetes tanilama komutu."),
+    (re.compile(r"^curl\s+.*(/healthz|/readyz|/metrics)\b", re.IGNORECASE), "Salt-okunur saglik/metrik kontrolu."),
+    (re.compile(r"^openssl\s+s_client\b", re.IGNORECASE), "Salt-okunur TLS sertifika zinciri kontrolu."),
+    (re.compile(r"^pg_stat_activity\b|^SELECT\s+count\(\*\)\s+FROM\s+pg_stat_activity\b", re.IGNORECASE), "Salt-okunur DB havuz sorgusu."),
 ]
 
 _APPROVAL_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"^kubectl\s+rollout\s+(undo|restart)\b", re.I), "Deployment degisikligi: operator onayi (veya GitOps PR merge) zorunlu."),
-    (re.compile(r"^kubectl\s+scale\b", re.I), "Olcekleme degisikligi: operator onayi zorunlu."),
-    (re.compile(r"^kubectl\s+apply\b|^kubectl\s+patch\b", re.I), "Konfigurasyon degisikligi: operator onayi zorunlu."),
+    (re.compile(r"^kubectl\s+rollout\s+(undo|restart)\b", re.IGNORECASE), "Deployment degisikligi: operator onayi (veya GitOps PR merge) zorunlu."),
+    (re.compile(r"^kubectl\s+scale\b", re.IGNORECASE), "Olcekleme degisikligi: operator onayi zorunlu."),
+    (re.compile(r"^kubectl\s+apply\b|^kubectl\s+patch\b", re.IGNORECASE), "Konfigurasyon degisikligi: operator onayi zorunlu."),
 ]
 
 

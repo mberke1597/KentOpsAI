@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from kentops_agents.contracts import (
@@ -12,7 +12,11 @@ from kentops_agents.contracts import (
 )
 from kentops_agents.gateway import MockProvider, ModelGateway
 from kentops_agents.orchestrator import Orchestrator
-from kentops_agents.skills import InMemoryTelemetryBackend, PastIncidentStore, RunbookStore
+from kentops_agents.skills import (
+    InMemoryTelemetryBackend,
+    PastIncidentStore,
+    RunbookStore,
+)
 from tests.test_monitoring import FakeProvider
 
 
@@ -54,7 +58,7 @@ def _build_orchestrator(
 def test_correlates_same_service_alerts_and_separates_unrelated() -> None:
     events: list[tuple[str, dict]] = []
     orch = _build_orchestrator(events=events)
-    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=UTC)
 
     alerts = [
         AlertEvent(
@@ -114,7 +118,7 @@ def test_low_confidence_sets_needs_review_and_skips_suggestion() -> None:
     )
     gw = ModelGateway(provider=fake)
     orch = _build_orchestrator(gateway=gw)
-    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=UTC)
     inc = orch.ingest(
         AlertEvent(
             id="a1",
@@ -135,7 +139,7 @@ def test_low_confidence_sets_needs_review_and_skips_suggestion() -> None:
 def test_close_generates_postmortem_and_skill_card_draft_event() -> None:
     events: list[tuple[str, dict]] = []
     orch = _build_orchestrator(events=events)
-    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 12, 14, 30, tzinfo=UTC)
     inc = orch.ingest(
         AlertEvent(
             id="a1",

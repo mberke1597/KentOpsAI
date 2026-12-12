@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from kentops_agents.contracts import GuardClass
-from kentops_agents.skills.security_guard import classify_command, validate_gitops_pr_change
+from kentops_agents.skills.security_guard import (
+    classify_command,
+    validate_gitops_pr_change,
+)
 
 
 def test_classify_command_rules() -> None:

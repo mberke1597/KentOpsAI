@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,14 +14,14 @@ from kentops_agents.skills.redact_pii import redact_pii
 
 def _parse_ts(value: datetime | str) -> datetime:
     if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
 def _ns_to_utc(ns_value: int | str) -> datetime:
     ns = int(ns_value)
-    return datetime.fromtimestamp(ns / 1_000_000_000, tz=timezone.utc)
+    return datetime.fromtimestamp(ns / 1_000_000_000, tz=UTC)
 
 
 class TelemetryBackend(ABC):
@@ -89,7 +89,7 @@ class InMemoryTelemetryBackend(TelemetryBackend):
                 message = str(raw.get("body", ""))
                 trace_id = str(raw.get("traceId", "") or "")
 
-                attr_keys = {k.lower() for k in attrs.keys()}
+                attr_keys = {k.lower() for k in attrs}
                 if "cicd" in service.lower() or "deployment.id" in attr_keys or "deploy" in attr_keys:
                     layer = "change_event"
                 elif service in all_shared_infra:
@@ -161,8 +161,7 @@ class InMemoryTelemetryBackend(TelemetryBackend):
                 grouped[key] = {"service": svc, "message": msg, "timestamp": ts, "count": 1}
             else:
                 grouped[key]["count"] += 1
-                if ts < grouped[key]["timestamp"]:
-                    grouped[key]["timestamp"] = ts
+                grouped[key]["timestamp"] = min(grouped[key]["timestamp"], ts)
 
         ordered = sorted(grouped.values(), key=lambda x: x["timestamp"])[:max_lines]
         items: list[EvidenceItem] = []

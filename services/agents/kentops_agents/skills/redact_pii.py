@@ -38,7 +38,7 @@ _TCKN_PATTERN = re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")
 _PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
     (
         "iban",
-        re.compile(r"\bTR\d{2}(?:\s?\d{4}){5}\s?\d{2}\b", re.I),
+        re.compile(r"\bTR\d{2}(?:\s?\d{4}){5}\s?\d{2}\b", re.IGNORECASE),
         "[REDACTED_IBAN]",
     ),
     (

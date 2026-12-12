@@ -19,3 +19,7 @@ dev = ["pytest>=8.0"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+# data/ and scenarios/ hold JSON fixtures, not Python packages.
+[tool.setuptools.packages.find]
+include = ["kentops_agents*", "stub_agent*"]

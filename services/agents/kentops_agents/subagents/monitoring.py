@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Callable
+from collections.abc import Callable
 
 from kentops_agents.contracts import (
     ChatMessage,
@@ -90,7 +90,7 @@ class MonitoringSubagent:
             data = json.loads(resp.text)
             if isinstance(data, dict) and data.get("root_cause_visible") is True:
                 return True, str(data.get("reason", "Kok neden mevcut katmanda gorundu."))
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - model output is untrusted; any failure means "not visible"
             pass
         return False, "Ek katman kaniti gerekli."
 
@@ -211,8 +211,8 @@ class MonitoringSubagent:
         try:
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict):
-                raise ValueError("JSON object expected")
-        except Exception:
+                raise ValueError("JSON object expected")  # noqa: TRY004 - caught below as a parse failure
+        except Exception:  # noqa: BLE001 - any unparseable model output falls back to manual review
             return RootCauseResult(
                 incident_id=envelope.incident_id,
                 affected_services=list(envelope.services),
