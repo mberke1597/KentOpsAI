@@ -479,8 +479,7 @@ namespace Kentops.Bff.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
+                    b.HasIndex("IdempotencyKey");
 
                     b.HasIndex("IncidentId", "EvidenceId")
                         .IsUnique();

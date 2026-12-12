@@ -366,8 +366,7 @@ namespace Kentops.Bff.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_evidence_items_idempotency_key",
                 table: "evidence_items",
-                column: "idempotency_key",
-                unique: true);
+                column: "idempotency_key");
 
             migrationBuilder.CreateIndex(
                 name: "IX_evidence_items_incident_id_evidence_id",

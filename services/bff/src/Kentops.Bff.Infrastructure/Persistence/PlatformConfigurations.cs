@@ -74,9 +74,10 @@ internal sealed class EvidenceItemConfiguration : IEntityTypeConfiguration<Evide
         b.Property(e => e.Excerpt).IsRequired();
         b.Property(e => e.IdempotencyKey).HasMaxLength(256);
         b.HasOne<Incident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
-        // evidenceId is unique per incident (agent-assigned); a repeated batch is answered from the stored rows.
+        // evidenceId is unique per incident (agent-assigned). All rows of one batch share the idempotency key, so that
+        // index is not unique; a repeated batch is answered from the stored rows.
         b.HasIndex(e => new { e.IncidentId, e.EvidenceId }).IsUnique();
-        b.HasIndex(e => e.IdempotencyKey).IsUnique();
+        b.HasIndex(e => e.IdempotencyKey);
     }
 }
 

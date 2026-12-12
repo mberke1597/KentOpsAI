@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kentops.Bff.Infrastructure.Migrations
 {
     [DbContext(typeof(KentOpsDbContext))]
-    [Migration("20261212183536_DomainModel")]
+    [Migration("20261212183917_DomainModel")]
     partial class DomainModel
     {
         /// <inheritdoc />
@@ -482,8 +482,7 @@ namespace Kentops.Bff.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique();
+                    b.HasIndex("IdempotencyKey");
 
                     b.HasIndex("IncidentId", "EvidenceId")
                         .IsUnique();
