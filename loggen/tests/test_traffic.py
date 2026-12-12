@@ -30,7 +30,7 @@ def test_traffic_naming_and_contract_attrs():
     assert all(r["svc"].startswith("tkm-") for r in recs)
     assert not any("kentops.team" in r["res"] for r in recs)          # dosya modunda eski çıktı
     for r in (enrich(x, ContractCfg()) for x in recs):
-        assert r["res"]["kentops.team"] == "ulasim" and r["res"]["kentops.synthetic"] is True
+        assert r["res"]["kentops.team"] == "traffic" and r["res"]["kentops.synthetic"] is True
         assert r["res"]["deployment.environment"] == "demo"
         assert r["attrs"].get("event.name") or r["sev"] in ("DEBUG", "INFO")
 
@@ -73,7 +73,7 @@ def test_traffic_scenarios_follow(tmp_path):
     assert any("SNMP trap linkDown" in t for t in texts)
     assert sum("controller offline junction" in t for t in texts) >= 10     # aynı anda çok sayıda kavşak
     assert any("SSLHandshakeException" in t for t in texts)
-    assert all(r["res"]["kentops.team"] == "ulasim" for r in s.recs)
+    assert all(r["res"]["kentops.team"] == "traffic" for r in s.recs)
     blob = json.dumps(s.recs, default=str)
     assert "root_cause" not in blob and "INC-I" not in blob
     lines = [json.loads(x) for x in (tmp_path / "l.jsonl").read_text(encoding="utf-8").splitlines()]
