@@ -1,0 +1,43 @@
+// Turkish UI strings for the city map and the dependency graph.
+export const mapText = {
+  title: 'İstanbul haritası',
+  appTitle: (app: string) => `${app} konumları`,
+  note: 'İSPARK otoparkları, metro istasyonları ve trafik kavşakları. Renk, bağlı hizmetin anlık durumunu gösterir.',
+  mapLabel: 'İstanbul haritası: konumlar ve anlık durumları',
+  legendTitle: 'Gösterge',
+  kinds: { park: 'Otopark', station: 'Metro istasyonu', junction: 'Trafik kavşağı' },
+  kindsPlural: { park: 'otopark', station: 'istasyon', junction: 'kavşak' },
+  status: { ok: 'Sağlıklı', warn: 'Dikkat', bad: 'Sorunlu' },
+  cluster: 'Kümelenmiş konumlar (sayı)',
+  affectedTitle: 'Etkilenen konumlar',
+  noneAffected: 'Etkilenen konum yok.',
+  moreAffected: (n: number) => `ve ${n} konum daha`,
+  show: (name: string) => `${name} konumunu haritada göster`,
+  selected: 'Seçili konum',
+  close: 'Kapat',
+  openApp: (app: string) => `${app} sekmesine git`,
+  openIncident: (id: string) => `Olay ${id}`,
+  service: (id: string) => `Hizmet: ${id}`,
+  noIncident: 'Bu konum için açık olay yok.',
+  fallbackTitle: 'Harita verisi bulunamadı',
+  fallbackBody:
+    'Çevrimdışı harita dosyası (istanbul.pmtiles) henüz hazırlanmadı. Konumlar aşağıdaki listede görülebilir. Dosyayı hazırlamak için web/scripts/fetch-map.ps1 betiğini çalıştırın.',
+  loading: 'Harita yükleniyor',
+  attribution: 'Harita verisi: © OpenStreetMap katkıcıları, Protomaps. Konumlar: İBB Açık Veri.',
+  legendHint: 'Haritayı klavyeyle gezmek için odaklayıp ok tuşlarını, yakınlaştırmak için + ve - tuşlarını kullanın.',
+  count: (n: number) => `${n} konum`,
+}
+
+export const graphText = {
+  title: 'Hizmet bağımlılıkları',
+  appTitle: 'Bağımlılık haritası',
+  note: 'Oklar, bir hizmetin kullandığı hizmeti gösterir. Sorunlu hizmet ve ondan etkilenenler vurgulanır.',
+  label: 'Hizmet bağımlılık grafiği',
+  failing: 'Sorunlu hizmet',
+  blast: 'Etkilenen (sorunlu hizmeti kullanıyor)',
+  healthy: 'Sağlıklı',
+  warn: 'Dikkat',
+  empty: 'Gösterilecek bağımlılık yok.',
+  open: (name: string, status: string) => `${name}: ${status}. Uygulama sekmesini aç.`,
+  blastCount: (n: number) => `${n} hizmet etkileniyor`,
+}
