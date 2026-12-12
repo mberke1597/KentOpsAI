@@ -32,12 +32,17 @@ public sealed class IncidentService(
 {
     private const int MaxIdempotencyKeyLength = 200;
 
-    public async Task<IReadOnlyList<IncidentDto>> ListAsync(IncidentStatus? status, CancellationToken cancellationToken)
+    /// <summary>Lists incidents newest first. <paramref name="since"/> keeps incidents updated at or after that time.</summary>
+    public async Task<IReadOnlyList<IncidentDto>> ListAsync(IncidentStatus? status, DateTimeOffset? since, CancellationToken cancellationToken)
     {
         var query = db.Incidents.AsNoTracking().Include(i => i.Links).AsQueryable();
         if (status is not null)
         {
             query = query.Where(i => i.Status == status.Value);
+        }
+        if (since is not null)
+        {
+            query = query.Where(i => i.UpdatedAt >= since.Value);
         }
 
         var incidents = await query
@@ -224,6 +229,86 @@ public sealed class IncidentService(
             return ToDto(current);
         }
 
+        return ToDto(incident);
+    }
+
+    /// <summary>Incident state and linked alert ids (never raw evidence). 404 for an unknown id.</summary>
+    public async Task<IncidentDto> GetAsync(Guid incidentId, CancellationToken cancellationToken)
+    {
+        var incident = await db.Incidents.AsNoTracking().Include(i => i.Links)
+            .FirstOrDefaultAsync(i => i.Id == incidentId, cancellationToken)
+            ?? throw ApiException.NotFound("Incident");
+        return ToDto(incident);
+    }
+
+    /// <summary>
+    /// Changes status, severity and/or title. A status change must pass <see cref="IncidentStatusRules.CanTransition"/>
+    /// (422 otherwise). The first move to resolved sets ResolvedAt and publishes incident.resolved; any other real change
+    /// publishes incident.updated. A request that changes nothing returns 200 and publishes nothing.
+    /// </summary>
+    public async Task<IncidentDto> PatchAsync(Guid incidentId, PatchIncidentRequest request, CancellationToken cancellationToken)
+    {
+        var errors = new ErrorBag();
+        if (request.Status is null && request.Severity is null && request.Title is null)
+        {
+            errors.Add("body", "at least one of status, severity or title is required.");
+        }
+        if (request.Title is not null && string.IsNullOrWhiteSpace(request.Title))
+        {
+            errors.Add("title", "title must not be empty.");
+        }
+        FieldChecks.ThrowIfInvalid(errors);
+
+        var incident = await db.Incidents.Include(i => i.Links)
+            .FirstOrDefaultAsync(i => i.Id == incidentId, cancellationToken)
+            ?? throw ApiException.NotFound("Incident");
+
+        if (request.Status is { } target && !IncidentStatusRules.CanTransition(incident.Status, target))
+        {
+            throw ApiException.Unprocessable(
+                "Invalid status transition",
+                $"status cannot move from {incident.Status.ToString().ToLowerInvariant()} to {target.ToString().ToLowerInvariant()}.");
+        }
+
+        var changed = false;
+        var resolvedNow = false;
+        if (request.Status is { } newStatus && newStatus != incident.Status)
+        {
+            incident.Status = newStatus;
+            changed = true;
+            if (newStatus == IncidentStatus.Resolved)
+            {
+                resolvedNow = true;
+            }
+        }
+        if (request.Severity is { } newSeverity && newSeverity != incident.Severity)
+        {
+            incident.Severity = newSeverity;
+            changed = true;
+        }
+        if (request.Title is not null && request.Title.Trim() != incident.Title)
+        {
+            incident.Title = request.Title.Trim();
+            changed = true;
+        }
+        if (!changed)
+        {
+            return ToDto(incident);
+        }
+
+        var now = clock.GetUtcNow();
+        if (resolvedNow)
+        {
+            incident.ResolvedAt = now;
+        }
+        incident.Touch(now);
+        db.Outbox.Add(OutboxMessageFactory.Create(
+            StreamNames.IncidentsEvents,
+            StreamSchemas.IncidentEvent,
+            resolvedNow ? StreamSchemas.IncidentResolved : StreamSchemas.IncidentUpdated,
+            IncidentEventV1.From(incident),
+            now));
+        await db.SaveChangesAsync(cancellationToken);
         return ToDto(incident);
     }
 

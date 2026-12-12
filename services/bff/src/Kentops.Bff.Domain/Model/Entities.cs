@@ -46,6 +46,12 @@ public sealed class Incident
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>Set once, when the status first becomes resolved.</summary>
+    public DateTimeOffset? ResolvedAt { get; set; }
+
+    /// <summary>First operator action on the incident (KPI: time to first operator action). Set by the /bff surface.</summary>
+    public DateTimeOffset? FirstOperatorActionAt { get; set; }
+
     public List<IncidentAlert> Links { get; set; } = new();
     public List<Analysis> Analyses { get; set; } = new();
 

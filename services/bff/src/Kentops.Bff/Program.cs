@@ -8,6 +8,7 @@ using Kentops.Bff.Infrastructure.Persistence;
 using Kentops.Bff.Infrastructure.Redis;
 using Kentops.Bff.Observability;
 using Kentops.Bff.Services;
+using Kentops.Bff.Webhooks;
 using Kentops.Bff.Workers;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Json;
@@ -21,12 +22,17 @@ if (args.Contains(MigrationRunner.Flag, StringComparer.Ordinal))
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<InternalOptions>(builder.Configuration.GetSection(InternalOptions.SectionName));
+builder.Services.Configure<TopologyOptions>(builder.Configuration.GetSection(TopologyOptions.SectionName));
 builder.Services.AddKentOpsPersistence(builder.Configuration);
 builder.Services.AddKentOpsRedis(builder.Configuration);
+builder.Services.AddHostedService<TopologySeeder>();
 
 builder.Services.AddScoped<AlertIngestService>();
 builder.Services.AddScoped<IncidentService>();
+builder.Services.AddScoped<IncidentArtifactService>();
+builder.Services.AddScoped<OpsRecordService>();
 builder.Services.AddScoped<BffQueries>();
+builder.Services.AddKentOpsWebhooks(builder.Configuration);
 // Always registered so tests can drain deterministically; hosted only when Workers:Enabled is true.
 builder.Services.AddSingleton<OutboxPublisher>();
 builder.Services.AddSingleton<IncidentCreationGate>();
@@ -56,6 +62,7 @@ var app = builder.Build();
 
 // Outermost: sees the final status code, including errors turned into problem responses.
 app.UseMiddleware<InternalAuditMiddleware>();
+app.UseMiddleware<EvidenceBodyLimitMiddleware>();
 app.UseExceptionHandler();
 app.UseHttpMetrics();
 
@@ -65,7 +72,9 @@ app.MapHealthChecks("/readyz").ExcludeFromDescription();
 app.MapMetrics().ExcludeFromDescription();
 
 app.MapInternalEndpoints();
+app.MapWebhookEndpoints();
 app.MapBffEndpoints();
+app.MapIncidentReadEndpoints();
 app.MapHub<OpsHub>(OpsHub.Route);
 
 app.Run();

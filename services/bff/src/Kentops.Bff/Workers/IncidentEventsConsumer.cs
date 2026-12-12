@@ -9,13 +9,15 @@ namespace Kentops.Bff.Workers;
 
 /// <summary>
 /// Consumes incidents.events (consumer group "bff-hub") and forwards every envelope to SignalR clients as
-/// "incidentEvent", then XACKs. Uses its own multiplexer so BLOCK reads do not stall the publisher connection.
-/// Redis outages are survived with exponential backoff (1 s up to 30 s) and a reconnect.
+/// "incidentEvent", then sends the v1 typed method to its groups and the debounced resourceChanged hints (see
+/// <see cref="IncidentHubRouting"/>), then XACKs. Uses its own multiplexer so BLOCK reads do not stall the publisher
+/// connection. Redis outages are survived with exponential backoff (1 s up to 30 s) and a reconnect.
 /// </summary>
 public sealed class IncidentEventsConsumer(
     IHubContext<OpsHub> hub,
     IConfiguration configuration,
-    ILogger<IncidentEventsConsumer> logger) : BackgroundService
+    ILogger<IncidentEventsConsumer> logger,
+    TimeProvider clock) : BackgroundService
 {
     public const string GroupName = "bff-hub";
     private const int BatchSize = 50;
@@ -24,6 +26,7 @@ public sealed class IncidentEventsConsumer(
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
     private readonly string _consumerName = Environment.MachineName;
+    private readonly ResourceChangeDebouncer _resourceDebouncer = new(clock);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -54,6 +57,9 @@ public sealed class IncidentEventsConsumer(
                     {
                         await ForwardAsync(db, entry.Id, entry.Data, stoppingToken);
                     }
+
+                    // Held resourceChanged hints are sent once their window has passed, even when no new event arrives.
+                    await EmitResourceChangesAsync(_resourceDebouncer.Flush(), null, stoppingToken);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -125,7 +131,24 @@ public sealed class IncidentEventsConsumer(
         }
 
         await hub.Clients.All.SendAsync(OpsHub.IncidentEventMethod, envelope, cancellationToken);
+
+        var plan = IncidentHubRouting.Plan(envelope);
+        if (plan.TypedMethod is not null && plan.Groups.Count > 0)
+        {
+            await hub.Clients.Groups(plan.Groups).SendAsync(plan.TypedMethod, envelope, cancellationToken);
+        }
+        await EmitResourceChangesAsync(_resourceDebouncer.Notify(plan.Resources), plan.EventType, cancellationToken);
+
         await db.StreamAcknowledgeAsync(StreamNames.IncidentsEvents, GroupName, id);
+    }
+
+    private async Task EmitResourceChangesAsync(IReadOnlyList<string> resources, string? reason, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var resource in resources)
+        {
+            await hub.Clients.All.SendAsync(OpsHub.ResourceChangedMethod, OpsEventEnvelope.Create(resource, reason, now), cancellationToken);
+        }
     }
 
     /// <summary>Parses XREADGROUP replies: [[stream, [[id, [field, value, ...]], ...]], ...] or nil on timeout.</summary>
