@@ -58,7 +58,7 @@ tags:
   - { name: chat, description: Operator chat with the AI. }
 paths:
   /bff/overview:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [overview]
       operationId: getOverview
@@ -67,7 +67,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } }
   /bff/summary:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [overview]
       operationId: getExecutiveSummary
@@ -75,7 +75,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ExecutiveSummary' } } } }
   /bff/services:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: listServices
@@ -87,7 +87,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ServiceOverview' } } } } }
   /bff/services/topology:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: getTopology
@@ -95,7 +95,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Topology' } } } }
   /bff/services/{id}:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: getService
@@ -105,7 +105,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceDetail' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/teams:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [services]
       operationId: listTeams
@@ -123,10 +123,10 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/IncidentStatus' }
-        - { name: team, in: query, required: false, schema: { type: string }, description: 'v1 filter (planned).' }
-        - { name: service, in: query, required: false, schema: { type: string }, description: 'v1 filter (planned).' }
-        - { name: severity, in: query, required: false, schema: { $ref: '#/components/schemas/Severity' }, description: 'v1 filter (planned).' }
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: 'v1 (planned).' }
+        - { name: team, in: query, required: false, schema: { type: string }, description: 'v1 filter.' }
+        - { name: service, in: query, required: false, schema: { type: string }, description: 'v1 filter.' }
+        - { name: severity, in: query, required: false, schema: { $ref: '#/components/schemas/Severity' }, description: 'v1 filter.' }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: 'v1.' }
       responses:
         '200':
           description: OK
@@ -146,7 +146,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/IncidentDetail' } } } }
         '404': { description: Unknown incident. }
   /bff/incidents/{id}/timeline:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [incidents]
       operationId: getIncidentTimeline
@@ -155,7 +155,7 @@ paths:
         '200': { description: Oldest first., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TimelineEntry' } } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/incidents/{id}/evidence:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [incidents]
       operationId: getIncidentEvidence
@@ -164,7 +164,7 @@ paths:
         '200': { description: Masked evidence., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EvidenceItem' } } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/incidents/{id}/suggestions:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [incidents]
       operationId: getIncidentSuggestions
@@ -173,7 +173,7 @@ paths:
         '200': { description: Latest suggestion, content: { application/json: { schema: { $ref: '#/components/schemas/Suggestion' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/incidents/{id}/feedback:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [incidents]
       operationId: postIncidentFeedback
@@ -186,7 +186,7 @@ paths:
         '204': { description: Stored. }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/alerts/{fingerprint}/incident:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [incidents]
       operationId: resolveAlertIncident
@@ -196,7 +196,7 @@ paths:
         '200': { description: Found., content: { application/json: { schema: { $ref: '#/components/schemas/AlertIncidentRef' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /bff/fix-prs:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: listFixPrs
@@ -208,7 +208,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FixPr' } } } } }
   /bff/skill-cards:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: listSkillCards
@@ -220,7 +220,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SkillCardSummary' } } } } }
   /bff/skill-cards/{id}:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: getSkillCard
@@ -240,7 +240,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Card is not a draft. }
   /bff/skill-cards/{id}/approve:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [ai]
       operationId: approveSkillCard
@@ -250,7 +250,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Illegal transition. }
   /bff/skill-cards/{id}/reject:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [ai]
       operationId: rejectSkillCard
@@ -259,7 +259,7 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCardDetail' } } } }
         '409': { description: Illegal transition. }
   /bff/agents:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [ai]
       operationId: listAgents
@@ -267,7 +267,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AgentStatus' } } } } }
   /bff/stats/kpis:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getKpis
@@ -276,7 +276,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Kpis' } } } }
   /bff/stats/alarms:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getAlarmStats
@@ -285,7 +285,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AlarmStats' } } } }
   /bff/stats/ai-usage:
-    x-status: planned
+    x-status: implemented
     get:
       tags: [stats]
       operationId: getAiUsage
@@ -294,7 +294,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiUsage' } } } }
   /bff/chat/sessions:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [chat]
       operationId: createChatSession
@@ -304,7 +304,7 @@ paths:
       responses:
         '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/ChatSession' } } } }
   /bff/chat/sessions/{id}/messages:
-    x-status: planned
+    x-status: implemented
     post:
       tags: [chat]
       operationId: postChatMessage

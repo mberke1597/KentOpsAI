@@ -57,7 +57,10 @@ internal sealed class IncidentConfiguration : IEntityTypeConfiguration<Incident>
         b.Property(i => i.Services).HasConversion(ColumnConverters.Json<List<string>>()).HasColumnType("jsonb").IsRequired();
         b.Property(i => i.Correlation).HasConversion(ColumnConverters.Json<Correlation?>()).HasColumnType("jsonb");
         b.HasIndex(i => i.CreatedAt);
+        b.HasIndex(i => i.UpdatedAt);
         b.HasIndex(i => i.Status);
+        // Unique: a repeated create with the same key resolves to the existing row (NULLs are allowed repeatedly).
+        b.HasIndex(i => i.DedupeKey).IsUnique();
         b.Ignore(i => i.AlertIds);
     }
 }
@@ -86,6 +89,23 @@ internal sealed class AnalysisConfiguration : IEntityTypeConfiguration<Analysis>
         b.Property(a => a.Model).IsRequired();
         b.HasOne(a => a.Incident).WithMany(i => i.Analyses).HasForeignKey(a => a.IncidentId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(a => new { a.IncidentId, a.CreatedAt });
+    }
+}
+
+internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> b)
+    {
+        b.ToTable("outbox_messages");
+        // Seq is the key (identity): it orders the drain and EF generates it on InMemory too.
+        b.HasKey(m => m.Seq);
+        b.HasIndex(m => m.Id).IsUnique();
+        b.Property(m => m.Stream).IsRequired();
+        b.Property(m => m.Schema).IsRequired();
+        b.Property(m => m.Type).IsRequired();
+        b.Property(m => m.Payload).IsRequired();
+        // Partial index for the drain query (unpublished rows in Seq order).
+        b.HasIndex(m => m.Seq).HasFilter("published_at IS NULL").HasDatabaseName("ix_outbox_messages_unpublished");
     }
 }
 

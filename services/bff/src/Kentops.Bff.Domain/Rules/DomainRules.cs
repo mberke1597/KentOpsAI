@@ -22,6 +22,33 @@ public static class SeverityRules
     }
 }
 
+/// <summary>
+/// Incident status transitions (PATCH /internal/incidents/{id}). The lifecycle moves forward only:
+/// open -> analyzing -> mitigating -> resolved, and open may jump straight to mitigating or resolved. A status never goes
+/// back, and resolved is terminal. Setting the current status again is allowed and changes nothing.
+/// </summary>
+public static class IncidentStatusRules
+{
+    /// <summary>True when an incident may move from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public static bool CanTransition(IncidentStatus from, IncidentStatus to)
+    {
+        if (from == to)
+        {
+            return true;
+        }
+        return from != IncidentStatus.Resolved && Rank(to) > Rank(from);
+    }
+
+    private static int Rank(IncidentStatus status) => status switch
+    {
+        IncidentStatus.Open => 0,
+        IncidentStatus.Analyzing => 1,
+        IncidentStatus.Mitigating => 2,
+        IncidentStatus.Resolved => 3,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+    };
+}
+
 public static class AnalysisRules
 {
     /// <summary>Confidence must be a finite number in the closed range 0..1.</summary>

@@ -65,7 +65,7 @@ paths:
                   - { accepted: 3 }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/webhooks/gitea:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: receiveGiteaWebhook
       summary: Gitea pull request webhook (opened, merged, closed).
@@ -77,7 +77,7 @@ paths:
         '202': { description: Accepted. }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/webhooks/argocd:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: receiveArgoCdWebhook
       summary: Argo CD notifications (on-deployed, on-sync-succeeded, on-health-degraded).
@@ -89,7 +89,7 @@ paths:
         '202': { description: Accepted. }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/deployments:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: createDeployment
       summary: Manual deployment event (chaos fallback, agents).
@@ -138,7 +138,7 @@ paths:
               schema: { $ref: '#/components/schemas/Incident' }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/incidents/{id}:
-    x-status: planned
+    x-status: implemented
     get:
       operationId: getIncident
       summary: Incident state and linked alert ids (never raw evidence).
@@ -186,7 +186,7 @@ paths:
               schema: { $ref: '#/components/schemas/Incident' }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/evidence:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: addIncidentEvidence
       summary: Store masked evidence items (monitoring agent). Excerpts MUST already be PII-masked.
@@ -222,7 +222,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/suggestions:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: addIncidentSuggestions
       summary: Store suggestions (suggestion agent). Publishes `suggestion.ready`.
@@ -234,7 +234,7 @@ paths:
         '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/Suggestion' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/fix-prs:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: registerFixPr
       summary: Register a fix PR the suggestion agent opened in Gitea. Publishes `fixpr.opened`.
@@ -246,7 +246,7 @@ paths:
         '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/FixPr' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/postmortem:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: addPostmortem
       summary: Store the postmortem draft (Markdown).
@@ -258,7 +258,7 @@ paths:
         '201': { description: Created. }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/skill-cards:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: createSkillCardDraft
       summary: Store a skill card draft. `status` MUST be `draft`; approval is a human action in the BFF. Publishes `skillcard.drafted`.
@@ -269,7 +269,7 @@ paths:
         '201': { description: Created., content: { application/json: { schema: { $ref: 'skill-card.schema.json' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/chat/{sessionId}/messages:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: postChatAnswer
       summary: AI answer for an operator chat session. Publishes `chat.message`.
@@ -281,7 +281,7 @@ paths:
         '201': { description: Created. }
         '404': { $ref: '#/components/responses/NotFound' }
   /internal/agent-runs:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: recordAgentRun
       summary: Agent run record (steps, duration, tool calls). Token and GPU counts come from the gateway, not from here.
@@ -291,7 +291,7 @@ paths:
       responses:
         '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/AgentRun' } } } }
   /internal/knowledge/reindex:
-    x-status: planned
+    x-status: implemented
     post:
       operationId: reindexKnowledge
       summary: Chunk and embed `docs/knowledge/**` (runbooks, alert rules, postmortems) via the model gateway `/v1/embed`. Seed job.

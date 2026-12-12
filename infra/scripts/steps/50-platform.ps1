@@ -74,6 +74,29 @@ Ensure-Secret -Namespace kentops -Name bff-internal-token -Keys TOKEN
 Copy-Secret -Name bff-internal-token -From kentops -To kentops-ai
 Copy-Secret -Name redis-credentials -From kentops -To kentops-ai
 Copy-Secret -Name postgres-credentials -From data -To kentops -Keys KENTOPS_BFF_PASSWORD   # BFF connects as kentops_bff
+Ensure-Secret -Namespace kentops -Name bff-webhook-secrets -Keys GITEA_SECRET, ARGO_SECRET   # Gitea / Argo CD webhook shared secrets
+
+# ConfigMaps for the BFF: embedding dimension (copied from namespace data, single source of truth) and topology.yaml.
+Write-Step 'platform: bff configmaps'
+$embJson = Invoke-Kubectl @('get', 'configmap', 'kentops-embedding', '-n', 'data', '-o', 'json')
+$emb = ($embJson -join "`n") | ConvertFrom-Json
+$embTmp = Join-Path $env:TEMP ("kentops-emb-" + [guid]::NewGuid().ToString('N') + '.yaml')
+try {
+    Set-Content -Path $embTmp -Encoding ascii -Value @(
+        'apiVersion: v1', 'kind: ConfigMap', 'metadata:', '  name: kentops-embedding', '  namespace: kentops',
+        '  labels:', '    app.kubernetes.io/part-of: kentops', 'data:',
+        "  EMBED_DIM: `"$($emb.data.EMBED_DIM)`"", "  EMBED_MODEL: `"$($emb.data.EMBED_MODEL)`"")
+    Invoke-Kubectl @('apply', '-f', $embTmp) | Out-Null
+}
+finally { Remove-Item -Path $embTmp -Force -ErrorAction SilentlyContinue }
+$topoYaml = Invoke-Kubectl @('create', 'configmap', 'kentops-topology', '-n', 'kentops',
+    "--from-file=topology.yaml=$(Join-Path $script:RepoRoot 'contracts	opology.yaml')", '--dry-run=client', '-o', 'yaml')
+$topoTmp = Join-Path $env:TEMP ("kentops-topo-" + [guid]::NewGuid().ToString('N') + '.yaml')
+try {
+    Set-Content -Path $topoTmp -Value ($topoYaml -join "`n") -Encoding utf8
+    Invoke-Kubectl @('apply', '-f', $topoTmp) | Out-Null
+}
+finally { Remove-Item -Path $topoTmp -Force -ErrorAction SilentlyContinue }
 
 # 3. Alert rules: re-apply the prometheus release so the demo-city rule group is loaded.
 if (-not $SkipRules) {
@@ -126,6 +149,12 @@ Wait-Rollout -Namespace kentops -Kind deployment -Name bff -TimeoutSec 180
 Wait-Rollout -Namespace kentops -Kind deployment -Name web -TimeoutSec 180
 Wait-Rollout -Namespace kentops-ai -Kind deployment -Name agents -TimeoutSec 180
 Wait-Rollout -Namespace demo-city -Kind deployment -Name odeme-api -TimeoutSec 180
+
+# Knowledge base seed: chunk docs/knowledge (baked into the BFF image) and embed through model-gateway. Idempotent.
+Write-Step 'platform: knowledge reindex'
+$r = Invoke-NativeCapture -Exe 'kubectl' -Arguments @('--context', 'docker-desktop', '-n', 'kentops', 'exec', 'deploy/bff', '--', 'dotnet', 'Kentops.Bff.dll', '--reindex')
+$r.Output | Select-Object -Last 5 | ForEach-Object { Write-Info $_ }
+if ($r.ExitCode -ne 0) { Write-Info 'knowledge reindex failed (models pulled? run again after pull-models.ps1)' }
 
 Write-Info 'UI: http://kentops.localhost   stub app: http://odeme.localhost   Grafana: http://grafana.localhost'
 Write-Info 'Next: infra\scripts\e2e-smoke.ps1'

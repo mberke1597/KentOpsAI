@@ -5,6 +5,8 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+# public/map/istanbul.pmtiles (offline basemap, ~36 MB, not in git) is copied into dist/map by Vite when present:
+# run web/scripts/fetch-map.ps1 (or .sh) before building the image. Without it the map shows a Turkish fallback.
 COPY . .
 RUN npm run build
 

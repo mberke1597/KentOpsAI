@@ -25,8 +25,9 @@ public sealed record NormalizedAlert(
 /// Stores Alertmanager alerts and publishes alert.firing / alert.resolved to alerts.in.
 /// Dedupe key: (fingerprint, startsAt). A repeated firing alert is not stored or published again.
 /// A resolved alert updates the stored row and is published with the same alertId.
+/// Events go through the outbox (same SaveChanges as the alert rows), see OutboxPublisher.
 /// </summary>
-public sealed class AlertIngestService(KentOpsDbContext db, IStreamPublisher publisher, TimeProvider clock)
+public sealed class AlertIngestService(KentOpsDbContext db, TimeProvider clock)
 {
     private static readonly string[] SeverityValues = ["info", "warning", "critical"];
 
@@ -117,12 +118,11 @@ public sealed class AlertIngestService(KentOpsDbContext db, IStreamPublisher pub
             return;
         }
 
-        await db.SaveChangesAsync(cancellationToken);
-
         foreach (var (alert, type) in events)
         {
-            await publisher.PublishAsync(StreamNames.AlertsIn, StreamSchemas.Alert, type, AlertV1.From(alert), cancellationToken);
+            db.Outbox.Add(OutboxMessageFactory.Create(StreamNames.AlertsIn, StreamSchemas.Alert, type, AlertV1.From(alert), now));
         }
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static Alert NewAlert(NormalizedAlert incoming, DateTimeOffset startsAt, DateTimeOffset now) => new()
