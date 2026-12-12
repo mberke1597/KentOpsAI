@@ -17,4 +17,9 @@ describe('removed Ödeme application', () => {
   it('lowers the open incident count by what it hides', () => {
     expect(keptOverview(overview).openIncidents).toBe(keptIncidents(overview.activeIncidents).length)
   })
+
+  it('does not stay red because of a team that also owns removed services', () => {
+    const team = { id: 'odeme', displayName: 'Ödeme Ekibi', status: 'bad' as const, openIncidents: 1, serviceIds: ['odeme-api', 'ispark-payment-service'] }
+    expect(keptOverview({ ...overview, cityStatus: 'bad', activeIncidents: [], teams: [team] }).cityStatus).toBe('ok')
+  })
 })
