@@ -2,12 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Theme } from '@astryxdesign/core/theme'
+import { LinkProvider } from '@astryxdesign/core/Link'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import trTR from '@astryxdesign/core/locales/tr-TR.generated.js'
-import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 import './index.css'
 import App from './App.tsx'
+import { ThemeModeProvider } from './components/theme-mode'
+import { RouterLink } from './router-link'
 
 if (import.meta.env.DEV) {
   // StyleX dev CSS + HMR runtime from @stylexjs/unplugin.
@@ -24,16 +25,28 @@ const queryClient = new QueryClient({
   },
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Theme theme={neutralTheme} mode="system">
-        <InternationalizationProvider locale="tr-TR" messages={{ 'tr-TR': trTR }}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </InternationalizationProvider>
-      </Theme>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+// `npm run dev` serves /bff from MSW mocks; `npm run dev:bff` talks to the real BFF (vite proxy).
+async function enableMocks() {
+  if (import.meta.env.DEV && import.meta.env.MODE !== 'bff') {
+    const { startMocks } = await import('./mocks/browser')
+    await startMocks()
+  }
+}
+
+void enableMocks().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ThemeModeProvider>
+          <InternationalizationProvider locale="tr-TR" messages={{ 'tr-TR': trTR }}>
+            <BrowserRouter>
+              <LinkProvider component={RouterLink}>
+                <App />
+              </LinkProvider>
+            </BrowserRouter>
+          </InternationalizationProvider>
+        </ThemeModeProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+})
