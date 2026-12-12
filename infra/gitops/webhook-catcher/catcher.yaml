@@ -1,0 +1,95 @@
+# Debug tool, NOT part of the default install: an in-cluster request catcher that prints every request (method, path, selected
+# headers, body) to its log. Use it to see what Gitea and Argo CD notifications send before the BFF endpoints exist:
+#   kubectl --context docker-desktop apply -f infra/gitops/webhook-catcher/catcher.yaml
+#   .\infra\scripts\gitea-webhooks.ps1 -BffUrl http://webhook-catcher.gitops.svc:8080
+#   kubectl --context docker-desktop -n gitops logs deploy/webhook-catcher -f
+# Remove it again with: kubectl --context docker-desktop delete -f infra/gitops/webhook-catcher/catcher.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webhook-catcher-src
+  namespace: gitops
+data:
+  catcher.py: |
+    import hashlib, hmac, json, os, sys
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    SECRET = os.environ.get("WEBHOOK_SECRET", "").encode()
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            sig = self.headers.get("X-Gitea-Signature", "")
+            ok = ""
+            if sig and SECRET:
+                ok = " hmac=" + ("valid" if hmac.compare_digest(sig, hmac.new(SECRET, body, hashlib.sha256).hexdigest()) else "INVALID")
+            elif self.headers.get("X-KentOps-Webhook-Secret") is not None and SECRET:
+                ok = " secret-header=" + ("valid" if self.headers["X-KentOps-Webhook-Secret"].encode() == SECRET else "INVALID")
+            print("REQUEST", self.command, self.path, "event=" + self.headers.get("X-Gitea-Event", "-") + ok, flush=True)
+            print("BODY", body.decode("utf-8", "replace")[:3000], flush=True)
+            self.send_response(202); self.end_headers()
+        def log_message(self, *a): pass
+    HTTPServer(("0.0.0.0", 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-catcher
+  namespace: gitops
+  labels:
+    app.kubernetes.io/name: webhook-catcher
+    app.kubernetes.io/part-of: kentops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webhook-catcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: webhook-catcher
+        app.kubernetes.io/part-of: kentops
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: catcher
+          image: kentops/stub-agent:dev          # any local Python 3.12 image works
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/src/catcher.py"]
+          env:
+            - name: WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-webhook-secret
+                  key: SECRET
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: src
+              mountPath: /src
+      volumes:
+        - name: src
+          configMap:
+            name: webhook-catcher-src
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-catcher
+  namespace: gitops
+spec:
+  selector:
+    app.kubernetes.io/name: webhook-catcher
+  ports:
+    - port: 8080
+      targetPort: 8080
