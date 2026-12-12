@@ -22,8 +22,8 @@ Attributes: `event.name` (e.g. `db.pool.exhausted`), `error.type`, `http.route`,
 `db.system`, `kentops.request_id`. Only fake PII values may appear in logs.
 
 Loki index labels (only these): `service_name`, `service_namespace`, `kentops_team`. Everything else is structured
-metadata. Loki derives `detected_level` from `SeverityText`; query it as `detected_level` (there is no `level` label).
-Example LogQL: `{service_name="odeme-api"} | detected_level="error"`.
+metadata. Loki derives `detected_level` from `SeverityText` and stores it UPPERCASE (`ERROR`, `WARN`, `INFO`); match it case-insensitively (there is no `level` label).
+Example LogQL: `{service_name="odeme-api"} | detected_level=~"(?i)error"`.
 
 ## Metrics
 
