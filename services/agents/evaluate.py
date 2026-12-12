@@ -200,7 +200,7 @@ def main() -> int:
     provider_label = os.getenv("KENTOPS_LLM_PROVIDER", "mock").lower()
     scenario_files = sorted((base_dir / "scenarios").glob("*.json"))
 
-    print(f"Degerlendirme Modu: {provider_label} (Not: mock modu yalnizca boru hattini dogrular)")
+    print(f"Degerlendirme Modu: {provider_label}")
     print(f"{'Senaryo':<18} | {'Olay (B/G)':<10} | {'Beklenen':<28} | {'Gercek':<28} | {'Durum':<6} | {'Sure(ms)'}")
     print("-" * 112)
 

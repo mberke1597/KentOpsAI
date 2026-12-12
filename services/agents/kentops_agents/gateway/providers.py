@@ -74,7 +74,7 @@ class OllamaProvider(LLMProvider):
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": False,
             "keep_alive": self.keep_alive,
-            "options": {"num_predict": max_tokens, "temperature": 0.1},
+            "options": {"num_predict": max_tokens, "temperature": 0.05, "seed": 42},
         }
         if json_mode:
             payload["format"] = "json"
@@ -148,7 +148,7 @@ class GatewayHttpProvider(LLMProvider):
             "task": task,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "maxTokens": max_tokens,
-            "temperature": 0.1,
+            "temperature": 0.05,
         }
         if json_mode:
             payload["format"] = "json"

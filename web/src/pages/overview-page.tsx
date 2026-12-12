@@ -1,6 +1,7 @@
 import { Heading } from '@astryxdesign/core/Heading'
 import { VStack } from '@astryxdesign/core/VStack'
 import { dash } from '../i18n/dash'
+import { MapPanel } from '../map/map-panel'
 import { ExecutiveSummaryPanel } from './overview/executive-summary'
 import { AppCardGroups, SummaryTiles } from './overview/app-cards'
 import { AgentsPanel, AlarmPanels, IncidentsAndFixes, KnowledgeAndWeekly } from './overview/sections'
@@ -14,6 +15,7 @@ export function OverviewPage() {
       <ExecutiveSummaryPanel />
       <SummaryTiles />
       <AppCardGroups />
+      <MapPanel />
       <IncidentsAndFixes />
       <AgentsPanel />
       <AlarmPanels />
