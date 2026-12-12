@@ -8,10 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kentops.Bff.Services;
 
-/// <summary>Incident commands used by the monitoring agent (/internal/incidents). Every write publishes to incidents.events.</summary>
+/// <summary>
+/// Incident commands used by the monitoring agent (/internal/incidents). Every write enqueues an incidents.events
+/// outbox row in the same SaveChanges as the domain change; OutboxPublisher delivers it to Redis.
+/// </summary>
 public sealed class IncidentService(
     KentOpsDbContext db,
-    IStreamPublisher publisher,
     IIncidentNumberSource numbers,
     TimeProvider clock)
 {
@@ -96,14 +98,13 @@ public sealed class IncidentService(
         }
 
         db.Incidents.Add(incident);
-        await db.SaveChangesAsync(cancellationToken);
-
-        await publisher.PublishAsync(
+        db.Outbox.Add(OutboxMessageFactory.Create(
             StreamNames.IncidentsEvents,
             StreamSchemas.IncidentEvent,
             StreamSchemas.IncidentCreated,
             IncidentEventV1.From(incident),
-            cancellationToken);
+            now));
+        await db.SaveChangesAsync(cancellationToken);
 
         return ToDto(incident);
     }
@@ -129,15 +130,15 @@ public sealed class IncidentService(
         {
             incident.Links.Add(new IncidentAlert { IncidentId = incident.Id, AlertId = alertId });
         }
-        incident.Touch(clock.GetUtcNow());
-        await db.SaveChangesAsync(cancellationToken);
-
-        await publisher.PublishAsync(
+        var now = clock.GetUtcNow();
+        incident.Touch(now);
+        db.Outbox.Add(OutboxMessageFactory.Create(
             StreamNames.IncidentsEvents,
             StreamSchemas.IncidentEvent,
             StreamSchemas.IncidentUpdated,
             IncidentEventV1.From(incident),
-            cancellationToken);
+            now));
+        await db.SaveChangesAsync(cancellationToken);
 
         return ToDto(incident);
     }
@@ -195,14 +196,13 @@ public sealed class IncidentService(
         db.Analyses.Add(analysis);
         incident.Status = IncidentStatus.Analyzing;
         incident.Touch(now);
-        await db.SaveChangesAsync(cancellationToken);
-
-        await publisher.PublishAsync(
+        db.Outbox.Add(OutboxMessageFactory.Create(
             StreamNames.IncidentsEvents,
             StreamSchemas.IncidentEvent,
             StreamSchemas.AnalysisReady,
             IncidentEventV1.From(incident, analysis),
-            cancellationToken);
+            now));
+        await db.SaveChangesAsync(cancellationToken);
 
         return ToDto(analysis);
     }

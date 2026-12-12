@@ -17,6 +17,7 @@ public sealed class KentOpsDbContext(DbContextOptions<KentOpsDbContext> options)
     public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
     public DbSet<Analysis> Analyses => Set<Analysis>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -89,6 +89,23 @@ internal sealed class AnalysisConfiguration : IEntityTypeConfiguration<Analysis>
     }
 }
 
+internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> b)
+    {
+        b.ToTable("outbox_messages");
+        // Seq is the key (identity): it orders the drain and EF generates it on InMemory too.
+        b.HasKey(m => m.Seq);
+        b.HasIndex(m => m.Id).IsUnique();
+        b.Property(m => m.Stream).IsRequired();
+        b.Property(m => m.Schema).IsRequired();
+        b.Property(m => m.Type).IsRequired();
+        b.Property(m => m.Payload).IsRequired();
+        // Partial index for the drain query (unpublished rows in Seq order).
+        b.HasIndex(m => m.Seq).HasFilter("published_at IS NULL").HasDatabaseName("ix_outbox_messages_unpublished");
+    }
+}
+
 internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogEntry>
 {
     public void Configure(EntityTypeBuilder<AuditLogEntry> b)
