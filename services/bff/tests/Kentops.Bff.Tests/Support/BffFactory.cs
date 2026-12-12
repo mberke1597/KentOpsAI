@@ -72,7 +72,7 @@ public sealed class FakeRedisProbe : IRedisProbe
 /// <summary>
 /// Hosts the BFF in-process with EF Core InMemory and fake Redis-facing services. Background workers are off.
 /// </summary>
-public sealed class BffFactory(string internalToken = "") : WebApplicationFactory<Program>
+public sealed class BffFactory(string internalToken = "", string? topologyPath = null) : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = Guid.NewGuid().ToString("N");
 
@@ -87,6 +87,8 @@ public sealed class BffFactory(string internalToken = "") : WebApplicationFactor
         builder.UseSetting("Internal:Token", internalToken);
         builder.UseSetting("Workers:Enabled", "false");
         builder.UseSetting("OTEL_SDK_DISABLED", "true");
+        // Defaults to the repository topology so tests see the same teams and services the ConfigMap would ship.
+        builder.UseSetting("Topology:Path", topologyPath ?? ContractFiles.Path("contracts", "topology.yaml"));
 
         builder.ConfigureTestServices(services =>
         {
