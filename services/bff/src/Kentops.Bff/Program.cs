@@ -38,6 +38,7 @@ builder.Services.AddScoped<IncidentService>();
 builder.Services.AddScoped<IncidentArtifactService>();
 builder.Services.AddScoped<OpsRecordService>();
 builder.Services.AddScoped<BffQueries>();
+builder.Services.AddOpsRead(builder.Configuration);
 // Always registered so tests can drain deterministically; hosted only when Workers:Enabled is true.
 builder.Services.AddSingleton<OutboxPublisher>();
 builder.Services.AddSingleton<IncidentCreationGate>();
@@ -79,6 +80,8 @@ app.MapMetrics().ExcludeFromDescription();
 app.MapInternalEndpoints();
 app.MapBffEndpoints();
 app.MapKnowledgeEndpoints();
+app.MapOpsReadEndpoints();
+app.MapIncidentReadEndpoints();
 app.MapHub<OpsHub>(OpsHub.Route);
 
 app.Run();

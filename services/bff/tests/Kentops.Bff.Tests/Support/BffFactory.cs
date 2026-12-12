@@ -85,6 +85,7 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
 
     /// <summary>Knowledge:Path for reindex tests. Defaults to the repository corpus (docs/knowledge).</summary>
     public string KnowledgePath { get; set; } = ContractFiles.Path("docs", "knowledge");
+    public FakePrometheusClient Prometheus { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -127,6 +128,8 @@ public sealed class BffFactory(string internalToken = "", string? topologyPath =
             services.AddSingleton<IKnowledgeStore>(Knowledge);
             services.RemoveAll<IEmbeddingClient>();
             services.AddSingleton<IEmbeddingClient>(Embeddings);
+            services.RemoveAll<Kentops.Bff.Services.Prometheus.IPrometheusClient>();
+            services.AddSingleton<Kentops.Bff.Services.Prometheus.IPrometheusClient>(Prometheus);
         });
     }
 

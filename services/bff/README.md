@@ -50,6 +50,12 @@ dotnet run --project src/Kentops.Bff
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
 | `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
 | `Topology__Path` | hayır | Topoloji dosyasının yolu. Varsayılan `/etc/kentops/topology.yaml`. |
+| `Prometheus__Url` | hayır | Prometheus adresi. Varsayılan `http://prometheus.observability.svc:9090`. |
+| `Prometheus__TimeoutSeconds` | hayır | İstek zaman aşımı, varsayılan 2 sn. |
+| `Prometheus__CacheSeconds` | hayır | Sorgu sonucu önbelleği, varsayılan 10 sn. |
+| `AiUsage__TryPerGpuSecond` | hayır | Tahmini maliyet: GPU saniye başına TRY (varsayılan 0,0065). Faturalanmaz. |
+| `AiUsage__BudgetGpuSecondsPerMonth` | hayır | Aylık GPU saniye bütçesi, varsayılan 108000. Aralık pay oranında alınır. |
+| `AiUsage__ModelName`, `AiUsage__ModelProfile`, `AiUsage__EmbeddingModel` | hayır | Yanıttaki model bilgisi (yalnızca lokal modeller). |
 | `ASPNETCORE_URLS` | hayır | İmajda `http://+:8080`. |
 
 Servis adı `kentops-bff` (OpenTelemetry resource). Tüketici adı `Environment.MachineName`.
@@ -79,7 +85,17 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 | HUB | `/bff/hubs/ops` | SignalR. Sunucu yöntemi `incidentEvent`, tek argüman: `incidents.events` envelope'u. |
 | GET | `/healthz` | Canlılık, her zaman 200. |
 | GET | `/readyz` | Postgres ve Redis erişilebilirse 200, değilse 503. |
-| GET | `/metrics` | prometheus-net (HTTP metrikleri dahil). Ingress'te yönlendirilmez. |
+| GET | `/bff/overview` | Şehir sağlığı, ekipler, aktif olaylar, başlık KPI'ları ve yerel model kanıtı. |
+| GET | `/bff/summary` | Kurallarla üretilen Türkçe özet cümleleri (`generatedBy: rules`). |
+| GET | `/bff/services?team=&status=&synthetic=` | Servisler: durum, erişilebilirlik, hata oranı, p95, bağımlılıklar. |
+| GET | `/bff/services/topology` | Bağımlılık grafiği (düğüm ve kenarlar). |
+| GET | `/bff/services/{id}` | Bir servis, açık ve son 30 gün kapanan olaylar, son AI fix PR'ları. 404 bilinmeyen id. |
+| GET | `/bff/teams` | Ekipler, toplu durum ve açık olay sayısı. |
+| GET | `/bff/agents` | Ajan durumu (`agent_runs` ve sabit ajan listesi). |
+| GET | `/bff/stats/kpis?weeks=` | Haftalık KPI'lar (1..26, varsayılan 8). Son öğe bu hafta. |
+| GET | `/bff/stats/alarms?weeks=` | Alarm istatistikleri ve alarm/olay oranı. |
+| GET | `/bff/stats/ai-usage?range=24h\|7d\|30d` | Lokal model kullanımı, tahmini maliyet ve bütçe. |
+| GET | `/metrics` | prometheus-net (HTTP metrikleri ve `kentops_bff_kpi_*`). Ingress'te yönlendirilmez. |
 | GET | `/openapi/v1.json` | OpenAPI dokümanı. |
 
 Her `/internal` çağrısı `audit_log` satırı yazar (`actor` = `X-KentOps-Agent`; başlık yoksa Alertmanager için
@@ -193,6 +209,29 @@ yapar. Öneri ve ajan tarafı bunu kullanacak; kontratta henüz bir uç nokta yo
 **Test.** Varsayılan testler EF InMemory ve sahte store/gömme ile çalışır. `SqlApprovedViewTests` yalnızca
 `KENTOPS_TEST_PG` (ve isteğe bağlı `KENTOPS_TEST_PG_RO`) tanımlıysa koşar; onaysız kartın görünümde hiç
 çıkmadığını ve ajan rolünün kısıtlarını veritabanında doğrular. Tanımlı değilse test sessizce geçer.
+### Yönetici yüzeyi: Prometheus, KPI ve dayanıklılık
+
+- **Prometheus:** `IPrometheusClient` anlık (`/api/v1/query`) ve aralık (`/api/v1/query_range`) sorgularını HTTP ile yapar.
+  Sorgular `contracts/otel-conventions.md` (v1) ve model gateway metriklerinden gelir (`Services/Prometheus/PromQueries.cs`).
+  Sonuçlar 10 sn önbelleğe alınır. Zaman aşımı, bağlantı hatası veya hata yanıtı `null` döner; istek 500 vermez.
+- **Dayanıklılık:** Prometheus kapalıyken uç noktalar DB verisiyle yanıt verir. Metrik alanları boş kalır (hata oranı ve
+  p95 `now: 0`, seriler boş, erişilebilirlik 0), `up` durumu `down` olur, özet "metrik kaynağına ulaşılamıyor" cümlesi ekler,
+  `local` alanı tasarım değerini gösterir (`localModelRatio: 1`). AI kullanımı sıfırlarla döner.
+- **Servis durumu (`ok|warn|bad`):** `bad` = açık kritik olay, ya da izlenen servis `down`, ya da hata oranı ≥ %10.
+  `warn` = açık uyarı olayı, ya da `partial`, ya da hata oranı ≥ %1, ya da p95 ≥ 1000 ms. Metrik üretmeyen servis
+  (placeholder, loggen) metriklerle başarısız sayılmaz.
+- **KPI tanımları** (`Services/Ops/KpiMath.cs`, hafta UTC pazartesi ile başlar, pencere yarı açıktır):
+  alarm/olay oranı = bu haftaki alarm sayısı / bu hafta açılan olay sayısı; MTTR = `resolved_at - created_at` (bu hafta
+  çözülenler); tespit süresi = `created_at - ilk bağlı alarm startsAt`; AI yanıt süresi = ilk analiz - açılış;
+  inceleme süresi = `first_operator_action_at - created_at`; PR'a kadar süre = ilk fix PR - açılış;
+  AI ile kapanan = fix PR birleşmiş ve olay sonra çözülmüş (birleşme zamanı için `fix_prs.updated_at` kullanılır).
+  Lokal model oranı: `kentops_llm_external_calls_total == 0` ise %100.
+- **Maliyet:** Tahmini (`tahmini`), faturalanmaz. `cost.estimate = GPU saniye x AiUsage__TryPerGpuSecond` (TRY).
+  Bütçe `limitGpuSeconds = BudgetGpuSecondsPerMonth x gün / 30`.
+- **KPI worker:** `Workers:Enabled=true` iken her 5 dakikada `kentops_bff_kpi_*` gauge'larını günceller; her saat başı
+  `kpi_snapshots` tablosuna (`team` boş, şehir geneli) yazar. Veri yoksa değer NaN (gauge) veya satır yok (snapshot).
+- **Sınırlar:** `fix_prs` tablosunda `merged_at`, `approver` yok; birleşme zamanı `updated_at` ile tahmin edilir.
+  `ai-usage` yanıtı modeli tek model olarak döner ve latency alanı şemada yok. Liste sorguları bellekte süzülür.
 
 ## Bilinen sınırlamalar (v0)
 
@@ -209,3 +248,41 @@ yapar. Öneri ve ajan tarafı bunu kullanacak; kontratta henüz bir uç nokta yo
 - `feedback` ve `kpi_snapshots` tabloları şemada; yazan kod (`/bff`, KPI işi) henüz yok.
 - `chat.message` yalnızca oturum bir olaya bağlıysa yayınlanır (olay şeması `incident` alanını zorunlu tutar).
 - `POST /internal/incidents/{id}/evidence` dışındaki yazma uçlarının gövdesine boyut sınırı yok (Kestrel varsayılanı).
+
+## Phase 4: /bff olay okuma yüzeyi (v1)
+
+Kod: `Endpoints/IncidentReadEndpoints.cs`, `Services/IncidentReadService.cs`, `Services/OperatorService.cs`,
+`Realtime/` (hub yönlendirmesi, debounce). Kontrat: `contracts/bff-api.openapi.yaml` (`x-status: implemented` olan yollar).
+
+- `GET /bff/incidents`: `status`, `team`, `service`, `severity` filtreleri ve `limit` (varsayılan 50, en çok 200; dışı 400).
+  Özet alanları: `displayId` (`INC-0042`), `summaryTr` (son analizin özeti), `alertCount`, `fixPrState`
+  (`waiting|merged|closed`), `resolvedAt`. `usersAffected` her zaman `null`.
+- `GET /bff/incidents/{id}`: ek bölümler `affectedServices`, `evidence`, `timeline`, `suggestion` (son öneri),
+  `fixPrs`, `postmortemMarkdown`, `mttrMinutes`. Bilinmeyen id 404.
+- `GET /bff/incidents/{id}/timeline` (en eski önce): olay açılışı, alarmlar, son 60 dk içindeki dağıtımlar, analiz,
+  öneri, fix PR açılış/birleşme, çözülme, operatör ilk müdahalesi, geri bildirim.
+- `GET /bff/incidents/{id}/evidence`, `GET /bff/incidents/{id}/suggestions` (son öneri; yoksa 404).
+- `POST /bff/incidents/{id}/feedback` (204): `verdict` = `correct|wrong|corrected`, `note` en çok 2000 karakter. İlk
+  operatör geri bildirimi `first_operator_action_at` alanını bir kez doldurur. `wrong` ise `agent.tasks` üzerine
+  `reanalyze.request` yazılır.
+- `GET /bff/alerts/{fingerprint}/incident`: Grafana bağlantısı için, o parmak izine bağlı en yeni olay (yoksa 404).
+- `GET /bff/fix-prs?state=&service=&incidentId=`: `state` yalnızca `waiting|merged|closed` kabul eder.
+- Sohbet: `POST /bff/chat/sessions` (201), `POST /bff/chat/sessions/{id}/messages` (202; `agent.tasks` üzerine
+  `chat.request` yazılır, cevap `chatMessage` olarak gelir), `GET /bff/chat/sessions/{id}/messages` (bilinmeyen oturum 404).
+
+Denetim: `/bff` üzerindeki her POST/PUT/PATCH/DELETE çağrısı `audit_log` satırı yazar. `actor` alanı
+`X-KentOps-Role/X-KentOps-Team` değeridir (ör. `yonetici/odeme`, eksik başlık `-`). Ayrı bir sütun yoktur.
+
+Hub (`/bff/hubs/ops`): `incidentEvent` her olayda değişmeden gider. Tipli metotlar (`incidentCreated`, `analysisReady`,
+`fixPrOpened`, `chatMessage` ...) `incident:{id}` ve `team:{team}` gruplarına gider; istemci `JoinGroup("team:odeme")`
+ile katılır. `resourceChanged` (`kentops.ops-event.v1`) tüm istemcilere gider ve kaynak başına en fazla 5 saniyede bir
+gönderilir; pencere içindeki değişiklik tutulur ve pencere dolunca bir kez gönderilir.
+
+Bilinen sınırlar (v1):
+- `evidence`, `sync.completed` ve skill card olayları zaman çizelgesinde yer almaz (contract'ta karşılık yok ya da
+  veri henüz saklanmıyor).
+- `fix_prs` tablosunda `approver` ve `synced_at` yok: bu alanlar `null` döner. `mergedAt` / `closedAt` son
+  güncelleme zamanından türetilir.
+- Gruplara giden tipli metotları yalnızca gruba katılmış istemciler alır. Web uygulaması `incidentEvent` ile yetinir.
+- `BffQueries` içindeki eski `ListIncidentsAsync` / `GetIncidentAsync` artık kullanılmıyor; bir sonraki temizlikte silinmeli.
+- Yeni tablo ya da sütun gerekmedi; migration eklenmedi.
