@@ -332,6 +332,11 @@ jobs:
         if: steps.detect.outputs.found == 'true'
         run: python .github/scripts/validate_contracts.py
 
+      # OpenAPI 3.1 examples, topology.yaml and runbook front-matter.
+      - name: Validate OpenAPI examples, topology and runbooks
+        if: steps.detect.outputs.found == 'true'
+        run: python contracts/tools/validate.py
+
   # ---------------------------------------------------------------------------
   # Aggregate gate: the ONLY required status check (`ci-ok`).
   # ---------------------------------------------------------------------------

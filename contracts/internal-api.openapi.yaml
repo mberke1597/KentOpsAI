@@ -1,24 +1,51 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: KentOps BFF internal API (v0)
-  version: 0.1.0
+  title: KentOps BFF internal API (v1)
+  version: 1.0.0
   description: |
-    Cluster-internal endpoints of the BFF (`/internal/*`). Never exposed through ingress.
-    v0 covers the thin slice only. All JSON is camelCase. Every caller except Alertmanager sends
-    `X-KentOps-Agent: <agentName>` (audit) and `X-KentOps-Internal-Token: <secret>` (when the BFF
-    has a token configured). Alertmanager cannot send custom headers; in v0 that endpoint is protected
-    by NetworkPolicy only.
+    Cluster-internal endpoints of the BFF (`/internal/*`). Never exposed through ingress (NetworkPolicy: only agents,
+    Alertmanager, Gitea, Argo CD notifications and Prometheus may call the BFF). All JSON is camelCase, timestamps are
+    RFC 3339 UTC.
+
+    ## Headers
+    Every caller except the three webhooks sends `X-KentOps-Agent: <agentName>` (audit log) and
+    `X-KentOps-Internal-Token: <secret>` (when the BFF has a token configured). Webhook callers (Alertmanager, Gitea,
+    Argo CD) cannot send custom headers reliably and are protected by NetworkPolicy only; Gitea additionally signs with
+    `X-Gitea-Signature` (HMAC, optional in the demo).
+    Write endpoints accept an optional `X-Idempotency-Key` header: repeating a request with the same key returns the
+    first response and does not write again. Alert ingestion is idempotent on fingerprint + startsAt.
+
+    ## Versioning
+    v1 is additive over v0 (`0.1.0`): all v0 operations and schemas are unchanged; the `EvidenceKind` enum, the
+    `PATCH` and the other operations are new. OpenAPI moved from 3.0.3 to 3.1.0 (`nullable` became `type: [x, "null"]`).
+
+    ## Status
+    Each path item has `x-status`: `implemented` (served today, enforced by the BFF contract test) or `planned`
+    (Phase 4, `feat/bff-domain`). Agents can code against the planned ones; the stub agent keeps working on the
+    implemented subset.
+
+    ## Writer rules (who may write what)
+    Agents change state ONLY through these endpoints. Only the BFF writes `incidents.events` (it publishes after every
+    successful write below). `scenario_id` (chaos ground truth) is never returned by any endpoint.
+
+    ## Mapping tables
+    Evidence `kind` vs. the investigation layers of ADR-0004: `app_log` -> `log`, `trace` -> `trace`, `infra_event` ->
+    `infra_event`, `change_event` -> `change_event`, `past_incident` -> `past_incident`; Prometheus samples -> `metric`;
+    deployments -> `deploy`.
+    Fix PR status: stored as `open|merged|closed` here; the public API (`/bff/*`) shows `open` as `waiting`.
 servers:
   - url: http://bff.kentops.svc:8080
 paths:
   /internal/alerts/alertmanager:
+    x-status: implemented
     post:
       operationId: receiveAlertmanagerWebhook
       summary: Alertmanager webhook (version 4 payload).
       description: |
         The BFF normalizes each alert in `alerts[]` to `alert.v1`, stores it in `alerts`
         (idempotent on fingerprint + startsAt) and `XADD`s an envelope to `alerts.in`
-        (`alert.firing` or `alert.resolved`).
+        (`alert.firing` or `alert.resolved`). The `scenario_id` label is moved to `alert_ground_truth` and removed
+        from the stream payload.
       requestBody:
         required: true
         content:
@@ -34,8 +61,46 @@ paths:
                 required: [accepted]
                 properties:
                   accepted: { type: integer, description: Number of alerts processed. }
+                examples:
+                  - { accepted: 3 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /internal/webhooks/gitea:
+    x-status: planned
+    post:
+      operationId: receiveGiteaWebhook
+      summary: Gitea pull request webhook (opened, merged, closed).
+      description: Updates `fix_prs`, publishes `fixpr.opened` / `fixpr.merged` and adds a timeline entry. Only repo `ibb/city-manifests` is processed.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GiteaWebhook' } } }
+      responses:
+        '202': { description: Accepted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /internal/webhooks/argocd:
+    x-status: planned
+    post:
+      operationId: receiveArgoCdWebhook
+      summary: Argo CD notifications (on-deployed, on-sync-succeeded, on-health-degraded).
+      description: Writes `deployments`, publishes `sync.completed` and adds a timeline entry.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ArgoCdWebhook' } } }
+      responses:
+        '202': { description: Accepted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /internal/deployments:
+    x-status: planned
+    post:
+      operationId: createDeployment
+      summary: Manual deployment event (chaos fallback, agents).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateDeployment' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/Deployment' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
   /internal/incidents:
+    x-status: implemented
     get:
       operationId: listIncidents
       summary: List incidents (newest first), optionally filtered by status.
@@ -44,6 +109,11 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/IncidentStatus' }
+        - name: since
+          in: query
+          required: false
+          description: 'v1 (planned): only incidents updated at or after this time.'
+          schema: { type: string, format: date-time }
       responses:
         '200':
           description: OK
@@ -67,7 +137,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Incident' }
         '400': { $ref: '#/components/responses/BadRequest' }
+  /internal/incidents/{id}:
+    x-status: planned
+    get:
+      operationId: getIncident
+      summary: Incident state and linked alert ids (never raw evidence).
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: patchIncident
+      summary: Change status, severity or title. Publishes `incident.updated` (`incident.resolved` when status becomes resolved).
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PatchIncident' } } }
+      responses:
+        '200': { description: Updated., content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/alerts:
+    x-status: implemented
     post:
       operationId: addIncidentAlerts
       summary: Attach alerts to an existing incident.
@@ -85,6 +176,8 @@ paths:
                   type: array
                   minItems: 1
                   items: { type: string, format: uuid }
+              examples:
+                - { alertIds: ['a1b2c3d4-0000-4000-8000-000000000001'] }
       responses:
         '200':
           description: Updated. Publishes `incident.updated`.
@@ -92,7 +185,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Incident' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /internal/incidents/{id}/evidence:
+    x-status: planned
+    post:
+      operationId: addIncidentEvidence
+      summary: Store masked evidence items (monitoring agent). Excerpts MUST already be PII-masked.
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/CreateEvidence' } }
+      responses:
+        '201':
+          description: Created. Evidence ids are assigned by the agent (`evidenceId`) and returned unchanged.
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Evidence' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /internal/incidents/{id}/analysis:
+    x-status: implemented
     post:
       operationId: addIncidentAnalysis
       summary: Store a root-cause analysis (monitoring agent).
@@ -111,7 +221,86 @@ paths:
               schema: { $ref: '#/components/schemas/Analysis' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /internal/incidents/{id}/suggestions:
+    x-status: planned
+    post:
+      operationId: addIncidentSuggestions
+      summary: Store suggestions (suggestion agent). Publishes `suggestion.ready`.
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateSuggestion' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/Suggestion' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /internal/incidents/{id}/fix-prs:
+    x-status: planned
+    post:
+      operationId: registerFixPr
+      summary: Register a fix PR the suggestion agent opened in Gitea. Publishes `fixpr.opened`.
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateFixPr' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/FixPr' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /internal/incidents/{id}/postmortem:
+    x-status: planned
+    post:
+      operationId: addPostmortem
+      summary: Store the postmortem draft (Markdown).
+      parameters: [ { $ref: '#/components/parameters/IncidentId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreatePostmortem' } } }
+      responses:
+        '201': { description: Created. }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /internal/skill-cards:
+    x-status: planned
+    post:
+      operationId: createSkillCardDraft
+      summary: Store a skill card draft. `status` MUST be `draft`; approval is a human action in the BFF. Publishes `skillcard.drafted`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'skill-card.schema.json' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: 'skill-card.schema.json' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /internal/chat/{sessionId}/messages:
+    x-status: planned
+    post:
+      operationId: postChatAnswer
+      summary: AI answer for an operator chat session. Publishes `chat.message`.
+      parameters: [ { name: sessionId, in: path, required: true, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChatAnswer' } } }
+      responses:
+        '201': { description: Created. }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /internal/agent-runs:
+    x-status: planned
+    post:
+      operationId: recordAgentRun
+      summary: Agent run record (steps, duration, tool calls). Token and GPU counts come from the gateway, not from here.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateAgentRun' } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/AgentRun' } } } }
+  /internal/knowledge/reindex:
+    x-status: planned
+    post:
+      operationId: reindexKnowledge
+      summary: Chunk and embed `docs/knowledge/**` (runbooks, alert rules, postmortems) via the model gateway `/v1/embed`. Seed job.
+      responses:
+        '202': { description: Accepted., content: { application/json: { schema: { type: object, properties: { chunks: { type: integer } } } } } }
 components:
+  parameters:
+    IncidentId:
+      { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   responses:
     BadRequest:
       description: Validation error (RFC 7807 problem details).
@@ -135,7 +324,7 @@ components:
       description: Alertmanager webhook v4 (only the fields the BFF reads are listed).
       required: [version, status, alerts]
       properties:
-        version: { type: string, example: '4' }
+        version: { type: string, examples: ['4'] }
         status: { type: string, enum: [firing, resolved] }
         receiver: { type: string }
         groupKey: { type: string }
@@ -157,13 +346,25 @@ components:
               endsAt: { type: string, format: date-time }
               generatorURL: { type: string }
               fingerprint: { type: string }
+      examples:
+        - version: '4'
+          status: firing
+          receiver: kentops-bff
+          alerts:
+            - status: firing
+              labels: { alertname: OdemeDbPoolSaturation, service: odeme-api, team: odeme, severity: critical, service_type: api }
+              annotations: { summary: 'Veritabani baglanti havuzu doldu', runbook_id: odeme-db-pool-exhaustion }
+              startsAt: '2026-12-12T09:58:00Z'
+              fingerprint: 'c0ffee1234567890'
     Correlation:
       type: object
       required: [rule, windowSec]
       properties:
-        rule: { type: string, example: same-service-window }
-        windowSec: { type: integer, example: 60 }
-        deployId: { type: string, nullable: true }
+        rule: { type: string, examples: [same-service-window] }
+        windowSec: { type: integer, examples: [60] }
+        deployId: { type: [string, 'null'] }
+      examples:
+        - { rule: same-service-window, windowSec: 60, deployId: null }
     CreateIncident:
       type: object
       required: [title, team, services, alertIds, correlation]
@@ -179,6 +380,22 @@ components:
           items: { type: string, format: uuid }
         severity: { $ref: '#/components/schemas/Severity' }
         correlation: { $ref: '#/components/schemas/Correlation' }
+      examples:
+        - title: 'Odeme islemleri basarisiz'
+          team: odeme
+          services: [odeme-api]
+          alertIds: ['a1b2c3d4-0000-4000-8000-000000000001']
+          severity: critical
+          correlation: { rule: same-service-window, windowSec: 60 }
+    PatchIncident:
+      type: object
+      minProperties: 1
+      properties:
+        status: { $ref: '#/components/schemas/IncidentStatus' }
+        severity: { $ref: '#/components/schemas/Severity' }
+        title: { type: string, minLength: 1 }
+      examples:
+        - { status: mitigating }
     Incident:
       type: object
       required: [id, number, status, title, team, services, severity, alertIds, createdAt, updatedAt]
@@ -197,6 +414,42 @@ components:
           items: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+      examples:
+        - id: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11'
+          number: 42
+          status: open
+          title: 'Odeme islemleri basarisiz'
+          team: odeme
+          services: [odeme-api]
+          severity: critical
+          alertIds: ['a1b2c3d4-0000-4000-8000-000000000001']
+          createdAt: '2026-12-12T09:58:30Z'
+          updatedAt: '2026-12-12T09:58:30Z'
+    EvidenceKind:
+      type: string
+      enum: [log, metric, deploy, trace, infra_event, change_event, past_incident]
+      description: 'v0 listed log, metric, deploy, trace; v1 adds the ADR-0004 layers.'
+    CreateEvidence:
+      type: object
+      required: [evidenceId, kind, source, excerpt, ts]
+      properties:
+        evidenceId: { type: string, description: Agent assigned id, referenced by `evidenceIds` of the analysis. }
+        kind: { $ref: '#/components/schemas/EvidenceKind' }
+        source: { type: string, description: 'loki, prometheus, gitea, argocd, ...' }
+        query: { type: [string, 'null'], description: LogQL / PromQL used. }
+        excerpt: { type: string, maxLength: 4000, description: PII-masked. }
+        piiMaskedCount: { type: integer, minimum: 0 }
+        ts: { type: string, format: date-time }
+      examples:
+        - { evidenceId: ev-1, kind: log, source: loki, query: '{service_name="odeme-api"} | detected_level=~"(?i)error"', excerpt: 'HikariPool-1 - Connection is not available', piiMaskedCount: 0, ts: '2026-12-12T09:58:10Z' }
+    Evidence:
+      allOf:
+        - $ref: '#/components/schemas/CreateEvidence'
+        - type: object
+          required: [incidentId]
+          properties: { incidentId: { type: string, format: uuid } }
+      examples:
+        - { evidenceId: ev-1, kind: log, source: loki, excerpt: 'HikariPool-1 - Connection is not available', ts: '2026-12-12T09:58:10Z', incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11' }
     CreateAnalysis:
       type: object
       required: [hypothesis, plainSummaryTr, confidence, needsReview, model]
@@ -209,8 +462,11 @@ components:
           type: array
           items: { type: string }
           default: []
-        model: { type: string, example: 'qwen2.5:3b' }
-        agentRunId: { type: string, nullable: true }
+        model: { type: string, examples: ['qwen2.5:7b'] }
+        agentRunId: { type: [string, 'null'] }
+        rootCauseCategory: { type: [string, 'null'], description: 'v1 optional: bad_deploy, config, capacity, upstream, unknown ...' }
+      examples:
+        - { hypothesis: 'odeme-api 1.4.2 surumunde baglanti sizintisi', plainSummaryTr: 'Yeni surum veritabani baglantilarini geri vermiyor.', confidence: 0.82, needsReview: false, evidenceIds: [ev-1], model: 'qwen2.5:7b', agentRunId: null, rootCauseCategory: bad_deploy }
     Analysis:
       allOf:
         - $ref: '#/components/schemas/CreateAnalysis'
@@ -220,3 +476,166 @@ components:
             id: { type: string, format: uuid }
             incidentId: { type: string, format: uuid }
             createdAt: { type: string, format: date-time }
+      examples:
+        - { id: '8d3a52f0-9c1e-4e3b-8f6a-1b2c3d4e5f60', incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', createdAt: '2026-12-12T10:01:00Z', hypothesis: 'baglanti sizintisi', plainSummaryTr: 'Yeni surum baglantilari geri vermiyor.', confidence: 0.82, needsReview: false, model: 'qwen2.5:7b' }
+    CreateSuggestion:
+      type: object
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          items:
+            type: object
+            required: [order, titleTr]
+            properties:
+              order: { type: integer }
+              titleTr: { type: string }
+              guard: { type: [string, 'null'], enum: [allowed, needs_approval, blocked, null], description: Security Guard class. }
+        runbookIds: { type: array, items: { type: string } }
+        similarSkillCards:
+          type: array
+          items:
+            type: object
+            required: [id, team, score]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              team: { type: string }
+              score: { type: number, minimum: 0, maximum: 1 }
+      examples:
+        - steps: [ { order: 1, titleTr: 'Goruntu etiketini 1.4.1 e geri al', guard: allowed } ]
+          runbookIds: [odeme-db-pool-exhaustion]
+          similarSkillCards: [ { id: sc-odeme-db-pool, title: 'Baglanti sizintisi', team: odeme, score: 0.91 } ]
+    Suggestion:
+      allOf:
+        - $ref: '#/components/schemas/CreateSuggestion'
+        - type: object
+          required: [id, incidentId, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            incidentId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+      examples:
+        - { id: '5e7d1a2b-1111-4222-8333-444455556666', incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', createdAt: '2026-12-12T10:02:00Z', steps: [ { order: 1, titleTr: 'Geri al' } ] }
+    CreateFixPr:
+      type: object
+      required: [repo, number, url, branch, changeSummary, kind]
+      properties:
+        repo: { type: string, examples: [ibb/city-manifests] }
+        number: { type: integer }
+        url: { type: string }
+        branch: { type: string, description: 'ai/fix-<incidentShortId>-<slug>' }
+        title: { type: string }
+        service: { type: string }
+        changeSummary: { type: string }
+        kind: { type: string, enum: [image_revert, config_change] }
+      examples:
+        - { repo: ibb/city-manifests, number: 7, url: 'http://gitea.localhost/ibb/city-manifests/pulls/7', branch: ai/fix-3f6b1d8e-image-revert, title: '[KentOps AI] odeme-api: image 1.4.2 -> 1.4.1 geri al (INC-0042)', service: odeme-api, changeSummary: 'image tag 1.4.2 -> 1.4.1', kind: image_revert }
+    FixPr:
+      allOf:
+        - $ref: '#/components/schemas/CreateFixPr'
+        - type: object
+          required: [id, incidentId, status, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            incidentId: { type: string, format: uuid }
+            status: { type: string, enum: [open, merged, closed] }
+            createdAt: { type: string, format: date-time }
+      examples:
+        - { id: '0a1b2c3d-aaaa-4bbb-8ccc-ddddeeeeffff', incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', status: open, createdAt: '2026-12-12T10:02:30Z', repo: ibb/city-manifests, number: 7, url: 'http://gitea.localhost/ibb/city-manifests/pulls/7', branch: ai/fix-3f6b1d8e-image-revert, changeSummary: 'image tag 1.4.2 -> 1.4.1', kind: image_revert }
+    CreatePostmortem:
+      type: object
+      required: [markdown]
+      properties:
+        markdown: { type: string }
+        agentRunId: { type: [string, 'null'] }
+      examples:
+        - { markdown: "# INC-0042\n\nOzet ...", agentRunId: null }
+    ChatAnswer:
+      type: object
+      required: [text, model]
+      properties:
+        text: { type: string }
+        model: { type: string }
+        tokens: { type: [integer, 'null'] }
+        latencyMs: { type: [integer, 'null'] }
+        incidentId: { type: [string, 'null'], format: uuid }
+      examples:
+        - { text: 'Havuz kullanimi %100.', model: 'qwen2.5:7b', tokens: 420, latencyMs: 5200 }
+    CreateAgentRun:
+      type: object
+      required: [agent, task, startedAt, durationMs, outcome]
+      properties:
+        agent: { type: string, examples: [monitoring] }
+        task: { type: string, examples: [root-cause] }
+        incidentId: { type: [string, 'null'], format: uuid }
+        startedAt: { type: string, format: date-time }
+        durationMs: { type: integer }
+        outcome: { type: string, enum: [success, failure, needs_review] }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties: { name: { type: string }, durationMs: { type: integer }, findings: { type: integer } }
+      examples:
+        - { agent: monitoring, task: root-cause, incidentId: '3f6b1d8e-5a1c-4c52-9a35-2d7f1e9a0b11', startedAt: '2026-12-12T09:59:00Z', durationMs: 21000, outcome: success, steps: [ { name: app_log, durationMs: 800, findings: 4 } ] }
+    AgentRun:
+      allOf:
+        - $ref: '#/components/schemas/CreateAgentRun'
+        - type: object
+          required: [id]
+          properties: { id: { type: string } }
+      examples:
+        - { id: run-1, agent: monitoring, task: root-cause, startedAt: '2026-12-12T09:59:00Z', durationMs: 21000, outcome: success }
+    GiteaWebhook:
+      type: object
+      description: Gitea `pull_request` event (fields the BFF reads).
+      required: [action, pull_request, repository]
+      properties:
+        action: { type: string, examples: [closed] }
+        pull_request:
+          type: object
+          required: [number, html_url, state]
+          properties:
+            number: { type: integer }
+            html_url: { type: string }
+            state: { type: string, enum: [open, closed] }
+            merged: { type: boolean }
+            merged_by: { type: [object, 'null'], properties: { login: { type: string } } }
+        repository: { type: object, properties: { full_name: { type: string } } }
+      examples:
+        - { action: closed, pull_request: { number: 7, html_url: 'http://gitea.localhost/ibb/city-manifests/pulls/7', state: closed, merged: true, merged_by: { login: berke } }, repository: { full_name: ibb/city-manifests } }
+    ArgoCdWebhook:
+      type: object
+      description: Payload template of the Argo CD notifications `kentops-bff` webhook service.
+      required: [event, app, revision]
+      properties:
+        event: { type: string, enum: [on-deployed, on-sync-succeeded, on-health-degraded] }
+        app: { type: string, examples: [odeme-api] }
+        revision: { type: string }
+        imageTag: { type: [string, 'null'] }
+        health: { type: [string, 'null'] }
+        syncedAt: { type: [string, 'null'], format: date-time }
+      examples:
+        - { event: on-sync-succeeded, app: odeme-api, revision: a1b2c3d, imageTag: 1.4.1, health: Healthy, syncedAt: '2026-12-12T10:05:25Z' }
+    CreateDeployment:
+      type: object
+      required: [service, imageTag, deployedAt]
+      properties:
+        service: { type: string }
+        imageTag: { type: string }
+        previousImageTag: { type: [string, 'null'] }
+        revision: { type: [string, 'null'] }
+        deployedAt: { type: string, format: date-time }
+        source: { type: string, enum: [argocd, chaos, manual] }
+      examples:
+        - { service: odeme-api, imageTag: 1.4.2, previousImageTag: 1.4.1, revision: a1b2c3d, deployedAt: '2026-12-12T09:55:00Z', source: chaos }
+    Deployment:
+      allOf:
+        - $ref: '#/components/schemas/CreateDeployment'
+        - type: object
+          required: [id]
+          properties: { id: { type: string, format: uuid } }
+      examples:
+        - { id: '9c8b7a6f-0000-4000-8000-00000000d001', service: odeme-api, imageTag: 1.4.2, deployedAt: '2026-12-12T09:55:00Z' }
