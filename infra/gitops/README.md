@@ -30,3 +30,17 @@ Kanıt: `.\infra\scripts\gitea-protection-test.ps1` (bot ile main'e push ve merg
 ```powershell
 kubectl --context docker-desktop -n gitops get secret gitea-admin -o jsonpath='{.data.password}' | % { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
 ```
+
+## Argo CD (`argocd/`, `apps/`)
+
+- Helm chart `argo/argo-cd` 10.20.9 (Argo CD v3.6.6, sÃ¼rÃ¼m `infra/helm-versions.yaml`), release `argocd`, namespace `gitops`.
+  dex, ApplicationSet controller (0 replika) ve Redis HA kapalÄ±. `timeout.reconciliation: 30s`. UI: `http://argocd.localhost`,
+  kullanÄ±cÄ± `admin`, parola: `kubectl -n gitops get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'` (base64).
+- Application `odeme-api`: kaynak `http://gitea.localhost/ibb/city-manifests.git` yolu `stub-odeme`, hedef `demo-city`, otomatik sync (prune + selfHeal).
+  AppProject `demo-city` yalnÄ±zca bu repoyu ve bu namespace'i kabul eder, cluster-scoped kaynak ve Secret/RBAC yasak.
+- `gitea.localhost` kÃ¼me iÃ§inde Ã§Ã¶zÃ¼lmez: repo-server'a hostAlias (Gitea Service IP, Go istemcisi) ve `/etc/gitconfig`
+  `url.insteadOf` (git CLI, `*.localhost` loopback sayÄ±lÄ±r) eklenir. BÃ¶ylece repoURL, Gitea webhook payload'Ä±ndaki URL ile aynÄ± kalÄ±r.
+- Mevcut `kubectl apply` kaynaklarÄ± (odeme-api Deployment, Service, Ingress, NetworkPolicy) silinmeden benimsenir. `loggen`
+  kubectl ile yÃ¶netilmeye devam eder (test altyapÄ±sÄ±, ÅŸehir uygulamasÄ± deÄŸil; risk almamak iÃ§in).
+- `50-platform.ps1`, Application varsa stub-odeme'yi `kubectl` ile uygulamaz.
+
