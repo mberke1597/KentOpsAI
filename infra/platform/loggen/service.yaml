@@ -13,3 +13,4 @@ spec:
     - {name: ispark, port: 8081, targetPort: ctl-isp}
     - {name: istanbulkart, port: 8082, targetPort: ctl-ik}
     - {name: metro, port: 8083, targetPort: ctl-metro}
+    - {name: traffic, port: 8084, targetPort: ctl-traffic}

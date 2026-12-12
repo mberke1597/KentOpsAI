@@ -87,6 +87,20 @@ spec:
           resources: *resources
           securityContext: *sc
           volumeMounts: *mounts
+        - name: traffic
+          image: kentops/loggen:dev
+          imagePullPolicy: IfNotPresent
+          args: ["generate_traffic.py", "--follow", "--control-port=8084", "--labels-file=/var/run/loggen/traffic.jsonl",
+                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+          envFrom: *envFrom
+          ports:
+            - {name: ctl-traffic, containerPort: 8084}
+          readinessProbe:
+            <<: *probe
+            httpGet: {path: /healthz, port: 8084}
+          resources: *resources
+          securityContext: *sc
+          volumeMounts: *mounts
       volumes:
         - name: labels
           emptyDir:

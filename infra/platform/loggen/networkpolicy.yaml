@@ -1,6 +1,6 @@
 # demo-city varsayılan olarak her şeyi reddeder (default-deny-all) ve yalnızca DNS'e izin verir. loggen için:
 #  - egress: yalnızca Collector OTLP/HTTP (4318)
-#  - ingress: kontrol portları 8081-8083 yalnızca kentops/kentops-ai namespace'lerinden ve kentops.io/role=smoke Pod'larından
+#  - ingress: kontrol portları 8081-8084 yalnızca kentops/kentops-ai namespace'lerinden ve kentops.io/role=smoke Pod'larından
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -58,3 +58,5 @@ spec:
           port: 8082
         - protocol: TCP
           port: 8083
+        - protocol: TCP
+          port: 8084

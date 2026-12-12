@@ -35,10 +35,12 @@ def fake_clock():
 
 def sim_args(app, **over):
     """Üreteçlerin varsayılan bayraklarıyla bir Namespace (küçük yük). app: 'ispark' | 'istanbulkart'."""
-    a = {"date": "2026-12-11", "seed": 42 if app == "ispark" else 7, "peak_rps": 0.05, "profile": "traffic", "follow": False,
+    a = {"date": "2026-12-11", "seed": {"ispark": 42, "istanbulkart": 7, "traffic": 21}[app], "peak_rps": 0.05, "profile": "traffic", "follow": False,
          "fill_min": 55, "leak_p": 0.35, "demo": False, "no_scenarios": False}
     if app == "ispark":
         a.update(deploy_at="14:32", rollback_at="16:05", gw_start="15:40", gw_end="16:20")
+    elif app == "traffic":
+        a.update(h_start="17:10", h_end="18:12", i_start="08:35", i_end="09:20")
     else:
         a.update(qr_deploy_at="07:10", qr_rollback_at="09:20", qr_purge_at="09:26", gw_start="15:40", gw_end="16:20")
     a.update(over)

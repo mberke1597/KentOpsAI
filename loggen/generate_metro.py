@@ -241,14 +241,14 @@ class Sim:
             return {"start": self.g_start, "end": self.g_end, "params": {"duration_min": dur}}
         raise ValueError(sid)
 
+    # G'nin ops-feed ve bildirim olayları başlangıçta planlandığı için erken durdurulamaz (süre duration_min ile verilir).
+    unstoppable = ("G",)
+
     def stop_scenario(self, sid, cursor):
-        """F: erken rollback. G: talep artışı biter (zamanlanmış ops-feed/bildirim olayları akışta kalır)."""
+        """F: erken rollback."""
         self.cur = cursor
-        if sid == "F":
-            self.f_rb = max(cursor + timedelta(minutes=2), self.f_deploy + timedelta(minutes=1))
-            return {"end": self.f_rb}
-        self.g_end = max(cursor + timedelta(minutes=1), self.g_start + timedelta(minutes=1))
-        return {"end": self.g_end}
+        self.f_rb = max(cursor + timedelta(minutes=2), self.f_deploy + timedelta(minutes=1))
+        return {"end": self.f_rb}
 
     def scenario_labels(self, sid):
         """Bu çalıştırmanın altın etiketi (gerçek zamanlarla). Log akışına GİRMEZ."""

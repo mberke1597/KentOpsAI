@@ -243,9 +243,12 @@ TEAMS = {
     "metro-status-service": ("ulasim", "api"), "metro-push-service": ("ulasim", "worker"),
     "metro-postgres": ("ulasim", "db"), "metro-redis": ("ulasim", "db"),
     "metro-cicd": ("ulasim", "worker"), "metro-equipment-sync": ("ulasim", "worker"),
+    "tkm-webapi": ("ulasim", "api"), "tkm-index-calculator": ("ulasim", "worker"),
+    "tkm-probe-ingest": ("ulasim", "worker"), "tkm-signal-gw": ("ulasim", "gateway"),
+    "tkm-netmon": ("ulasim", "worker"), "tkm-postgres": ("ulasim", "db"),
 }
 # generate_metro.py için ön ek tabanlı yedek eşleme (follow modu yok, yalnızca --contract-attrs)
-TEAM_PREFIX = (("metro-", "ulasim"), ("ispark-", "otopark"), ("istanbulkart-", "ulasim"))
+TEAM_PREFIX = (("metro-", "ulasim"), ("tkm-", "ulasim"), ("ispark-", "otopark"), ("istanbulkart-", "ulasim"))
 
 
 def team_of(svc):

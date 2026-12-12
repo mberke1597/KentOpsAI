@@ -242,6 +242,9 @@ class Follower:
             cur = self._state(sid)
             if cur["state"] != "active":
                 return 409, {"error": f"senaryo {sid} etkin değil", "run": cur}
+            if sid in getattr(self.sim, "unstoppable", ()):
+                return 409, {"error": f"senaryo {sid} erken durdurulamaz (olayları başlangıçta planlanır); duration_min ile süreyi kısa verin",
+                             "run": cur}
             info = self.sim.stop_scenario(sid, self.cursor)
             self._drain()
             run = self.runs[sid]
