@@ -2,7 +2,42 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: demo-city
 resources:
+  - configmap.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
   - networkpolicy.yaml
+# The image is built locally and tagged 1.4.1 / 1.4.2 (infra/scripts/steps/50-platform.ps1). Both tags are the same
+# build: the stub has no versioned behaviour. A fix PR may change only newTag (contracts/gitea-pr.md).
+images:
+  - name: kentops/stub-odeme
+    newTag: 1.4.1
+replacements:
+  # APP_VERSION (service.version in telemetry) follows the image tag.
+  - source:
+      kind: Deployment
+      name: odeme-api
+      fieldPath: spec.template.spec.containers.[name=odeme-api].image
+      options:
+        delimiter: ":"
+        index: 1
+    targets:
+      - select:
+          kind: Deployment
+          name: odeme-api
+        fieldPaths:
+          - spec.template.spec.containers.[name=odeme-api].env.[name=APP_VERSION].value
+  # A ConfigMap change must restart the pod: mirror DB_POOL_MAX into a pod template annotation.
+  - source:
+      kind: ConfigMap
+      name: odeme-api-config
+      fieldPath: data.DB_POOL_MAX
+    targets:
+      - select:
+          kind: Deployment
+          name: odeme-api
+        fieldPaths:
+          - spec.template.metadata.annotations.[kentops.io/config-rev]
+        options:
+          delimiter: "="
+          index: 1

@@ -1,0 +1,139 @@
+# Gitea (rootless image) with SQLite on a PVC. Single replica, small footprint. Settings come from GITEA__section__key
+# env vars; the generated app.ini lives on an emptyDir. The secret key comes from Secret gitea-secrets, created
+# in-cluster by infra/scripts/steps/70-gitops.ps1 (never in git). No SSH, no registration, no external calls.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitea-data
+  labels:
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/part-of: kentops
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitea
+  labels:
+    app.kubernetes.io/name: gitea
+    app.kubernetes.io/part-of: kentops
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate        # SQLite on a ReadWriteOnce volume: never two pods at once
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gitea
+        app.kubernetes.io/part-of: kentops
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gitea
+          image: gitea/gitea:1.27.3-rootless
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: GITEA__database__DB_TYPE
+              value: sqlite3
+            - name: GITEA__database__PATH
+              value: /var/lib/gitea/data/gitea.db
+            - name: GITEA__server__DOMAIN
+              value: gitea.localhost
+            - name: GITEA__server__ROOT_URL
+              value: http://gitea.localhost/
+            - name: GITEA__server__HTTP_PORT
+              value: "3000"
+            - name: GITEA__server__DISABLE_SSH
+              value: "true"
+            - name: GITEA__server__OFFLINE_MODE
+              value: "true"
+            - name: GITEA__server__LFS_START_SERVER
+              value: "false"
+            - name: GITEA__security__INSTALL_LOCK
+              value: "true"
+            - name: GITEA__security__SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-secrets
+                  key: SECRET_KEY
+            - name: GITEA__service__DISABLE_REGISTRATION
+              value: "true"
+            - name: GITEA__service__REQUIRE_SIGNIN_VIEW
+              value: "false"
+            - name: GITEA__repository__DEFAULT_BRANCH
+              value: main
+            # Webhooks target in-cluster services (Argo CD, BFF), which are private addresses.
+            - name: GITEA__webhook__ALLOWED_HOST_LIST
+              value: "*"
+            - name: GITEA__session__PROVIDER
+              value: memory
+            - name: GITEA__cache__ADAPTER
+              value: memory
+            - name: GITEA__queue__TYPE
+              value: level
+            - name: GITEA__indexer__REPO_INDEXER_ENABLED
+              value: "false"
+            - name: GITEA__actions__ENABLED
+              value: "false"
+            - name: GITEA__log__MODE
+              value: console
+            - name: GITEA__log__LEVEL
+              value: Info
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/gitea
+            - name: config
+              mountPath: /etc/gitea
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitea-data
+        - name: config
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

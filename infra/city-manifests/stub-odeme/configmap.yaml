@@ -1,0 +1,12 @@
+# Runtime settings of odeme-api. GitOps fix PRs may change values under data: (contracts/gitea-pr.md).
+# A change here rolls the pod: kustomization.yaml copies DB_POOL_MAX into a pod template annotation.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: odeme-api-config
+  labels:
+    app.kubernetes.io/name: odeme-api
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: odeme
+data:
+  DB_POOL_MAX: "10"
