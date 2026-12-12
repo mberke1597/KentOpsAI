@@ -40,6 +40,9 @@ public sealed class Incident
     public List<string> Services { get; set; } = new();
     public Severity Severity { get; set; }
     public Correlation? Correlation { get; set; }
+
+    /// <summary>Idempotency key (unique, nullable). See IncidentService.CreateAsync for the formula.</summary>
+    public string? DedupeKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
@@ -88,6 +91,24 @@ public sealed class AuditLogEntry
     public string Path { get; set; } = string.Empty;
     public int StatusCode { get; set; }
     public Guid? IncidentId { get; set; }
+}
+
+/// <summary>
+/// Transactional outbox row (table outbox_messages). Written in the same SaveChanges as the domain change.
+/// <see cref="Id"/> is the streams envelope id, so the stream message and the row share it. <see cref="Payload"/> is the
+/// envelope JSON written to the stream `data` field. <see cref="Seq"/> (identity) gives the publish order.
+/// </summary>
+public sealed class OutboxMessage
+{
+    public long Seq { get; set; }
+    public Guid Id { get; set; }
+    public string Stream { get; set; } = string.Empty;
+    public string Schema { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Payload { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
+    public int Attempts { get; set; }
 }
 
 /// <summary>Correlation block of an incident (internal-api.openapi.yaml, Correlation). Stored as jsonb.</summary>

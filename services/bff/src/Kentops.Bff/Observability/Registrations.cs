@@ -6,8 +6,18 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Exporter;
+using Prometheus;
 
 namespace Kentops.Bff.Observability;
+
+/// <summary>Prometheus metrics of the BFF (prometheus-net default registry, scraped on /metrics).</summary>
+public static class OutboxMetrics
+{
+    /// <summary>Outbox rows with published_at NULL, refreshed by OutboxPublisher on every drain.</summary>
+    public static readonly Gauge Pending = Metrics.CreateGauge(
+        "kentops_bff_outbox_pending",
+        "Outbox messages not yet published to Redis Streams.");
+}
 
 public static class TelemetryRegistration
 {

@@ -4,6 +4,7 @@ using Kentops.Bff.Domain.Events;
 using Kentops.Bff.Infrastructure.Messaging;
 using Kentops.Bff.Infrastructure.Persistence;
 using Kentops.Bff.Infrastructure.Redis;
+using Kentops.Bff.Workers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -20,21 +21,37 @@ public sealed record PublishedMessage(string Stream, string Json)
     public JsonElement Root => JsonDocument.Parse(Json).RootElement.Clone();
 }
 
-/// <summary>Records envelopes instead of writing to Redis. Serialization is the production code path.</summary>
+/// <summary>Records envelopes instead of writing to Redis. The envelope JSON is the one the outbox stored.</summary>
 public sealed class FakeStreamPublisher : IStreamPublisher
 {
     private readonly ConcurrentQueue<PublishedMessage> _messages = new();
 
-    public Task<Guid> PublishAsync<TPayload>(string stream, string schema, string type, TPayload payload, CancellationToken cancellationToken)
+    /// <summary>While true, XADD fails (simulated Redis outage).</summary>
+    public bool Failing { get; set; }
+
+    public Task AppendAsync(string stream, string envelopeJson, CancellationToken cancellationToken)
     {
-        var (id, json) = StreamEnvelopeSerializer.Serialize(schema, type, payload, DateTimeOffset.UtcNow);
-        _messages.Enqueue(new PublishedMessage(stream, json));
-        return Task.FromResult(id);
+        if (Failing)
+        {
+            throw new InvalidOperationException("simulated Redis outage");
+        }
+        _messages.Enqueue(new PublishedMessage(stream, envelopeJson));
+        return Task.CompletedTask;
     }
 
     public IReadOnlyList<PublishedMessage> All => _messages.ToArray();
 
     public IReadOnlyList<PublishedMessage> On(string stream) => _messages.Where(m => m.Stream == stream).ToArray();
+}
+
+/// <summary>Test clock: fixed until moved. Drives outbox timestamps and the correlation window bucket of the dedupe key.</summary>
+public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _now = start;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now = _now.Add(by);
 }
 
 /// <summary>Sequential incident numbers, standing in for the Postgres sequence.</summary>
@@ -61,6 +78,7 @@ public sealed class BffFactory(string internalToken = "") : WebApplicationFactor
 
     public FakeStreamPublisher Publisher { get; } = new();
     public FakeRedisProbe Redis { get; } = new();
+    public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 12, 14, 33, 0, TimeSpan.Zero));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -89,10 +107,19 @@ public sealed class BffFactory(string internalToken = "") : WebApplicationFactor
 
             services.RemoveAll<IRedisProbe>();
             services.AddSingleton<IRedisProbe>(Redis);
+
+            services.AddSingleton<TimeProvider>(Clock);
         });
     }
 
     private static bool IsNpgsql(Type type) => type.Assembly.GetName().Name?.StartsWith("Npgsql", StringComparison.Ordinal) == true;
+
+    /// <summary>Publishes every outbox row that is due (Workers are off in tests), then returns the recording publisher.</summary>
+    public async Task<FakeStreamPublisher> DrainOutboxAsync()
+    {
+        await Services.GetRequiredService<OutboxPublisher>().DrainOnceAsync();
+        return Publisher;
+    }
 
     /// <summary>Runs an action against the scoped DbContext of the test host (for seeding and assertions).</summary>
     public async Task<T> WithDbAsync<T>(Func<KentOpsDbContext, Task<T>> action)

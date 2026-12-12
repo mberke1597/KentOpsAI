@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Kentops.Bff.Infrastructure.Persistence;
 
@@ -20,6 +21,13 @@ internal sealed class PostgresIncidentNumberSource(KentOpsDbContext db) : IIncid
             .SingleAsync(cancellationToken);
         return checked((int)value);
     }
+}
+
+public static class DbErrors
+{
+    /// <summary>Postgres SQLSTATE 23505 (unique_violation) behind a failed SaveChanges. Never true on InMemory.</summary>
+    public static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: "23505" };
 }
 
 public static class PersistenceRegistration

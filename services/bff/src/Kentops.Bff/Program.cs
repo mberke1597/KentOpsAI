@@ -27,6 +27,9 @@ builder.Services.AddKentOpsRedis(builder.Configuration);
 builder.Services.AddScoped<AlertIngestService>();
 builder.Services.AddScoped<IncidentService>();
 builder.Services.AddScoped<BffQueries>();
+// Always registered so tests can drain deterministically; hosted only when Workers:Enabled is true.
+builder.Services.AddSingleton<OutboxPublisher>();
+builder.Services.AddSingleton<IncidentCreationGate>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -43,6 +46,7 @@ builder.Services.AddSignalR()
 
 if (builder.Configuration.GetValue("Workers:Enabled", true))
 {
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxPublisher>());
     builder.Services.AddHostedService<IncidentEventsConsumer>();
 }
 
