@@ -1,0 +1,23 @@
+# Egress for the bff-migrations Job: Postgres only (namespace data). DNS comes from allow-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bff-migrations
+  namespace: data
+  labels:
+    app.kubernetes.io/name: bff-migrations
+    app.kubernetes.io/part-of: kentops
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: bff-migrations
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432

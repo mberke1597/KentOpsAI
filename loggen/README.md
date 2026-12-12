@@ -11,9 +11,10 @@ sahte PII) `common.py` içindedir; her app'in script'i `generate_<app>.py`.
 | İSPARK Mobil | `generate_ispark.py` | hazır | A (connection leak), B (banka geçidi) |
 | İstanbulkart Mobil | `generate_istanbulkart.py` | hazır | D (QR token TTL'siz, Redis OOM), B (banka geçidi) |
 | Metro İstanbul (dijital servisler) | `generate_metro.py` | hazır | F (timetable v3.4.0, eksik indeks), G (hat arızası talep artışı + cache stampede) |
+| İBB Trafik Yönetimi (TKM) | `generate_traffic.py` | hazır | H (AVL kaynağı sertifikası doldu, sessiz bayatlama), I (Avcılar fiber kopması, 39 kavşak) |
 | İstanbul Senin, Mobiett, Beyaz Masa | – | yok | – |
 
-(Metro İstanbul, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek bir örnektir.)
+(Metro İstanbul ve Trafik Yönetimi, `ibb-uygulama-secimi.md`'deki 5 uygulamaya ek örneklerdir.)
 
 - **Demoda LLM'e ne verilir:** `--demo` çıktısı (`out/demo/*.demo.log`, olay başına yaklaşık 4-5 bin token). Tam gün çıktısı (~100 bin satır) 8k bağlama sığmaz.
 - **Asla verilmez:** `*.labels.json` (altın etiket). Yalnızca AI sonucunu ölçmek için; kök neden ve kanıtlar içindedir.
@@ -121,9 +122,10 @@ Tam gün çıktısı (~100 bin satır) 8k bağlamlı yerel modele (qwen2.5:7b, R
 (aynı seed, aynı anomaliler) ama çıktıyı küçültür; yalnızca **çıktı** değişir, kayıt üretimi aynıdır:
 
 ```bash
-python generate_ispark.py       --demo --out out/demo/   # ~105 satır, ~18 KB
-python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~31 KB (iki olay, iki pencere)
-python generate_metro.py        --demo --out out/demo/   # ~90 satır, ~17 KB (iki olay, iki pencere)
+python generate_ispark.py       --demo --out out/demo/   # ~95 satır, ~16 KB
+python generate_istanbulkart.py --demo --out out/demo/   # ~175 satır, ~30 KB (iki olay, iki pencere)
+python generate_metro.py        --demo --out out/demo/   # ~80 satır, ~14 KB (iki olay, iki pencere)
+python generate_traffic.py      --demo --out out/demo/   # ~45 satır, ~8 KB (iki olay, iki pencere)
 ```
 
 Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo.log` (LLM için tek satırlık kompakt metin) yazar;
@@ -133,7 +135,7 @@ Küçültme kuralları (`common.reduce_demo`):
 1. Yalnızca anomali pencereleri (olay başlangıcı -10 dk ... bitişi +5/+20 dk).
 2. WARN+ içermeyen sağlıklı **istek** trafiği (iz taşıyan INFO/DEBUG) atılır; hatalı isteğin aynı `traceId`'li bağlam satırları kalır. İz taşımayan sistem satırları (cache invalidation, senkron, janitor, memory watch) şablona indirilerek kalır.
 3. Aynı şablondaki (sayı, id, plaka, telefon, `=değer` normalize edilir) satırlardan ilk 1 (INFO/DEBUG) veya ilk 1 (WARN+) tutulur,
-   kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`.
+   kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`. Özet satırı, kaç farklı `junction.no`/`site` etkilendiğini de taşır (`kentops.distinct_junction_no`).
 4. Deployment, devre kesici, rollback, purge gibi durum değişiklikleri hiç atılmaz.
 
 Kayıp: sağlıklı trafiğin taban çizgisi ve ham hacim demo dosyasında yoktur (özette sayılar vardır). Tam kanıt için gerçek sistemde
@@ -185,3 +187,26 @@ ve `GET /labels` üzerindedir. Servis adları (`ispark-*` vb.) loggen'in kendi a
 Yeni üreteç eklerken sözleşme: `Sim.run_iter()` (dakika başına yield), `scenarios()`, `start_scenario()`, `stop_scenario()`, `scenario_labels()`
 ve `common.TEAMS` kaydı. Testler: `pytest loggen`; lint: `ruff check loggen`.
 G'deki FCM 429 ilgili belirtidir, kök neden değildir. Diğer app'lerle bağımlılığı yoktur. `*.labels.json` AI'a verilmez.
+
+## 4. İBB Trafik Yönetimi / TKM (`generate_traffic.py`)
+
+```bash
+python generate_traffic.py --date 2026-12-11 --out out/
+python generate_traffic.py --demo --out out/demo/
+```
+
+Simüle edilen trafiğin kendisi değil, onu işleten dijital katman: `metro` gibi kurgusal iç mimari (`tkm-webapi`, `tkm-index-calculator`, `tkm-probe-ingest`, `tkm-signal-gw`,
+`tkm-netmon`, `tkm-postgres`). **API rotaları gerçektir** (`apis.md` §4): `/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{gün}/{periyot}`, `/web/api/junction`.
+
+**Gerçek veri** (`data/`, anlık görüntü 2026-12-12): `traffic_junctions.json` (2592 gerçek sinyalize kavşak: no, ad, koordinat; script bunları ~5 km'lik coğrafi hücrelere
+ayırıp her hücreyi bir toplama anahtarı/site sayar), `traffic_index_hourly.json` (gerçek saatlik trafik indeksi; indeks değerleri ve yük profili).
+
+| Olay | Zaman | Özet |
+|---|---|---|
+| I | 08:35 - 09:20 | `agg-sw-avcilar-01` toplama anahtarının fiber bağlantısı koptu (LOS); aynı coğrafi hücredeki **39 gerçek kavşak** (AVCILAR İETT, ESENYURT..., hepsi gerçek ad) aynı dakikada heartbeat'i keser, otonom sabit plana düşer |
+| H | 17:10 - 18:12 | AVL/prob kaynağının (`iett-avl-feed`) TLS sertifikası doldu. **Hata/5xx yok, sessiz bayatlama:** kapsama düşer, indeks hesaplayıcı son değeri taşır, API 200 döner ama indeks donuk |
+| Gürültü | gün boyu | tekil kavşak kopmaları (farklı site; UPS/modem), toplu veri çeken istemci 429, başka upstream için TLS uyarısı, yavaş rapor sorgusu |
+
+I'nın ayırt edici izi **coğrafi/zamansal kümelenme** ve ortak `site`; gürültüdeki tekil kopmalar farklı siteler ve farklı zamanlardır. H'nin izi, hata değil
+**kapsama/throughput düşüşü** ve bir gün önceki "sertifika 26 saat içinde bitiyor" uyarısıdır. İki olay çakışmaz, diğer app'lerden bağımsızdır. `*.labels.json` AI'a verilmez.
+Gerçek `TrafficIndexHistory/1/5M` yanıtı son 24 saati 5 dk çözünürlükle verir (XML); script şimdilik saatlik veriyi kullanır, 5 dk verisi eklenmedi.

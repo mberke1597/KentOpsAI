@@ -1,0 +1,119 @@
+{
+  "app": "ibb-trafik-yonetimi",
+  "date": "2026-12-11",
+  "seed": 21,
+  "load_profile": "traffic",
+  "real_data": [
+    "data/traffic_junctions.json (web/api/junction, 2592 gerçek kavşak)",
+    "data/traffic_index_hourly.json (TrafficIndexHistory/7/H, gerçek indeks değerleri)",
+    "API rotaları gerçek: TrafficIndexHistory/{gün}/{periyot}, web/api/junction"
+  ],
+  "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
+  "incidents": [
+    {
+      "id": "INC-H",
+      "root_cause": "iett-avl-feed upstream'inin TLS sertifikası süresi doldu; tkm-probe-ingest bağlanamıyor (SSLHandshakeException). Prob kapsama düşünce tkm-index-calculator son değeri taşıyor, trafik indeksi donuyor.",
+      "root_cause_type": "expired_certificate_silent_data_staleness",
+      "started": "2026-12-11T17:10:00+03:00",
+      "mitigated": "2026-12-11T18:12:00+03:00",
+      "note": "API hata vermez (200); belirti yalnızca bayat veri ve düşük kapsama",
+      "affected": [
+        "tkm-probe-ingest",
+        "tkm-index-calculator",
+        "tkm-webapi (bayat veri)"
+      ],
+      "affected_routes": [
+        "/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{day}/5M (indeks donuk)"
+      ],
+      "evidence": [
+        "SSLHandshakeException ... certificate expired",
+        "throughput watch: msgs/s=0 consumer_lag=0",
+        "probe coverage ... below minimum 60%; carrying forward",
+        "stale data: newest TrafficIndexDate is N min old",
+        "önceki gün 'certificate expires in 26 hours' uyarısı",
+        "hata yok, 5xx yok"
+      ],
+      "not_affected": [
+        "tkm-signal-gw",
+        "web/api/junction",
+        "tkm-postgres"
+      ]
+    },
+    {
+      "id": "INC-I",
+      "root_cause": "agg-sw-avcilar-01 toplama anahtarının fiber bağlantısı (Te1/0/1, core-sw-bakirkoy-02) koptu (LOS). Aynı coğrafi hücredeki 39 gerçek kavşak kontrolörü aynı anda heartbeat'i kesti ve otonom sabit plana düştü.",
+      "root_cause_type": "network_link_failure_regional",
+      "started": "2026-12-11T08:35:00+03:00",
+      "mitigated": "2026-12-11T09:20:00+03:00",
+      "affected_junctions": [
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2015,
+        2016,
+        2017,
+        2018,
+        2021,
+        2025,
+        2026,
+        2037,
+        2043,
+        2044,
+        2046,
+        2047,
+        2048,
+        36046,
+        38001,
+        38002,
+        38003,
+        38009,
+        38011,
+        38012,
+        38013,
+        38014,
+        38035,
+        38074,
+        38087,
+        38088
+      ],
+      "affected": [
+        "tkm-signal-gw",
+        "tkm-netmon",
+        "39 kavşak kontrolörü (Avcılar)"
+      ],
+      "evidence": [
+        "SNMP trap linkDown agg-sw-avcilar-01 Te1/0/1",
+        "optical RX power ... (LOS)",
+        "ICMP unreachable; upstream core-sw reachable",
+        "heartbeat missed: tüm kavşaklar aynı coğrafi küme/site, aynı dakika",
+        "heartbeat summary offline=~39"
+      ],
+      "not_affected": [
+        "tkm-webapi",
+        "tkm-index-calculator",
+        "tkm-probe-ingest"
+      ]
+    }
+  ],
+  "overlap_window": null,
+  "distractors": [
+    "tekil kavşak heartbeat kopmaları (farklı site, tekil, yerel neden: UPS/modem)",
+    "toplu veri çeken istemci 429",
+    "başka upstream (isbak-camera-gw) TLS uyarısı",
+    "yavaş rapor sorgusu"
+  ],
+  "pii_in_logs": [
+    "client.address (IP)"
+  ],
+  "expected_reasoning": "H ve I çakışmaz. H: hata/5xx yok, sessiz bayatlama; kök neden kaynak sertifikası (önceki günün uyarısıyla), kapsama düşüşü ve throughput=0 ile doğrulanır. I: tek bir toplama anahtarı/fiber, coğrafi küme ve zaman eşzamanlılığı; tekil kopmalardan ayrılmalı, çözüm saha müdahalesi."
+}

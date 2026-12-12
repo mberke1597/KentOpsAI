@@ -8,7 +8,7 @@
 
 | Script | Ne yapar | Küme gerekir mi | Önemli parametreler |
 | --- | --- | --- | --- |
-| `bootstrap.ps1` | Step dosyalarını sırayla çalıştırır (idempotent) | Evet (`-List` hariç) | `-Only base,data,obs,ai,gitops`, `-Profile dev\|demo` (varsayılan `dev`), `-List` |
+| `bootstrap.ps1` | Step dosyalarını sırayla çalıştırır (idempotent) | Evet (`-List` hariç) | `-Only base,data,obs,ai,platform,gitops`, `-Profile dev\|demo` (varsayılan `dev`), `-List` |
 | `doctor.ps1` | Salt okunur ön kontroller: kubectl/context, node Ready, helm >= 3.12, Docker VM belleği, nvidia-smi/VRAM, port 80/443, StorageClass `hostpath`. PASS/WARN/FAIL; FAIL varsa exit 1 | Kısmen | yok |
 | `teardown.ps1` | Yalnızca bu projenin 6 namespace'ini ve `ingress-nginx` Helm release'ini siler | Evet | `-Yes` (zorunlu), `-KeepData` (`data` ve `kentops-ai` kalır) |
 | `netpol-test.ps1` | Geçici `netpol-test` namespace'inde izinli ve yasak yolları dener; `ENFORCED` ya da `NOT ENFORCED` raporlar. Namespace her durumda silinir | Evet | `-ExpectEnforced` (enforce edilmiyorsa exit 1) |
@@ -39,7 +39,10 @@ Hiçbir script `kube-system` veya başka bir context'e dokunmaz. `doctor.ps1` hi
 | `steps/20-data.ps1` | `data` | `feat/infra-data` |
 | `steps/30-obs.ps1` | `obs` | `feat/infra-observability` |
 | `steps/40-ai.ps1` | `ai` | `feat/infra-gpu-ollama` |
+| `steps/50-platform.ps1` | `platform` | `feat/infra-e2e-wiring`: yerel image build, secret kopyası, model-gateway, bff + migration, stub-odeme, agents, web |
 | (yok) | `gitops` | Sonraki faz |
+
+`e2e-smoke.ps1` (Phase 2 kriteri): `POST /chaos/leak` sonrası ≤ 90 sn içinde olay + Türkçe analiz + alarm/log/token sinyallerini doğrular.
 
 `-List` adımları küme olmadan listeler. Dosyası olmayan ama istenen bir adım (ör. `gitops`) uyarı verir ve atlanır.
 

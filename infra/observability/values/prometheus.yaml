@@ -13,6 +13,8 @@ server:
   # Remote write receiver is used by the OpenTelemetry collector for metrics.
   extraFlags:
     - web.enable-remote-write-receiver
+    # The configmap-reload sidecar calls /-/reload when rule files change (new rule groups load without a restart).
+    - web.enable-lifecycle
   retention: 24h
   global:
     scrape_interval: 10s

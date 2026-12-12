@@ -1,0 +1,10 @@
+# Kustomize base for the KentOps BFF (namespace kentops). The migrations Job lives in ./migrations (namespace data)
+# and is applied separately.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml

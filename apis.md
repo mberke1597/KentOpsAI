@@ -94,8 +94,8 @@ Log gerçekçiliği için `GetFaultyEquipmentDetails` ve `GetServiceStatuses` iy
 |---|---|---|
 | ✅ | `GET https://api.ibb.gov.tr/tkmservices/api/TrafficData/v1/TrafficIndexHistory/{gün}/{periyot}` | İstanbul trafik indeksi geçmişi. Periyot: `Y` yıl, `M` ay, `D` gün, `H` saat, `5M` 5 dakika. Örn. `/1/H`. **XML döner**; `/1/5M` portalın örneği. Saatlik yük profilini gerçek veriyle kalibre etmek için ideal |
 | 📄 | `https://api.ibb.gov.tr/tkmservices/Help/Api/GET-api-TrafficData-v1-TrafficIndexHistory-day-period` | Yukarıdakinin yardım sayfası (bu oturumda `uym.ibb.gov.tr`'a yönlendi) |
-| ✅ | `GET https://api.ibb.gov.tr/web/api/junction` | Sinyalize kavşaklar: `JunctionNo`, ad, `XCoord`, `YCoord` |
-| 📄 | `GET https://api.ibb.gov.tr/teas/api/open_data` | Günlük yol bakım çalışmaları |
+| ✅ | `GET https://api.ibb.gov.tr/web/api/junction` | Sinyalize kavşaklar: `JunctionNo`, ad, `XCoord` (boylam), `YCoord` (enlem). **2592 kayıt, ~276 KB**; anlık görüntü `loggen/data/traffic_junctions.json` (kullanıyor: `generate_traffic.py`) |
+| ⚠️ | `GET https://api.ibb.gov.tr/teas/api/open_data` | Günlük yol bakım çalışmaları. **2026-12-12 denemesinde HTTP 404** (nginx); adres değişmiş olabilir, doğrulanamadı |
 
 ---
 
@@ -164,6 +164,7 @@ Kurum bazlı sayılar (veri seti): Bilgi İşlem 95, Ulaşım 55, Metro İstanbu
 | İSPARK | `ispark/Park` (kullanıyor), `ispark/ParkDetay` (tarife ve aylık ücret, ödeme tutarları için) |
 | Mobiett / İETT | `GetHatOtoKonum`, `GetFiloAracKonum`, `Duyurular`, `HatDurakGuzergah` (hat kodları, durak adları) |
 | Saatlik yük profili | `TrafficIndexHistory/{gün}/H` (gerçek gündüz/akşam zirvesi) |
+| İBB Trafik Yönetimi (TKM) | `TrafficIndexHistory`, `web/api/junction` (kullanıyor: `loggen/generate_traffic.py`) |
 | Metro İstanbul | `GetLines`, `GetStations`, `GetServiceStatuses`, `GetFaultyEquipments`, `GetTicketPrice` (kullanıyor: `loggen/generate_metro.py`) |
 | İstanbul Senin, İstanbulkart, Beyaz Masa | Canlı API yok. Sentetik üretim; Çözüm Merkezi toplu istatistik dosyaları (2022) ve Şikayetvar örüntüleri referans |
 
