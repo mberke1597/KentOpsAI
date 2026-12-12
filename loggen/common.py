@@ -170,17 +170,19 @@ _NORM = [(_re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
          (_re.compile(r"\+90 [\d ]+"), "<phone>"),
          (_re.compile(r"[\w.]+@[\w.]+"), "<email>"),
          (_re.compile(r"\b\w*[_@:][0-9a-f]{6,}\b|\b[0-9a-f]{8,}\b"), "<id>"),
+         (_re.compile(r"\([^)]*[A-Za-zÇĞİÖŞÜçğıöşü][^)]*\)"), "(<name>)"),
          (_re.compile(r"=\"[^\"]*\"|=\S+"), "=<v>"),
          (_re.compile(r"\d+(?:[.,]\d+)?"), "#")]
 ALWAYS_KEEP = ("state change", "starting version", "purge", "Rollout", "Rolling update", "rollback", "Pipeline ", "Manual rollback")
-KEY_ATTRS = ("error.type", "peer.service", "deployment.id", "redis.ttl", "kentops.repeat_count")
+KEY_ATTRS = ("error.type", "peer.service", "deployment.id", "redis.ttl", "site", "kentops.repeat_count", "kentops.distinct_junction_no", "kentops.distinct_site")
+ENTITY_ATTRS = ("junction.no", "site")      # özet satırında kaç farklı varlık etkilendi
 
 
 def _template(rec):
-    b = rec["body"].split("\n", 1)[0][:140]
-    for rx, sub in _NORM:
+    b = rec["body"].split("\n", 1)[0]
+    for rx, sub in _NORM:        # önce normalize et, sonra kırp (uzun varlık adları şablonu bölmesin)
         b = rx.sub(sub, b)
-    return (rec["svc"], rec["sev"], b)
+    return (rec["svc"], rec["sev"], b[:140])
 
 
 def in_windows(ts, windows):
@@ -201,7 +203,10 @@ def reduce_demo(recs, windows, keep_info=1, keep_warn=1):
         if SEV[r["sev"]] < SEV["WARN"] and r["trace"] and r["trace"] not in bad_traces:
             continue        # iz taşımayan sistem/arka plan INFO satırları (cache invalidation, senkron, janitor...) kalır ve şablona indirilir
         k = _template(r)
-        g = groups.setdefault(k, {"seen": 0, "first": r["ts"], "last": None, "lastrec": None})
+        g = groups.setdefault(k, {"seen": 0, "first": r["ts"], "last": None, "lastrec": None, "ent": defaultdict(set)})
+        for ea in ENTITY_ATTRS:
+            if ea in r["attrs"]:
+                g["ent"][ea].add(r["attrs"][ea])
         limit = keep_warn if SEV[r["sev"]] >= SEV["WARN"] else keep_info
         g["seen"] += 1
         g["last"], g["lastrec"] = r["ts"], r
@@ -215,6 +220,9 @@ def reduce_demo(recs, windows, keep_info=1, keep_warn=1):
             lr["trace"] = lr["span"] = None      # özet satırı tek bir isteğe ait değildir
             lr["attrs"] = {**lr["attrs"], "kentops.repeat_count": g["seen"], "kentops.first_seen": g["first"].strftime("%H:%M:%S"),
                            "kentops.last_seen": g["last"].strftime("%H:%M:%S")}
+            for ea, vals in g["ent"].items():
+                if len(vals) > 1:
+                    lr["attrs"]["kentops.distinct_" + ea.replace(".", "_")] = len(vals)
             lr["body"] = f"{lr['body'].splitlines()[0]} [tekrar: toplam {g['seen']} kez, {g['first']:%H:%M:%S}-{g['last']:%H:%M:%S}]"
             out.append(lr)
     out.sort(key=lambda x: x["ts"])
