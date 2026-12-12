@@ -293,6 +293,19 @@ paths:
       parameters: [ { name: range, in: query, required: false, schema: { type: string, enum: [24h, 7d, 30d], default: 24h } } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AiUsage' } } } }
+  /bff/map/features:
+    x-status: implemented
+    get:
+      tags: [services]
+      operationId: getMapFeatures
+      summary: Map locations (GeoJSON) with the live status of the service that owns each one.
+      description: |
+        Real coordinates (İBB open data): İSPARK car parks (`park`, service `ispark-payment-service`), Metro İstanbul
+        stations (`station`, `metro-timetable-service`) and signalised junctions (`junction`, `tkm-probe-ingest`).
+        When the owning service is not `ok`, only a stable share of its locations carries that status (a payment incident
+        hits some car parks' terminals, not all); the others stay `ok`.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapFeatureCollection' } } } }
   /bff/chat/sessions:
     x-status: implemented
     post:
@@ -976,6 +989,39 @@ components:
         - thisWeek: { opened: 12, closedByAi: 7, closedByTeam: 3, open: 2 }
           weeks: [ { weekStart: '2026-12-07', opened: 120, closed: 110 } ]
           reduction: { alerts: 340, incidents: 10, ratio: 34 }
+    MapFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type: { type: string, const: FeatureCollection }
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, id, geometry, properties]
+            properties:
+              type: { type: string, const: Feature }
+              id: { type: string, examples: ['park-3068'] }
+              geometry:
+                type: object
+                required: [type, coordinates]
+                properties:
+                  type: { type: string, const: Point }
+                  coordinates: { type: array, description: '[longitude, latitude]', minItems: 2, maxItems: 2, items: { type: number } }
+              properties:
+                type: object
+                required: [serviceId, kind, name, status, incidentIds]
+                properties:
+                  serviceId: { type: string }
+                  kind: { type: string, enum: [park, station, junction] }
+                  name: { type: string }
+                  status: { $ref: '#/components/schemas/ServiceStatus' }
+                  incidentIds: { type: array, items: { type: string, format: uuid } }
+                  detail: { type: [string, 'null'] }
+      examples:
+        - type: FeatureCollection
+          features:
+            - { type: Feature, id: 'park-3068', geometry: { type: Point, coordinates: [29.0915, 41.0246] }, properties: { serviceId: ispark-payment-service, kind: park, name: '15 Temmuz Şehitler Meydanı Zeminaltı Otoparkı', status: warn, incidentIds: ['5b0a8d6e-0000-4000-8000-000000000042'], detail: 'ÜMRANİYE, 1029 araçlık kapalı otopark' } }
     AiUsage:
       type: object
       required: [range, model, tokens, requests, gpuSeconds, cost, budget, byAgent, hourly, local]

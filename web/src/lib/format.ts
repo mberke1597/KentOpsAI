@@ -1,4 +1,5 @@
 import { formatNumber } from '../charts/format'
+import { isDemo } from '../demo/mode'
 
 export { formatNumber }
 
@@ -38,6 +39,8 @@ function isoWeek(date: Date): number {
 
 /** ["43. hafta", ..., "Bu hafta"] from Monday dates; the last entry is the current week. */
 export function weekLabels(weekStarts: string[], short = false): string[] {
+  // Presentation mode buckets are hours of today, not weeks.
+  if (isDemo) return weekStarts.map((start, i) => (i === weekStarts.length - 1 ? 'Şimdi' : hourLabel(start)))
   return weekStarts.map((start, i) =>
     i === weekStarts.length - 1 ? 'Bu hafta' : `${isoWeek(new Date(start))}. ${short ? 'hf' : 'hafta'}`,
   )

@@ -27,6 +27,9 @@ public static class OpsReadRegistration
         services.AddScoped<OpsCatalogReader>();
         services.AddScoped<ServiceMetricsReader>();
         services.AddScoped<OpsReadService>();
+        services.Configure<MapOptions>(configuration.GetSection(MapOptions.SectionName));
+        services.AddSingleton<GeoCatalog>();
+        services.AddScoped<MapFeaturesService>();
         services.AddScoped<OpsStatsService>();
 
         // Hosted only when Workers:Enabled is true, like the outbox publisher and the incidents consumer.

@@ -15,6 +15,7 @@ import { ChipGlyph, FunnelGlyph, WarnGlyph } from '../../components/glyphs'
 import { HealthLabel } from '../../components/health-label'
 import { QueryBoundary } from '../../components/query-boundary'
 import { Sparkline } from '../../charts'
+import { isDemo } from '../../demo/mode'
 import { dash } from '../../i18n/dash'
 import { formatAvailability, formatNumber, formatTokens } from '../../lib/format'
 import { groupByLanguage } from '../../lib/apps'
@@ -200,7 +201,7 @@ export function SummaryTiles() {
           value={dash.tiles.aiTokens(formatTokens(usage.data.tokens.total))}
           title={dash.tiles.ai}
           note={dash.tiles.aiNote(
-            formatNumber(usage.data.gpuSeconds / 3600, 0),
+            formatNumber(usage.data.gpuSeconds / 3600, isDemo ? 1 : 0),
             formatNumber(usage.data.cost.perIncident ?? 0, 1),
             formatNumber(usage.data.budget.usedPercent, 0),
           )}

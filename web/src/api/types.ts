@@ -215,7 +215,7 @@ export type Topology = {
   edges: { from: string; to: string }[]
 }
 
-// Proposed (not yet in contracts v1): GET /bff/map/features, a GeoJSON FeatureCollection of live-status locations.
+// GET /bff/map/features (contracts/bff-api.openapi.yaml, MapFeatureCollection): GeoJSON locations with live status.
 export type MapFeatureKind = 'park' | 'station' | 'junction'
 export type MapFeatureProperties = {
   serviceId: string

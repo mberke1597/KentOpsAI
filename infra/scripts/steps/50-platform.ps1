@@ -57,7 +57,7 @@ function Copy-Secret {
 if (-not $SkipBuild) {
     Write-Step 'platform: docker images'
     Invoke-DockerBuild -Tag 'kentops/stub-odeme:dev' -Context 'apps\stub-odeme'
-    Invoke-DockerBuild -Tag 'kentops/bff:dev' -Context 'services\bff'
+    Invoke-DockerBuild -Tag 'kentops/bff:dev' -Context '.' -File 'services\bff\Dockerfile'
     Invoke-DockerBuild -Tag 'kentops/model-gateway:dev' -Context '.' -File 'services\model-gateway\Dockerfile'
     Invoke-DockerBuild -Tag 'kentops/stub-agent:dev' -Context 'services\agents' -File 'services\agents\stub_agent\Dockerfile'
     Invoke-DockerBuild -Tag 'kentops/web:dev' -Context 'web'
@@ -90,7 +90,7 @@ try {
 }
 finally { Remove-Item -Path $embTmp -Force -ErrorAction SilentlyContinue }
 $topoYaml = Invoke-Kubectl @('create', 'configmap', 'kentops-topology', '-n', 'kentops',
-    "--from-file=topology.yaml=$(Join-Path $script:RepoRoot 'contracts	opology.yaml')", '--dry-run=client', '-o', 'yaml')
+    "--from-file=topology.yaml=$(Join-Path $script:RepoRoot 'contracts\topology.yaml')", '--dry-run=client', '-o', 'yaml')
 $topoTmp = Join-Path $env:TEMP ("kentops-topo-" + [guid]::NewGuid().ToString('N') + '.yaml')
 try {
     Set-Content -Path $topoTmp -Value ($topoYaml -join "`n") -Encoding utf8

@@ -1,13 +1,15 @@
 // Turkish strings of the executive dashboard. Components read text from here, never inline.
+import { isDemo } from '../demo/mode'
 import type { AgentKind, AgentState, ServiceStatus, UpState } from '../api/types'
 import type { AppId } from '../lib/apps'
 
-export const dash = {
+const base = {
   brand: 'KentOps AI',
   org: 'Bilgi İşlem Daire Başkanlığı',
   role: 'Birim sorumlusu',
   online: 'Çevrimiçi',
   userInitials: 'BS',
+  liveDemo: 'CANLI · demo verisi',
   nowPill: '12 Aralık 2026 · 14:30',
   nav: {
     label: 'Paneller',
@@ -208,6 +210,25 @@ export const dash = {
     gateway: 'Geçit',
   },
 } as const
+
+// Presentation mode shows one day, not 30 days or 8 weeks.
+const daily = {
+  ...base,
+  overview: { ...base.overview },
+  card: { ...base.card, availability: 'erişilebilirlik, bugün', minDay: 'En düşük saat', maxDay: 'En yüksek saat', sparkLabel: 'Son 14 saatin erişilebilirliği' },
+  tiles: { ...base.tiles, funnel: 'Alarm → olay (bugün)', ai: 'Yapay zekâ kullanımı (bugün, yerel GPU)' },
+  alarms: {
+    ...base.alarms,
+    title: (opened: number, closed: number) => `Bugün ${opened} alarm açıldı, ${closed}’i kapatıldı`,
+    weeklyTitle: () => 'Son 8 saatte açılan ve kapatılan alarmlar',
+    barsAria: 'Saatlik açılan ve kapatılan alarm sayıları',
+  },
+  weekly: { ...base.weekly, subtitle: 'Bugün, saat saat', aria: 'Bugünün saatlik grafiği', now: 'Şimdi' },
+  services: { ...base.services, band: 'Bugün, canlı' },
+  app: { ...base.app, kpiAvail: 'Erişilebilirlik, bugün', kpiMttrNote: 'Bugün' },
+}
+
+export const dash: typeof base | typeof daily = isDemo ? daily : base
 
 export const appNames: Record<AppId, string> = {
   ispark: 'İSPARK',
