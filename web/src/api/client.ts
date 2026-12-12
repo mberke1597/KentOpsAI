@@ -37,7 +37,7 @@ function isIncidentDetail(value: unknown): value is IncidentDetail {
   return isIncidentSummary(value) && isRecord(value) && Array.isArray(value.alerts)
 }
 
-async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
+export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(path, { headers: { Accept: 'application/json' }, signal })
   if (!response.ok) {
     throw new ApiError(response.status, `GET ${path} failed with ${response.status}`)
