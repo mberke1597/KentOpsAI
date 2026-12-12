@@ -18,6 +18,8 @@ public sealed class KentOpsDbContext(DbContextOptions<KentOpsDbContext> options)
     public DbSet<Analysis> Analyses => Set<Analysis>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<SkillCard> SkillCards => Set<SkillCard>();
+    public DbSet<SkillCardVersion> SkillCardVersions => Set<SkillCardVersion>();
 
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Service> Services => Set<Service>();

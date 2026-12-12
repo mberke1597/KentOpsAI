@@ -907,6 +907,116 @@ namespace Kentops.Bff.Infrastructure.Migrations
                     b.ToTable("services", (string)null);
                 });
 
+            modelBuilder.Entity("Kentops.Bff.Domain.Model.SkillCard", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("approved_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("LatestVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("latest_version");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("service_type");
+
+                    b.Property<Guid?>("SourceIncidentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_incident_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Team")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("team");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("Team");
+
+                    b.ToTable("skill_cards", (string)null);
+                });
+
+            modelBuilder.Entity("Kentops.Bff.Domain.Model.SkillCardVersion", b =>
+                {
+                    b.Property<string>("CardId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("card_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("CardId", "Version");
+
+                    b.ToTable("skill_card_versions", (string)null);
+                });
+
             modelBuilder.Entity("Kentops.Bff.Domain.Model.Suggestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1075,6 +1185,17 @@ namespace Kentops.Bff.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kentops.Bff.Domain.Model.SkillCardVersion", b =>
+                {
+                    b.HasOne("Kentops.Bff.Domain.Model.SkillCard", "Card")
+                        .WithMany("Versions")
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Card");
+                });
+
             modelBuilder.Entity("Kentops.Bff.Domain.Model.Suggestion", b =>
                 {
                     b.HasOne("Kentops.Bff.Domain.Model.Incident", null)
@@ -1094,6 +1215,11 @@ namespace Kentops.Bff.Infrastructure.Migrations
                     b.Navigation("Analyses");
 
                     b.Navigation("Links");
+                });
+
+            modelBuilder.Entity("Kentops.Bff.Domain.Model.SkillCard", b =>
+                {
+                    b.Navigation("Versions");
                 });
 #pragma warning restore 612, 618
         }
