@@ -50,6 +50,12 @@ dotnet run --project src/Kentops.Bff
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
 | `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
 | `Topology__Path` | hayır | Topoloji dosyasının yolu. Varsayılan `/etc/kentops/topology.yaml`. |
+| `Prometheus__Url` | hayır | Prometheus adresi. Varsayılan `http://prometheus.observability.svc:9090`. |
+| `Prometheus__TimeoutSeconds` | hayır | İstek zaman aşımı, varsayılan 2 sn. |
+| `Prometheus__CacheSeconds` | hayır | Sorgu sonucu önbelleği, varsayılan 10 sn. |
+| `AiUsage__TryPerGpuSecond` | hayır | Tahmini maliyet: GPU saniye başına TRY (varsayılan 0,0065). Faturalanmaz. |
+| `AiUsage__BudgetGpuSecondsPerMonth` | hayır | Aylık GPU saniye bütçesi, varsayılan 108000. Aralık pay oranında alınır. |
+| `AiUsage__ModelName`, `AiUsage__ModelProfile`, `AiUsage__EmbeddingModel` | hayır | Yanıttaki model bilgisi (yalnızca lokal modeller). |
 | `ASPNETCORE_URLS` | hayır | İmajda `http://+:8080`. |
 
 Servis adı `kentops-bff` (OpenTelemetry resource). Tüketici adı `Environment.MachineName`.
@@ -79,7 +85,17 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 | HUB | `/bff/hubs/ops` | SignalR. Sunucu yöntemi `incidentEvent`, tek argüman: `incidents.events` envelope'u. |
 | GET | `/healthz` | Canlılık, her zaman 200. |
 | GET | `/readyz` | Postgres ve Redis erişilebilirse 200, değilse 503. |
-| GET | `/metrics` | prometheus-net (HTTP metrikleri dahil). Ingress'te yönlendirilmez. |
+| GET | `/bff/overview` | Şehir sağlığı, ekipler, aktif olaylar, başlık KPI'ları ve yerel model kanıtı. |
+| GET | `/bff/summary` | Kurallarla üretilen Türkçe özet cümleleri (`generatedBy: rules`). |
+| GET | `/bff/services?team=&status=&synthetic=` | Servisler: durum, erişilebilirlik, hata oranı, p95, bağımlılıklar. |
+| GET | `/bff/services/topology` | Bağımlılık grafiği (düğüm ve kenarlar). |
+| GET | `/bff/services/{id}` | Bir servis, açık ve son 30 gün kapanan olaylar, son AI fix PR'ları. 404 bilinmeyen id. |
+| GET | `/bff/teams` | Ekipler, toplu durum ve açık olay sayısı. |
+| GET | `/bff/agents` | Ajan durumu (`agent_runs` ve sabit ajan listesi). |
+| GET | `/bff/stats/kpis?weeks=` | Haftalık KPI'lar (1..26, varsayılan 8). Son öğe bu hafta. |
+| GET | `/bff/stats/alarms?weeks=` | Alarm istatistikleri ve alarm/olay oranı. |
+| GET | `/bff/stats/ai-usage?range=24h\|7d\|30d` | Lokal model kullanımı, tahmini maliyet ve bütçe. |
+| GET | `/metrics` | prometheus-net (HTTP metrikleri ve `kentops_bff_kpi_*`). Ingress'te yönlendirilmez. |
 | GET | `/openapi/v1.json` | OpenAPI dokümanı. |
 
 Her `/internal` çağrısı `audit_log` satırı yazar (`actor` = `X-KentOps-Agent`; başlık yoksa Alertmanager için
@@ -144,6 +160,30 @@ devam eder. Dosya bozuksa ya da veritabanı henüz migrate edilmemişse hata log
 v0'da vektör kolonu yoktur. `analyses`, `embeddings` ve bilgi tabanı tabloları (pgvector, boyut
 `kentops-embedding` ConfigMap'inden) Phase 4 kapsamındadır ve yeni bir migration ile eklenecektir. Postgres
 init betiği `vector` eklentisini zaten kurar.
+
+### Yönetici yüzeyi: Prometheus, KPI ve dayanıklılık
+
+- **Prometheus:** `IPrometheusClient` anlık (`/api/v1/query`) ve aralık (`/api/v1/query_range`) sorgularını HTTP ile yapar.
+  Sorgular `contracts/otel-conventions.md` (v1) ve model gateway metriklerinden gelir (`Services/Prometheus/PromQueries.cs`).
+  Sonuçlar 10 sn önbelleğe alınır. Zaman aşımı, bağlantı hatası veya hata yanıtı `null` döner; istek 500 vermez.
+- **Dayanıklılık:** Prometheus kapalıyken uç noktalar DB verisiyle yanıt verir. Metrik alanları boş kalır (hata oranı ve
+  p95 `now: 0`, seriler boş, erişilebilirlik 0), `up` durumu `down` olur, özet "metrik kaynağına ulaşılamıyor" cümlesi ekler,
+  `local` alanı tasarım değerini gösterir (`localModelRatio: 1`). AI kullanımı sıfırlarla döner.
+- **Servis durumu (`ok|warn|bad`):** `bad` = açık kritik olay, ya da izlenen servis `down`, ya da hata oranı ≥ %10.
+  `warn` = açık uyarı olayı, ya da `partial`, ya da hata oranı ≥ %1, ya da p95 ≥ 1000 ms. Metrik üretmeyen servis
+  (placeholder, loggen) metriklerle başarısız sayılmaz.
+- **KPI tanımları** (`Services/Ops/KpiMath.cs`, hafta UTC pazartesi ile başlar, pencere yarı açıktır):
+  alarm/olay oranı = bu haftaki alarm sayısı / bu hafta açılan olay sayısı; MTTR = `resolved_at - created_at` (bu hafta
+  çözülenler); tespit süresi = `created_at - ilk bağlı alarm startsAt`; AI yanıt süresi = ilk analiz - açılış;
+  inceleme süresi = `first_operator_action_at - created_at`; PR'a kadar süre = ilk fix PR - açılış;
+  AI ile kapanan = fix PR birleşmiş ve olay sonra çözülmüş (birleşme zamanı için `fix_prs.updated_at` kullanılır).
+  Lokal model oranı: `kentops_llm_external_calls_total == 0` ise %100.
+- **Maliyet:** Tahmini (`tahmini`), faturalanmaz. `cost.estimate = GPU saniye x AiUsage__TryPerGpuSecond` (TRY).
+  Bütçe `limitGpuSeconds = BudgetGpuSecondsPerMonth x gün / 30`.
+- **KPI worker:** `Workers:Enabled=true` iken her 5 dakikada `kentops_bff_kpi_*` gauge'larını günceller; her saat başı
+  `kpi_snapshots` tablosuna (`team` boş, şehir geneli) yazar. Veri yoksa değer NaN (gauge) veya satır yok (snapshot).
+- **Sınırlar:** `fix_prs` tablosunda `merged_at`, `approver` yok; birleşme zamanı `updated_at` ile tahmin edilir.
+  `ai-usage` yanıtı modeli tek model olarak döner ve latency alanı şemada yok. Liste sorguları bellekte süzülür.
 
 ## Bilinen sınırlamalar (v0)
 
