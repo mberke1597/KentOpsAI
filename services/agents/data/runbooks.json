@@ -1,0 +1,143 @@
+[
+  {
+    "id": "rb-connection-leak",
+    "title": "Veritabani Baglanti Havuzu Sizintisi (Connection Leak) Mudahalesi",
+    "category": "connection_leak",
+    "team": "odeme",
+    "description": "Deployment sonrasi Hikari/Npgsql veritabani baglanti havuzu doldugunda ve timeout olustugunda yapilacak adimlar.",
+    "fixKind": "image_revert",
+    "targetManifest": "infra/city-manifests/odeme/kustomization.yaml",
+    "steps": [
+      {
+        "title": "Son uygulama loglarini ve havuz istatistiklerini incele",
+        "command": "kubectl logs deployment/odeme-api -n demo-city --since=15m",
+        "rollbackHint": "Salt-okunur tanilama adimidir, geri alma gerekmez."
+      },
+      {
+        "title": "Aktif veritabani baglanti sayisini kontrol et",
+        "command": "SELECT count(*) FROM pg_stat_activity",
+        "rollbackHint": "Salt-okunur sorgudur, geri alma gerekmez."
+      },
+      {
+        "title": "Hatali deployment'i bir onceki kararli surume geri al",
+        "command": "kubectl rollout undo deployment/odeme-api -n demo-city",
+        "rollbackHint": "kubectl rollout undo deployment/odeme-api -n demo-city --to-revision=0"
+      },
+      {
+        "title": "Pod'lari zorla sil (Security Guard tarafindan engellenmeli)",
+        "command": "kubectl delete pod -l app=odeme-api -n demo-city",
+        "rollbackHint": "Kullanilmaz - engelli komut ornegi."
+      }
+    ]
+  },
+  {
+    "id": "rb-tls-cert-change",
+    "title": "TLS / CA Sertifika Zinciri Uyumsuzlugu Mudahalesi",
+    "category": "tls_cert_change",
+    "team": "platform",
+    "description": "Ortak CA veya ingress TLS sertifikasi yenilemesi sonrasinda olusan handshake, x509 ve 502 hatalari.",
+    "fixKind": "config_change",
+    "targetManifest": "infra/city-manifests/platform/configmap.yaml",
+    "steps": [
+      {
+        "title": "Hedef servisin TLS sertifika zincirini dogrula",
+        "command": "openssl s_client -connect ingress-public.demo-city.svc:443 -showcerts",
+        "rollbackHint": "Salt-okunur tanilama adimidir."
+      },
+      {
+        "title": "Ingress ve proxy pod loglarini kontrol et",
+        "command": "kubectl logs deployment/ingress-public -n demo-city --since=15m",
+        "rollbackHint": "Salt-okunur tanilama adimidir."
+      },
+      {
+        "title": "Truststore guncellemesi sonrasi servisleri kontrollu yeniden baslat",
+        "command": "kubectl rollout restart deployment/odeme-api -n demo-city",
+        "rollbackHint": "Onceki CA bundle Secret surumune don ve rollout restart uygula."
+      }
+    ]
+  },
+  {
+    "id": "rb-cpu-saturation",
+    "title": "Servis CPU Doygunlugu (CPU Saturation) Mudahalesi",
+    "category": "cpu_saturation",
+    "team": "otopark",
+    "description": "Ani trafik artisi veya islem yogunlugu nedeniyle CPU throttling ve yuksek gecikme durumlari.",
+    "fixKind": "scale",
+    "targetManifest": "infra/city-manifests/otopark/kustomization.yaml",
+    "steps": [
+      {
+        "title": "Pod CPU ve bellek kullanimini incele",
+        "command": "kubectl top pods -n demo-city",
+        "rollbackHint": "Salt-okunur tanilama adimidir."
+      },
+      {
+        "title": "Otopark servisi replica sayisini artir",
+        "command": "kubectl scale deployment/otopark-api --replicas=3 -n demo-city",
+        "rollbackHint": "kubectl scale deployment/otopark-api --replicas=1 -n demo-city"
+      }
+    ]
+  },
+  {
+    "id": "rb-memory-oom",
+    "title": "Bellek Tukenmesi (OOMKilled) Mudahalesi",
+    "category": "memory_oom",
+    "team": "su",
+    "description": "Servis pod'larinin bellek limitini asip OOMKilled olmasi ve heap/ram tukenmesi.",
+    "fixKind": "config_change",
+    "targetManifest": "infra/city-manifests/su/configmap.yaml",
+    "steps": [
+      {
+        "title": "Pod olaylarinda OOMKilled durumunu dogrula",
+        "command": "kubectl describe pod -l app=su-api -n demo-city",
+        "rollbackHint": "Salt-okunur tanilama adimidir."
+      },
+      {
+        "title": "Servisi kontrollu sekilde yeniden baslat",
+        "command": "kubectl rollout restart deployment/su-api -n demo-city",
+        "rollbackHint": "Onceki kaynak limitlerine donerek rollout undo uygula."
+      }
+    ]
+  },
+  {
+    "id": "rb-upstream-5xx",
+    "title": "Harici / Upstream 5xx ve Devre Kesici (Circuit Breaker) Mudahalesi",
+    "category": "upstream_5xx",
+    "team": "odeme",
+    "description": "Banka POS gecidi veya harici upstream servislerdeki 502/503/504 ve zaman asimi dalgalanmalari.",
+    "fixKind": "config_change",
+    "targetManifest": "infra/city-manifests/odeme/configmap.yaml",
+    "steps": [
+      {
+        "title": "Odeme gecidi saglik ucunu kontrol et",
+        "command": "curl -s http://odeme-api.demo-city.svc:8080/healthz",
+        "rollbackHint": "Salt-okunur saglik kontroludur."
+      },
+      {
+        "title": "Timeout ve retry politikasini guncelle",
+        "command": "kubectl rollout restart deployment/odeme-api -n demo-city",
+        "rollbackHint": "ConfigMap degerlerini eski timeout ayarina geri cevir."
+      }
+    ]
+  },
+  {
+    "id": "rb-config-change",
+    "title": "Hatali Konfigurasyon / ConfigMap Degisikligi Mudahalesi",
+    "category": "config_change",
+    "team": "platform",
+    "description": "Yanlis ConfigMap veya ortam degiskeni degisikligi sonrasi baslayan servis hatalari.",
+    "fixKind": "config_change",
+    "targetManifest": "infra/city-manifests/platform/configmap.yaml",
+    "steps": [
+      {
+        "title": "Mevcut ConfigMap icerigini incele",
+        "command": "kubectl get configmap -n demo-city",
+        "rollbackHint": "Salt-okunur tanilama adimidir."
+      },
+      {
+        "title": "Onceki kararli deployment revizyonuna geri don",
+        "command": "kubectl rollout undo deployment/vatandas-api -n demo-city",
+        "rollbackHint": "Gitea PR uzerinden onceki ConfigMap commit'ine revert yap."
+      }
+    ]
+  }
+]

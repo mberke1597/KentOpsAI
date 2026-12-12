@@ -15,128 +15,75 @@ Kullanım:
     python generate_ispark.py --date 2026-12-11 --out out/
     python generate_ispark.py --peak-rps 2 --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os, random, sys, uuid, urllib.request
+import argparse, json, math, os, random, re, sys, uuid
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 
-TZ = timezone(timedelta(hours=3))  # Europe/Istanbul
-HERE = os.path.dirname(os.path.abspath(__file__))
-
-SEV = {"TRACE": 1, "DEBUG": 5, "INFO": 9, "WARN": 13, "ERROR": 17, "FATAL": 21}
-
-# Saatlik yük profili (0-23). Gündüz ve akşam zirvesi. NOT: modellenmiş şekil; İBB saatlik
-# ulaşım/trafik CSV'leriyle kalibre etmek sonraki adım.
-HOURLY = [.03, .02, .02, .02, .03, .08, .20, .45, .70, .60, .55, .60,
-          .70, .65, .70, .75, .90, 1.00, .80, .55, .35, .20, .10, .05]
+from common import (TZ, HERE, SEV, HOURLY, build_profile, lerp_profile, Rng, plate, phone, tckn,
+                    client_ip, email, Sink, to_otel, to_otlp_batches, send_otlp, write_demo)
 
 
-class Rng(random.Random):
-    def hexid(self, n):
-        return "".join(self.choice("0123456789abcdef") for _ in range(n))
-
-    def lognorm(self, median, sigma):
-        return median * math.exp(self.gauss(0, sigma))
-
-    def poisson(self, lam):
-        if lam <= 0:
-            return 0
-        if lam > 30:
-            return max(0, int(self.gauss(lam, math.sqrt(lam)) + .5))
-        L, k, p = math.exp(-lam), 0, 1.0
-        while True:
-            p *= self.random()
-            if p <= L:
-                return k
-            k += 1
 
 
-# --------------------------------------------------------------------------- yardımcılar (sahte PII)
-PLATE_LETTERS = "ABCDEFGHJKLMNPRSTUVYZ"
+# --------------------------------------------------------------------------- tarife (ParkDetay)
+_TARIFF_RE = re.compile(r"^(?:(\d+)-(\d+) Saat|Tam Gün)(?: (.+))?$")
 
 
-def plate(r):
-    city = r.choice([34] * 12 + [6, 35, 16, 41, 59, 54, 26])
-    return f"{city:02d} {''.join(r.choice(PLATE_LETTERS) for _ in range(r.choice([2, 3])))} {r.randint(10, 9999)}"
+class Tariffs:
+    """İBB ParkDetay anlık görüntüsünden (15 örnek otopark) gerçek tarife. Kapsanmayan otoparklar için
+    aynı parkType'tan kararlı (deterministik) bir örnek tarife seçilir."""
 
-
-def phone(r):
-    return f"+90 5{r.choice([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 41, 42, 43, 44, 45, 46, 49, 50, 51, 52, 53, 54, 55, 56, 59])} {r.randint(100, 999)} {r.randint(10, 99)} {r.randint(10, 99)}"
-
-
-def tckn(r):
-    d = [r.randint(1, 9)] + [r.randint(0, 9) for _ in range(8)]
-    d10 = ((sum(d[0:9:2]) * 7) - sum(d[1:8:2])) % 10
-    d.append(d10)
-    d.append(sum(d) % 10)
-    return "".join(map(str, d))
-
-
-def client_ip(r):
-    # Türk Telekom / Turkcell / Vodafone benzeri aralıklar (kurgusal)
-    return f"{r.choice([78, 85, 88, 95, 176, 31, 46, 188])}.{r.randint(0, 255)}.{r.randint(0, 255)}.{r.randint(1, 254)}"
-
-
-def email(r):
-    return f"{r.choice(['ahmet', 'ayse', 'mehmet', 'fatma', 'can', 'elif', 'emre', 'zeynep'])}{r.randint(1, 99)}@{r.choice(['gmail.com', 'hotmail.com', 'outlook.com'])}"
-
-
-# --------------------------------------------------------------------------- log akümülatörü
-class Sink:
     def __init__(self):
-        self.recs = []
+        raw = json.load(open(os.path.join(HERE, "data", "ispark_tariffs.json"), encoding="utf-8"))["parks"]
+        self.parks = {int(k): v for k, v in raw.items()}
+        for v in self.parks.values():
+            v["tiers"], v["full_day"] = self.parse(v["tariff"])
+        self.by_type = {}
+        for pid, v in self.parks.items():
+            if v["tiers"] or v["full_day"]:
+                self.by_type.setdefault(v["parkType"], []).append(pid)
 
-    def emit(self, ts, svc, sev, body, res, trace=None, span=None, **attrs):
-        self.recs.append({
-            "ts": ts, "svc": svc, "sev": sev, "body": body, "res": res,
-            "trace": trace, "span": span, "attrs": attrs})
-
-
-def to_otel(rec):
-    ns = int(rec["ts"].timestamp() * 1e9)
-    out = {
-        "timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-        "severityText": rec["sev"], "severityNumber": SEV[rec["sev"]],
-        "body": rec["body"], "resource": rec["res"], "attributes": rec["attrs"],
-    }
-    if rec["trace"]:
-        out["traceId"], out["spanId"] = rec["trace"], rec["span"]
-    return out
-
-
-def to_otlp_batches(recs):
-    """Kayıtları resource'a göre gruplayıp OTLP/HTTP JSON gövdesi üretir."""
-    def kv(d):
-        out = []
-        for k, v in d.items():
-            if isinstance(v, bool):
-                val = {"boolValue": v}
-            elif isinstance(v, int):
-                val = {"intValue": str(v)}
-            elif isinstance(v, float):
-                val = {"doubleValue": v}
+    @staticmethod
+    def parse(s):
+        tiers, full = [], None
+        for part in s.split(";"):
+            label, _, price = part.partition(" : ")
+            m = _TARIFF_RE.match(label.strip())
+            if not m or m.group(3) not in (None, "Otomobil"):      # otobüs/tır/etkinlik tarifelerini atla
+                continue
+            p = float(price.replace(".", "").replace(",", "."))
+            if m.group(1) is None:
+                full = p
             else:
-                val = {"stringValue": str(v)}
-            out.append({"key": k, "value": val})
-        return out
+                tiers.append((int(m.group(2)) * 60, p, f"{m.group(1)}-{m.group(2)} Saat"))
+        return tiers, full
 
-    groups = defaultdict(list)
-    for r in recs:
-        groups[json.dumps(r["res"], sort_keys=True)].append(r)
-    rl = []
-    for key, items in groups.items():
-        res = json.loads(key)
-        lrs = []
-        for r in items:
-            ns = int(r["ts"].timestamp() * 1e9)
-            lr = {"timeUnixNano": str(ns), "observedTimeUnixNano": str(ns + 1_000_000),
-                  "severityNumber": SEV[r["sev"]], "severityText": r["sev"],
-                  "body": {"stringValue": r["body"]}, "attributes": kv(r["attrs"])}
-            if r["trace"]:
-                lr["traceId"], lr["spanId"] = r["trace"], r["span"]
-            lrs.append(lr)
-        rl.append({"resource": {"attributes": kv(res)},
-                   "scopeLogs": [{"scope": {"name": "kentops.loggen"}, "logRecords": lrs}]})
-    return {"resourceLogs": rl}
+    def for_park(self, park):
+        pid = park["parkID"]
+        if pid in self.parks and (self.parks[pid]["tiers"] or self.parks[pid]["full_day"]):
+            return pid, self.parks[pid]
+        pool = self.by_type.get(park["parkType"]) or [p for l in self.by_type.values() for p in l]
+        src = pool[pid % len(pool)]
+        return src, self.parks[src]
+
+    def fee(self, park, minutes):
+        """(tutar TRY, kademe adı, tarife kaynağı parkID). Ücretsiz süre içindeyse 0."""
+        src, t = self.for_park(park)
+        if minutes <= park.get("freeTime", 0):
+            return 0.0, "free", src
+        for hi, price, name in t["tiers"]:
+            if minutes <= hi:
+                return price, name, src
+        return (t["full_day"] if t["full_day"] is not None else t["tiers"][-1][1]), "Tam Gün", src
+
+    def monthly(self, park):
+        src, t = self.for_park(park)
+        own = self.parks.get(park["parkID"], {}).get("monthlyFee")
+        if own:
+            return own, park["parkID"]
+        vals = [self.parks[p]["monthlyFee"] for p in self.by_type.get(park["parkType"], []) if self.parks[p]["monthlyFee"]]
+        vals = vals or [3500.0]
+        return vals[park["parkID"] % len(vals)], src
 
 
 # --------------------------------------------------------------------------- simülasyon
@@ -149,6 +96,10 @@ class Sim:
         self.day = d
         self.parks = json.load(open(os.path.join(HERE, "data", "ispark_parks.json"), encoding="utf-8"))
         self.parks_open = [p for p in self.parks if p["isOpen"]]
+        # sensörlü otoparklar (YOL ÜSTÜ otoparklarda ParkDetay.updateDate null: sensör akışı yok)
+        self.parks_sensor = [p for p in self.parks_open if p["parkType"] != "YOL ÜSTÜ"]
+        self.profile = build_profile(args.profile, d.weekday())
+        self.tariffs = Tariffs()
 
         # Senaryo zamanları
         t = lambda hm: d + timedelta(hours=int(hm[:2]), minutes=int(hm[3:]))
@@ -213,8 +164,7 @@ class Sim:
         next_sync = self.day
         while t < end:
             self.cur = t
-            hour = t.hour + t.minute / 60
-            w = HOURLY[int(hour)] * (0.75 if self.day.weekday() >= 5 else 1.0)
+            w = lerp_profile(self.profile, t)
             lam = a.peak_rps * w * 60 * r.uniform(0.85, 1.15)
             n = r.poisson(lam)
             for off in sorted(r.random() * 60 for _ in range(n)):
@@ -329,9 +279,8 @@ class Sim:
     def occupancy_sync(self, t):
         """Gerçek otopark kayıtlarından doluluk senkronu (gerçek parkID, kapasite, ilçe)."""
         r = self.r
-        sample = r.sample(self.parks_open, 12)
-        hour = t.hour + t.minute / 60
-        busy = min(0.97, 0.15 + 0.8 * HOURLY[int(hour)] * r.uniform(0.8, 1.1))
+        sample = r.sample(self.parks_sensor, 12)
+        busy = min(0.97, 0.15 + 0.8 * lerp_profile(self.profile, t) * r.uniform(0.8, 1.1))
         res = self.res("ispark-occupancy-sync", "ispark-occupancy-sync-28391847-xk2fq")
         for p in sample:
             empty = max(0, int(p["capacity"] * (1 - busy * r.uniform(0.7, 1.15))))
@@ -535,9 +484,12 @@ class Sim:
                    f"subscriber lookup tckn={tckn(r)} email={email(r)} phone={phone(r)}", pres, trace, sp,
                    **{"log.logger": "tr.gov.ibb.ispark.park.service.SubscriptionService"})
         d = r.lognorm(95, 0.45)
+        sub_park = r.choice([p for p in self.parks_open if p["parkType"] != "YOL ÜSTÜ"])
+        fee, _src = self.tariffs.monthly(sub_park)
         S.emit(t + timedelta(milliseconds=d), "ispark-park-service", "INFO",
-               "subscription renewal quoted amount=1850.00 TRY period=MONTHLY", pres, trace, sp,
-               **{"log.logger": "tr.gov.ibb.ispark.park.service.SubscriptionService", "duration_ms": int(d)})
+               f"subscription renewal quoted amount={fee:.2f} TRY period=MONTHLY park_id={sub_park['parkID']}", pres, trace, sp,
+               **{"log.logger": "tr.gov.ibb.ispark.park.service.SubscriptionService", "duration_ms": int(d),
+                  "park.id": sub_park["parkID"], "payment.amount": fee})
         self.finish(t + timedelta(milliseconds=d + 20), trace, span, bres, common, 200, d + 50)
 
     # ---- ödeme (senaryo B)
@@ -546,14 +498,20 @@ class Sim:
         pay_pod = r.choice(self.pods["ispark-payment-service"])
         pres = self.res("ispark-payment-service", pay_pod)
         sp = r.hexid(16)
-        amount = round(r.choice([15.0, 22.5, 30.0, 45.0, 60.0, 90.0, 120.0]) * r.uniform(1, 1.8), 2)
+        # süre ~ lognormal (medyan ~110 dk); tutar gerçek İSPARK tarifesinden (ParkDetay anlık görüntüsü)
+        minutes = 0.0
+        while minutes <= park.get("freeTime", 0):
+            minutes = min(720.0, max(5.0, r.lognorm(110, 0.8)))
+        amount, tier, tariff_src = self.tariffs.fee(park, minutes)
+        dur = f"{int(minutes // 60)}h{int(minutes % 60):02d}m"
         pid = "pay_" + r.hexid(10)
         idem = str(uuid.UUID(int=r.getrandbits(128)))
         pl, ph = plate(r), phone(r)
         card = f"{r.choice(['4543', '5406', '5528', '4025'])}-{r.randint(1000, 9999)}-****-{r.randint(1000, 9999)}"
-        base = {"payment.id": pid, "payment.amount": amount, "payment.currency": "TRY", "park.id": park["parkID"], "peer.service": "bank-pos-gateway"}
+        base = {"payment.id": pid, "payment.amount": amount, "payment.currency": "TRY", "park.id": park["parkID"], "peer.service": "bank-pos-gateway",
+                "parking.duration_min": int(minutes), "tariff.tier": tier, "tariff.source_park_id": tariff_src}
         S.emit(t + timedelta(milliseconds=18), "ispark-payment-service", "INFO",
-               f"payment request received payment_id={pid} amount={amount:.2f} TRY plate={pl} park_id={park['parkID']} idempotency_key={idem}",
+               f"payment request received payment_id={pid} amount={amount:.2f} TRY duration={dur} tier=\"{tier}\" plate={pl} park_id={park['parkID']} idempotency_key={idem}",
                pres, trace, sp, **{**base, "log.logger": "tr.gov.ibb.ispark.pay.web.PaymentController", "vehicle.plate": pl})
         gw = self.gw_factor(t)
         cur = t + timedelta(milliseconds=25)
@@ -649,7 +607,9 @@ class Sim:
 def golden_labels(sim):
     f = lambda d: d.isoformat()
     return {
-        "app": "ispark-mobil", "date": sim.a.date, "seed": sim.a.seed,
+        "app": "ispark-mobil", "date": sim.a.date, "seed": sim.a.seed, "load_profile": sim.a.profile,
+        "real_data": ["data/ispark_parks.json (ispark/Park)", "data/ispark_tariffs.json (ispark/ParkDetay, 15 örnek)",
+                      "data/traffic_index_hourly.json (tkmservices TrafficIndexHistory 7/H)"],
         "note": "Altın etiket: AI analizinin doğruluğunu ölçmek için. Modele verilmez.",
         "incidents": [
             {"id": "INC-A", "root_cause": "ispark-park-service v2.14.0 (deployment dep-482) OccupancyRepository.findDetail bağlantıyı kapatmıyor; Hikari havuzu doluyor",
@@ -691,6 +651,11 @@ def main():
     ap.add_argument("--sink", choices=["file", "otlp"], default="file")
     ap.add_argument("--otlp-endpoint", default="http://localhost:4318")
     ap.add_argument("--no-scenarios", action="store_true", help="Yalnızca normal gün (baseline)")
+    ap.add_argument("--profile", choices=["traffic", "model"], default="traffic",
+                    help="Saatlik yük profili: traffic=gerçek İBB trafik indeksi (varsayılan), model=eski elle modellenmiş eğri")
+    ap.add_argument("--demo", action="store_true",
+                    help="Kompakt demo çıktısı: yalnızca anomali penceresi, tekrarlar şablona indirilir (yerel LLM için). "
+                         "<ad>.demo.jsonl + <ad>.demo.log yazar")
     args = ap.parse_args()
     if args.no_scenarios:
         args.deploy_at = args.rollback_at = args.gw_start = args.gw_end = "00:00"
@@ -699,6 +664,15 @@ def main():
     recs = sim.run()
     recs.sort(key=lambda x: x["ts"])
     os.makedirs(args.out, exist_ok=True)
+    if args.demo:
+        m = timedelta(minutes=1)
+        win = ([(sim.day + timedelta(hours=12), sim.day + timedelta(hours=12, minutes=30))] if args.no_scenarios else
+               [(min(sim.deploy_at, sim.gw_start) - 10 * m, max(sim.rollback_at, sim.gw_end) + 5 * m)])
+        red = write_demo(recs, win, args.out, f"ispark_{args.date}")
+        lp = os.path.join(args.out, f"ispark_{args.date}.labels.json")
+        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        print(f"demo: {len(recs)} log -> {len(red)} satır ({win[0][0]:%H:%M}-{win[-1][1]:%H:%M}) -> {args.out}")
+        return
     if args.sink == "file":
         p = os.path.join(args.out, f"ispark_{args.date}.jsonl")
         with open(p, "w", encoding="utf-8") as f:

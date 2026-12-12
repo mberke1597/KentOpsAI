@@ -1,7 +1,23 @@
 # loggen: KentOps sentetik log üreticileri
 
 İBB uygulamalarının arayüzünü yeniden yapmıyoruz. Yalnızca **korele, gerçekçi loglar** üretiyoruz.
-Tüm script'ler yalnızca Python standart kütüphanesini kullanır.
+Tüm script'ler yalnızca Python standart kütüphanesini kullanır. Ortak parçalar (OTel kaydı, OTLP gönderimi, Rng, yük profili,
+sahte PII) `common.py` içindedir; her app'in script'i `generate_<app>.py`.
+
+## Ekip notu (önce bunu okuyun)
+
+| App | Script | Durum | Senaryolar |
+|---|---|---|---|
+| İSPARK Mobil | `generate_ispark.py` | hazır | A (connection leak), B (banka geçidi) |
+| İstanbulkart Mobil | `generate_istanbulkart.py` | hazır | D (QR token TTL'siz, Redis OOM), B (banka geçidi) |
+| İstanbul Senin, Mobiett, Beyaz Masa | – | yok | – |
+
+- **Demoda LLM'e ne verilir:** `--demo` çıktısı (`out/demo/*.demo.log`, olay başına yaklaşık 4-5 bin token). Tam gün çıktısı (~100 bin satır) 8k bağlama sığmaz.
+- **Asla verilmez:** `*.labels.json` (altın etiket). Yalnızca AI sonucunu ölçmek için; kök neden ve kanıtlar içindedir.
+- **İki app birlikte:** İSPARK-B ve İstanbulkart-B aynı banka geçidi bozulmasıdır (varsayılan 15:40-16:20, `peer.service=bank-pos-gateway`).
+  İkisini aynı analize verirseniz doğru çıktı tek bir dış bağımlılık olayıdır. D ve A ayrı, ilgisiz kök nedenlerdir.
+- **Yeni app eklemek:** `common.py`'yi kullanın, OTel alanlarını ve `service.namespace=<app>` düzenini koruyun, `--demo`/`--no-scenarios`/`--seed`
+  bayraklarını ve `labels.json` çıktısını ekleyin. Varsayılan çıktı seed ile birebir tekrarlanabilir kalmalı.
 
 ## 1. İSPARK Mobil (`generate_ispark.py`)
 
@@ -14,10 +30,17 @@ python generate_ispark.py --sink otlp --otlp-endpoint http://localhost:4318   # 
 Çıktı satırı OTel Log Data Model biçimindedir: `timeUnixNano`, `severityText`, `body`, `traceId`, `spanId`,
 `resource` (service.name, service.version, k8s.pod.name...), `attributes`.
 
-### Gerçek veri
-`data/ispark_parks.json`: İBB Açık Veri Portalı, İSPARK Otopark Listesi Web Servisi anlık görüntüsü
-(234 otopark; parkID, ad, ilçe, kapasite, tür). Lisans: İBB Açık Veri Lisansı.
-Doluluk senkron logları ve istekler bu gerçek kayıtlardan üretilir.
+### Gerçek veri (`data/`, anlık görüntü 2026-12-12; script ağa çıkmaz)
+| Dosya | Kaynak | Nerede kullanılıyor |
+|---|---|---|
+| `ispark_parks.json` | `ispark/Park` (234 otopark) | istek hedefi, doluluk senkron logları |
+| `ispark_tariffs.json` | `ispark/ParkDetay` (15 örnek otopark) | ödeme tutarı (süreye göre gerçek tarife kademesi), aylık abonelik ücreti, sensör var/yok |
+| `traffic_index_hourly.json` | `tkmservices/.../TrafficIndexHistory/7/H` | saatlik yük profili (hafta içi, Cumartesi, Pazar ayrı) |
+
+Tarifesi çekilmemiş otoparklar için aynı `parkType`'tan kararlı bir örnek tarife seçilir; log alanı `tariff.source_park_id`
+hangi parkın tarifesinin kullanıldığını gösterir. Yalnızca otomobil tarifesi kullanılır (otobüs/tır/kamyon atlanır).
+`YOL ÜSTÜ` otoparklarda sensör akışı yok (`updateDate: null`), bu yüzden doluluk senkronuna girmezler.
+Eski elle modellenmiş yük eğrisi için `--profile model`. Lisans: İBB Açık Veri Lisansı.
 
 ### Servisler (kurgusal topoloji)
 `ispark-mobile-bff` (Node) → `ispark-park-service` (Spring, Hikari+Postgres) / `ispark-payment-service` (Spring, Resilience4j → bank-pos-gateway);
@@ -39,5 +62,75 @@ Plaka, telefon, e-posta, geçerli sağlama haneli TCKN ve IP bilerek bazı logla
 
 ### Sınırlar (dürüst not)
 - Servis topolojisi, sınıf adları ve hata biçimleri kurgudur. İBB'nin gerçek iç loglarına erişim yok.
-- Saatlik yük profili modellenmiş bir şekildir; İBB saatlik ulaşım/trafik verisiyle kalibre edilmedi (sonraki adım).
+- Yük profili **trafik indeksinin** şeklidir (7 günlük örnek), otopark talebinin kendisi değil. Otopark yoğunluğu trafikle
+  yakından ilişkilidir ama aynı şey değildir. Hafta içi profili yalnızca 5 günün ortalamasıdır.
+- Tarifeler 15 otoparktan alındı; kalan ~220 otopark benzer tipteki örnekten tarife "ödünç alır".
+- Anlık görüntü verisi güncellenmez; yenilemek için `ParkDetay`/`TrafficIndexHistory` çağrılıp `data/` dosyaları elle güncellenmeli.
 - OTLP gönderimi biçim olarak üretilir ancak gerçek bir Collector'a karşı henüz denenmedi.
+
+## 2. İstanbulkart Mobil (`generate_istanbulkart.py`)
+
+```bash
+python generate_istanbulkart.py --date 2026-12-11 --out out/          # JSONL + altın etiket
+python generate_istanbulkart.py --no-scenarios --out out/baseline/    # yalnızca normal gün
+python generate_istanbulkart.py --sink otlp --otlp-endpoint http://localhost:4318
+```
+
+Çıktı biçimi İSPARK ile aynıdır (OTel Log Data Model, aynı `resource` alanları, `service.namespace=istanbulkart`).
+Saatlik yük şekli `data/traffic_index_hourly.json`'dan gelir. **BELBİM için canlı API yoktur** (`apis.md`); ücretler, hat kodları ve
+yükleme tutarı dağılımı kurgudur, gerçek tarife değildir.
+
+### Servisler (kurgusal topoloji, hepsi Go)
+`istanbulkart-mobile-api` → `istanbulkart-wallet-service` (pgx + Postgres, bakiye önbelleği) / `istanbulkart-topup-service`
+(gobreaker → `bank-pos-gateway`) / `istanbulkart-qr-service` (Redis); ayrıca `istanbulkart-redis`, `istanbulkart-postgres`,
+`istanbulkart-settlement-job`, `istanbulkart-reconcile-job`, `istanbulkart-cicd`. SSO çağrıları `istanbul-senin-sso` olarak mobile-api loglarında görünür.
+Araç/turnike okuyucudan gelen QR doğrulama trafiği (`peer.service=belbim-validator-gw`) qr-service'e ayrı trace olarak girer.
+
+### Senaryolar (varsayılan zamanlar)
+| Olay | Zaman | Özet |
+|---|---|---|
+| D | 07:10 deploy, Redis ~08:15'te dolar, 09:20 rollback, 09:26 Redis temizliği | qr-service v1.9.0 QR token'larını TTL'siz yazar; `noeviction` Redis dolar, `OOM command not allowed` ile QR üretimi çöker |
+| B | 15:40 - 16:20 | banka POS geçidi zaman aşımı, gobreaker açılır/kapanır, para çekilip bakiye yüklenmeme (`PENDING_RECONCILE`), idempotency key ile istemci yeniden denemesi |
+| Gürültü | gün boyu | yetersiz bakiye 402, QR saat sapması 422, kara liste kart, replay 409, goroutine uyarısı, FCM 503, yavaş rapor sorgusu, TLS uyarısı |
+
+D ve B **çakışmaz**; iki ayrı kök neden, iki ayrı sistem sınıfı: D hızlı 5xx (Redis OOM, yavaşlık yok), B zaman aşımı (dış bağımlılık).
+D'de rollback tek başına çözmez, Redis temizlenene kadar hata sürer. Wallet-service'in bakiye önbelleği fail-open olduğundan yalnızca
+WARN ve hafif gecikme görülür (ilgili ama zararsız belirti). Topup (B) akışı Redis'e yazmadığı için D'den etkilenmez.
+
+**İSPARK ile ilişki:** B, İSPARK senaryo B ile aynı kök neden ailesidir (aynı banka geçidi, aynı varsayılan 15:40-16:20 penceresi,
+aynı `peer.service=bank-pos-gateway`). İki script aynı gün birlikte yüklenirse tek bir dış bağımlılık olayı iki servisi etkiler.
+Bağımsız çalıştırıldığında hiçbir bağımlılık yoktur. Pencereyi `--gw-start/--gw-end` ile her iki script'te de değiştirebilirsiniz.
+`*.labels.json` (**AI'a verilmez**) kök nedeni, kanıtları ve tuzakları içerir.
+
+### Sahte kişisel veri
+Kart numarası (kurgusal 16 hane), TCKN + telefon (kart bağlama), telefon (OTP), e-posta (makbuz) ve IP bilerek maskesiz bulunur.
+Hepsi rastgele üretilmiştir.
+
+### Sınırlar
+- Servis topolojisi, sınıf adları, ücretler ve hata biçimleri kurgudur; BELBİM/İBB'nin iç loglarına erişim yoktur.
+- Redis anahtar sayıları/bellek, düşük istek hızında (`--peak-rps`) üretim ölçeğini göstermek için ölçeklenir; yalnızca bellek ve anahtar
+  metriğinde geçerlidir, log satırı sayısı ölçeklenmez.
+- OTLP gönderimi biçim olarak üretilir; gerçek bir Collector'a karşı henüz denenmedi.
+
+## Demo modu (`--demo`): yerel LLM için kompakt çıktı
+
+Tam gün çıktısı (~100 bin satır) 8k bağlamlı yerel modele (qwen2.5:7b, RTX 4070) sığmaz. `--demo` simülasyonu aynen çalıştırır
+(aynı seed, aynı anomaliler) ama çıktıyı küçültür; yalnızca **çıktı** değişir, kayıt üretimi aynıdır:
+
+```bash
+python generate_ispark.py      --demo --out out/demo/    # ~100 satır, ~18 KB
+python generate_istanbulkart.py --demo --out out/demo/   # ~165 satır, ~29 KB (iki olay, iki pencere)
+```
+
+Her komut `<app>_<tarih>.demo.jsonl` (tam OTel alanları) ve `<app>_<tarih>.demo.log` (LLM için tek satırlık kompakt metin) yazar;
+`*.labels.json` değişmez. Örnekler: `samples/*_demo.log`.
+
+Küçültme kuralları (`common.reduce_demo`):
+1. Yalnızca anomali pencereleri (olay başlangıcı -10 dk ... bitişi +5/+20 dk).
+2. WARN+ içermeyen sağlıklı rutin trafik (INFO/DEBUG) atılır; hatalı isteğin aynı `traceId`'li bağlam satırları kalır.
+3. Aynı şablondaki (sayı, id, plaka, telefon, `=değer` normalize edilir) satırlardan ilk 1 (INFO/DEBUG) veya ilk 1 (WARN+) tutulur,
+   kalanı tek özet satırında sayılır: `[tekrar: toplam 553 kez, 15:11:05-16:05:06]` + `kentops.repeat_count`.
+4. Deployment, devre kesici, rollback, purge gibi durum değişiklikleri hiç atılmaz.
+
+Kayıp: sağlıklı trafiğin taban çizgisi ve ham hacim demo dosyasında yoktur (özette sayılar vardır). Tam kanıt için gerçek sistemde
+Loki/Prometheus sorgusu kullanılır (plan.md §4); demo dosyası ajanın **kanıt paketi** boyutunu temsil eder.

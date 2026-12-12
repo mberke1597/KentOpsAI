@@ -1,0 +1,111 @@
+{
+ "_source": "https://api.ibb.gov.tr/ispark/ParkDetay?id={parkID} (15 örnek otopark, 2026-12-12)",
+ "_note": "Kapsanmayan parklar için script parkType'a göre bu örneklerden tarife seçer. hasSensorFeed=false: updateDate null (sensör yok).",
+ "parks": {
+  "3068": {
+   "tariff": "0-1 Saat : 110,00;1-2 Saat : 140,00;2-4 Saat : 170,00;4-8 Saat : 220,00;8-12 Saat : 260,00;Tam Gün : 370,00",
+   "monthlyFee": 3500,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "KAPALI OTOPARK"
+  },
+  "1303": {
+   "tariff": "0-1 Saat : 110,00;1-2 Saat : 140,00;2-4 Saat : 170,00;4-8 Saat : 220,00;8-12 Saat : 260,00;Tam Gün : 370,00;Etkinlik : 350,00",
+   "monthlyFee": 3400,
+   "freeTime": 0,
+   "hasSensorFeed": true,
+   "parkType": "KAPALI OTOPARK"
+  },
+  "2808": {
+   "tariff": "0-1 Saat : 140,00;1-2 Saat : 180,00;2-4 Saat : 230,00;4-8 Saat : 280,00;8-12 Saat : 370,00;Tam Gün : 450,00",
+   "monthlyFee": 4500,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "KAPALI OTOPARK"
+  },
+  "3036": {
+   "tariff": "0-1 Saat : 80,00;1-2 Saat : 90,00;2-4 Saat : 110,00;4-8 Saat : 140,00;8-12 Saat : 210,00;Tam Gün : 260,00",
+   "monthlyFee": 3400,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "KAPALI OTOPARK"
+  },
+  "2554": {
+   "tariff": "0-1 Saat : 80,00;1-2 Saat : 90,00;2-4 Saat : 110,00;4-8 Saat : 140,00;8-12 Saat : 210,00;Tam Gün : 260,00",
+   "monthlyFee": 3800,
+   "freeTime": 10,
+   "hasSensorFeed": true,
+   "parkType": "KAPALI OTOPARK"
+  },
+  "1988": {
+   "tariff": "Tam Gün : 200,00",
+   "monthlyFee": 4700,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "AÇIK OTOPARK"
+  },
+  "1912": {
+   "tariff": "1-2 Saat Otobüs : 10,00;2-3 Saat Otobüs : 20,00;3-4 Saat Otobüs : 30,00;4-5 Saat Otobüs : 40,00;5-6 Saat Otobüs : 50,00;6-7 Saat Otobüs : 60,00;7-8 Saat Otobüs : 70,00;8-9 Saat Otobüs : 80,00;9-10 Saat Otobüs : 90,00;10-11 Saat Otobüs : 100,00;11-12 Saat Otobüs : 110,00;12-13 Saat Otobüs : 120,00;13-14 Saat Otobüs : 130,00;14-15 Saat Otobüs : 140,00;15-16 Saat Otobüs : 150,00;16-17 Saat Otobüs : 160,00;17-18 Saat Otobüs : 170,00;18-19 Saat Otobüs : 180,00;19-20 Saat Otobüs : 190,00;20-21 Saat Otobüs : 200,00;21-22 Saat Otobüs : 210,00;22-23 Saat Otobüs : 220,00;23-24 Saat Otobüs : 230,00",
+   "monthlyFee": 0,
+   "freeTime": 60,
+   "hasSensorFeed": true,
+   "parkType": "AÇIK OTOPARK"
+  },
+  "2175": {
+   "tariff": "0-1 Saat : 140,00;1-2 Saat : 180,00;2-4 Saat : 230,00;4-8 Saat : 280,00;8-12 Saat : 370,00;Tam Gün : 450,00",
+   "monthlyFee": 0,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "AÇIK OTOPARK"
+  },
+  "2430": {
+   "tariff": "0-2 Saat : 160,00;2-4 Saat : 200,00;4-8 Saat : 240,00;8-12 Saat : 280,00;Tam Gün : 400,00",
+   "monthlyFee": 0,
+   "freeTime": 15,
+   "hasSensorFeed": true,
+   "parkType": "AÇIK OTOPARK"
+  },
+  "2449": {
+   "tariff": "0-3 Saat Kamyon : 120,00;0-3 Saat Minibüs-Kamyonet : 50,00;0-3 Saat Otomobil : 70,00;0-3 Saat Tır : 160,00;3-5 Saat Kamyon : 150,00;3-5 Saat Minibüs-Kamyonet : 100,00;3-5 Saat Otomobil : 90,00;3-5 Saat Tır : 180,00;5-8 Saat Kamyon : 250,00;5-8 Saat Minibüs-Kamyonet : 150,00;5-8 Saat Otomobil : 120,00;5-8 Saat Tır : 300,00;8-12 Saat Kamyon : 350,00;8-12 Saat Minibüs-Kamyonet : 200,00;8-12 Saat Otomobil : 140,00;8-12 Saat Tır : 450,00;Tam Gün Kamyon : 450,00;Tam Gün Minibüs-Kamyonet : 300,00;Tam Gün Otomobil : 220,00;Tam Gün Tır : 600,00",
+   "monthlyFee": 0,
+   "freeTime": 0,
+   "hasSensorFeed": true,
+   "parkType": "AÇIK OTOPARK"
+  },
+  "1127": {
+   "tariff": "0-1 Saat : 220,00;1-2 Saat : 300,00;2-4 Saat : 400,00;4-8 Saat : 500,00;Tam Gün : 600,00",
+   "monthlyFee": 0,
+   "freeTime": 0,
+   "hasSensorFeed": false,
+   "parkType": "YOL ÜSTÜ"
+  },
+  "974": {
+   "tariff": "Tam Gün : 300,00",
+   "monthlyFee": 5500,
+   "freeTime": 0,
+   "hasSensorFeed": false,
+   "parkType": "YOL ÜSTÜ"
+  },
+  "782": {
+   "tariff": "0-1 Saat : 220,00;1-2 Saat : 300,00;2-4 Saat : 400,00;4-8 Saat : 500,00;Tam Gün : 600,00",
+   "monthlyFee": 0,
+   "freeTime": 15,
+   "hasSensorFeed": false,
+   "parkType": "YOL ÜSTÜ"
+  },
+  "3184": {
+   "tariff": "0-1 Saat : 120,00;1-2 Saat : 160,00;2-4 Saat : 220,00;4-8 Saat : 270,00;Tam Gün : 320,00",
+   "monthlyFee": 3500,
+   "freeTime": 15,
+   "hasSensorFeed": false,
+   "parkType": "YOL ÜSTÜ"
+  },
+  "1663": {
+   "tariff": "0-1 Saat : 170,00;1-2 Saat : 220,00;2-4 Saat : 300,00;4-8 Saat : 370,00;Tam Gün : 500,00",
+   "monthlyFee": 4100,
+   "freeTime": 15,
+   "hasSensorFeed": false,
+   "parkType": "YOL ÜSTÜ"
+  }
+ }
+}
