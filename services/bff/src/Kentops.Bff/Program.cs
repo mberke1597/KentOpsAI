@@ -29,6 +29,7 @@ builder.Services.AddScoped<IncidentService>();
 builder.Services.AddScoped<BffQueries>();
 // Always registered so tests can drain deterministically; hosted only when Workers:Enabled is true.
 builder.Services.AddSingleton<OutboxPublisher>();
+builder.Services.AddSingleton<IncidentCreationGate>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();

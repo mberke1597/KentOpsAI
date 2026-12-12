@@ -3,6 +3,7 @@ using Kentops.Bff.Contracts;
 using Kentops.Bff.Domain.Model;
 using Kentops.Bff.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Kentops.Bff.Endpoints;
 
@@ -31,13 +32,19 @@ public static class InternalEndpoints
 
         secured.MapPost("/incidents", CreateIncidentAsync)
             .WithName("createIncident")
-            .WithSummary("Create an incident (monitoring agent). Publishes incident.created.")
+            .WithSummary(
+                "Create an incident (monitoring agent). Publishes incident.created. Idempotent: the optional X-Idempotency-Key "
+                + "header (or, without it, the alertIds + correlation.rule + correlation.windowSec bucket) is the dedupe key. "
+                + "A repeated key returns the existing incident with 200 and publishes nothing; a new incident is 201.")
             .Produces<IncidentDto>(StatusCodes.Status201Created)
+            .Produces<IncidentDto>(StatusCodes.Status200OK)
             .ProducesValidationProblem();
 
         secured.MapPost("/incidents/{id:guid}/alerts", AddAlertsAsync)
             .WithName("addIncidentAlerts")
-            .WithSummary("Attach alerts to an existing incident. Publishes incident.updated.")
+            .WithSummary(
+                "Attach alerts to an existing incident (200). Publishes incident.updated only when at least one alert is new; "
+                + "alerts that are already linked are a no-op, so repeating the call publishes nothing.")
             .Produces<IncidentDto>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -67,13 +74,16 @@ public static class InternalEndpoints
         CancellationToken cancellationToken) =>
         TypedResults.Ok(await incidents.ListAsync(StatusFilter.Parse(status), cancellationToken));
 
-    private static async Task<Created<IncidentDto>> CreateIncidentAsync(
+    private static async Task<Results<Created<IncidentDto>, Ok<IncidentDto>>> CreateIncidentAsync(
         CreateIncidentRequest request,
+        [FromHeader(Name = "X-Idempotency-Key")] string? idempotencyKey,
         IncidentService incidents,
         CancellationToken cancellationToken)
     {
-        var created = await incidents.CreateAsync(request, cancellationToken);
-        return TypedResults.Created($"/internal/incidents/{created.Id}", created);
+        var result = await incidents.CreateAsync(request, idempotencyKey, cancellationToken);
+        return result.Created
+            ? TypedResults.Created($"/internal/incidents/{result.Incident.Id}", result.Incident)
+            : TypedResults.Ok(result.Incident);
     }
 
     private static async Task<Ok<IncidentDto>> AddAlertsAsync(

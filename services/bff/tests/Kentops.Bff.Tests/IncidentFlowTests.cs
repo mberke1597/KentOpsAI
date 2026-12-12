@@ -31,14 +31,14 @@ public sealed class IncidentFlowTests : IDisposable
         return Guid.Parse(message.Root.GetProperty("payload").GetProperty("alertId").GetString()!);
     }
 
-    private static object IncidentBody(string title = "odeme-api: bağlantı havuzu doluyor", IEnumerable<Guid>? alertIds = null, string? severity = null) => new
+    private static object IncidentBody(string title = "odeme-api: bağlantı havuzu doluyor", IEnumerable<Guid>? alertIds = null, string? severity = null, string rule = "same-service-window") => new
     {
         title,
         team = "odeme",
         services = new[] { "odeme-api" },
         alertIds = (alertIds ?? []).ToArray(),
         severity,
-        correlation = new { rule = "same-service-window", windowSec = 60 },
+        correlation = new { rule, windowSec = 60 },
     };
 
     private async Task<HttpResponseMessage> CreateIncidentAsync(object body) =>
@@ -92,7 +92,7 @@ public sealed class IncidentFlowTests : IDisposable
     public async Task CreateIncident_NumbersIncrease()
     {
         var first = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
-        var second = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
+        var second = await (await CreateIncidentAsync(IncidentBody(rule: "other-rule"))).JsonAsync();
 
         Assert.Equal(1, first.GetProperty("number").GetInt32());
         Assert.Equal(2, second.GetProperty("number").GetInt32());
@@ -223,7 +223,7 @@ public sealed class IncidentFlowTests : IDisposable
     public async Task ListIncidents_FiltersByStatus()
     {
         var incident = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
-        await CreateIncidentAsync(IncidentBody(title: "ikinci"));
+        await CreateIncidentAsync(IncidentBody(title: "ikinci", rule: "other-rule"));
         await _client.PostAsync($"/internal/incidents/{incident.GetProperty("id").GetString()}/analysis", HttpHelpers.Body(ValidAnalysis()));
 
         var open = await (await _client.GetAsync("/internal/incidents?status=open")).JsonAsync();

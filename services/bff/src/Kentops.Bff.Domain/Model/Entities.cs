@@ -40,6 +40,9 @@ public sealed class Incident
     public List<string> Services { get; set; } = new();
     public Severity Severity { get; set; }
     public Correlation? Correlation { get; set; }
+
+    /// <summary>Idempotency key (unique, nullable). See IncidentService.CreateAsync for the formula.</summary>
+    public string? DedupeKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

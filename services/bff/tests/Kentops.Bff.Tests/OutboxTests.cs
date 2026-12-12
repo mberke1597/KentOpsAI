@@ -35,7 +35,7 @@ public sealed class OutboxTests : IDisposable
             team = "odeme",
             services = new[] { "odeme-api" },
             alertIds = Array.Empty<Guid>(),
-            correlation = new { rule = "manual", windowSec = 0 },
+            correlation = new { rule = title, windowSec = 0 },
         }));
 
     private Task<List<OutboxMessage>> OutboxRowsAsync() =>

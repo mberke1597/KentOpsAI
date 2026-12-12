@@ -44,6 +44,16 @@ public sealed class FakeStreamPublisher : IStreamPublisher
     public IReadOnlyList<PublishedMessage> On(string stream) => _messages.Where(m => m.Stream == stream).ToArray();
 }
 
+/// <summary>Test clock: fixed until moved. Drives outbox timestamps and the correlation window bucket of the dedupe key.</summary>
+public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _now = start;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now = _now.Add(by);
+}
+
 /// <summary>Sequential incident numbers, standing in for the Postgres sequence.</summary>
 public sealed class FakeIncidentNumberSource : IIncidentNumberSource
 {
@@ -68,6 +78,7 @@ public sealed class BffFactory(string internalToken = "") : WebApplicationFactor
 
     public FakeStreamPublisher Publisher { get; } = new();
     public FakeRedisProbe Redis { get; } = new();
+    public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 12, 14, 33, 0, TimeSpan.Zero));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -96,6 +107,8 @@ public sealed class BffFactory(string internalToken = "") : WebApplicationFactor
 
             services.RemoveAll<IRedisProbe>();
             services.AddSingleton<IRedisProbe>(Redis);
+
+            services.AddSingleton<TimeProvider>(Clock);
         });
     }
 
