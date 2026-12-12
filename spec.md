@@ -156,6 +156,15 @@ uygulanır ve olay Postmortem Agent tarafından kayda alınır.
 - **Gerçek ortam:** belediyenin mevcut izleme sistemlerine OpenTelemetry / Prometheus üzerinden bağlanma.
 - (öneri) PDF'in 8. temasındaki **Loghub** log setleri, kök neden ve log özetleme testleri için kullanılabilir.
 
+### 11.0 Demo uygulamaları (öneri, ayrıntı: `ibb-uygulama-secimi.md`)
+
+Topoloji gerçek İBB uygulamalarından esinlenen 5 mini uygulamadır (frontend + backend, her biri OTel ile log basar):
+**İstanbul Senin** (vatandaş uygulaması/SSO), **İstanbulkart Mobil** (ödeme), **İSPARK Mobil** (otopark),
+**Mobiett** (ulaşım bilgi, bağımsız olay), **Alo 153 / Beyaz Masa** (şikayet, desktop operatör paneli).
+Paylaşılan altyapı: PostgreSQL, sahte ödeme geçidi, SMS/OTP, Redis. Log depolama için **Loki** eklenir (§5 mimarisine).
+Loglar şablon + deterministik senaryo üreticisiyle üretilir; her senaryonun altın etiket (gerçek kök neden) dosyası vardır.
+İç topoloji varsayımdır, İBB'nin gerçek loglarını yansıttığı iddia edilmez.
+
 ### 11.1 Veri modeli (öneri)
 
 | Tablo | Temel alanlar |
