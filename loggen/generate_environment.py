@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 İBB Çevre / Hava Kalitesi dijital servisleri için sentetik ama gerçekçi log üretici (KentOps AI, 5. script).
 
@@ -24,11 +23,24 @@ Kullanım:
     python generate_environment.py --no-scenarios --out out/baseline/
     python generate_environment.py --sink otlp --otlp-endpoint http://localhost:4318
 """
-import argparse, json, math, os
-from datetime import datetime, timedelta
+import argparse
+import json
+import os
 from collections import defaultdict
+from datetime import datetime, timedelta
 
-from common import (TZ, HERE, build_profile, lerp_profile, Rng, client_ip, Sink, to_otel, send_otlp, write_demo)
+from common import (
+    HERE,
+    TZ,
+    Rng,
+    Sink,
+    build_profile,
+    client_ip,
+    lerp_profile,
+    send_otlp,
+    to_otel,
+    write_demo,
+)
 
 SVC = "env-"
 API = "/havakalitesi/OpenDataPortalHandler/"
@@ -66,7 +78,10 @@ class Sim:
         d = datetime.strptime(a.date, "%Y-%m-%d").replace(tzinfo=TZ)
         self.day = d
         self.profile = build_profile(a.profile, d.weekday())
-        t = lambda hm: d + timedelta(hours=int(hm[:2]), minutes=int(hm[3:]))
+
+        def t(hm):
+            return d + timedelta(hours=int(hm[:2]), minutes=int(hm[3:]))
+
         self.j_deploy, self.j_rb = t(a.j_deploy_at), t(a.j_rollback_at)
         self.k_start, self.k_end = t(a.k_start), t(a.k_end)
         self.j_on = self.j_deploy < self.j_rb
@@ -82,7 +97,10 @@ class Sim:
                                   "real_gap_hours": sum(1 for v in byk.values() if v[0] is None and v[3] is None and v[2] is None)})
         self.stuck = next(s for s in self.stations if s["name"] == "Kandilli 1")          # K'da sensörü sıkışan istasyon
         self.stuck_val = 36.4
-        mk = lambda svc, n, h: [f"{SVC}{svc}-{h}-{self.r.hexid(5)}" for _ in range(n)]
+
+        def mk(svc, n, h):
+            return [f"{SVC}{svc}-{h}-{self.r.hexid(5)}" for _ in range(n)]
+
         self.pods = {"aqi-api": mk("aqi-api", 2, "6b8c7d9f5"), "station-ingest": mk("station-ingest", 2, "5d7c9b8f6"),
                      "aqi-calculator": mk("aqi-calculator", 1, "7f9d8c6b4"), "advisory-service": mk("advisory-service", 1, "8c6d7b9f5")}
         self.calc_new = mk("aqi-calculator", 1, "9a4b6c7d8")      # v2.3.0 (J)
@@ -131,7 +149,7 @@ class Sim:
         row = st["by"].get((t.weekday(), t.hour))
         if row is None:
             return dict.fromkeys(POLL)
-        v = dict(zip(POLL, row[:5]))
+        v = dict(zip(POLL, row[:5], strict=False))
         if v["PM10"] is not None:
             v["PM10"] = v["PM10"] * (self.dust(t) * self.r.uniform(0.9, 1.1) if self.dust(t) > 1 else 1)
             if self.k_on and st is self.stuck and self.k_start <= t < self.k_end + timedelta(hours=1):
@@ -153,7 +171,7 @@ class Sim:
         if not subs:
             return None, None
         p = max(subs, key=subs.get)
-        return int(round(subs[p])), p
+        return round(subs[p]), p
 
     # ------------------------------------------------------------------ ana döngü
     def run(self):
@@ -363,7 +381,9 @@ class Sim:
 
 # --------------------------------------------------------------------------- etiketler
 def golden_labels(sim):
-    f = lambda d: d.isoformat()
+    def f(d):
+        return d.isoformat()
+
     inc = []
     if sim.j_on:
         inc.append({"id": "INC-J", "root_cause": "env-aqi-calculator v2.3.0 deploy'u (dep-418) girdi doğrulamasını sıkılaştırdı: CO kanalı hiçbir istasyonda raporlanmadığı için "
@@ -396,6 +416,11 @@ def golden_labels(sim):
         "expected_reasoning": "J ve K çakışmaz ve zıt tiptedir. J: deploy sonrası başlayan hata, tek bileşen (calculator), NPE; ingest sağlıklı; çözüm rollback. "
                               "K: deployment/hata yok, tüm istasyonlarda eşzamanlı gerçek yükselme, trafik artışı; çözüm gerekmez (rollback çözmez). Tekil sensör arızası ve istasyon boşlukları ayrı gürültü.",
     }
+
+
+def write_labels(sim, path):
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(golden_labels(sim), fh, ensure_ascii=False, indent=2)
 
 
 # --------------------------------------------------------------------------- main
@@ -431,18 +456,17 @@ def main():
         else:
             win = [(sim.j_deploy - 10 * m, sim.j_rb + 10 * m), (sim.k_start - 10 * m, sim.k_end + 70 * m)]
         red = write_demo(recs, win, args.out, stem)
-        json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        write_labels(sim, lp)
         print(f"demo: {len(recs)} log -> {len(red)} satır -> {args.out}")
         return
     if args.sink == "file":
         p = os.path.join(args.out, stem + ".jsonl")
         with open(p, "w", encoding="utf-8") as fh:
-            for rec in recs:
-                fh.write(json.dumps(to_otel(rec), ensure_ascii=False) + "\n")
+            fh.writelines(json.dumps(to_otel(rec), ensure_ascii=False) + "\n" for rec in recs)
         print(f"{len(recs)} log -> {p}")
     else:
         print(f"{len(recs)} log -> {send_otlp(recs, args.otlp_endpoint)}")
-    json.dump(golden_labels(sim), open(lp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    write_labels(sim, lp)
     print(f"etiketler -> {lp}")
     print("özet:", dict(sim.stats))
 
