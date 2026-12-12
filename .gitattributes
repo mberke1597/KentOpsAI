@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+
+# Binary dosyalar: satır sonu dönüşümü yapılmaz
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary

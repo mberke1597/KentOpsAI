@@ -1,0 +1,15 @@
+# Sahiplik kuralları. Sonraki kurallar öncekileri geçersiz kılar; bu yüzden genel kural ilk sırada.
+# Mirac'ın gerçek GitHub kullanıcı adı henüz bilinmiyor: aşağıdaki MIRAC_GITHUB_USERNAME yer tutucusu,
+# required code-owner review açılmadan önce gerçek kullanıcı adıyla değiştirilmelidir.
+
+# Varsayılan sahip: Berke
+* @mberke1597
+
+# Uygulamalar: Menesay
+apps/** @Menesay
+
+# Python ajanları: Mirac
+services/agents/** @MIRAC_GITHUB_USERNAME
+
+# Kontratlar: üç sahibin ortak incelemesi
+contracts/** @mberke1597 @Menesay @MIRAC_GITHUB_USERNAME
