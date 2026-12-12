@@ -1,0 +1,71 @@
+using Kentops.Bff.Auditing;
+using Kentops.Bff.Auth;
+using Kentops.Bff.Domain.Json;
+using Kentops.Bff.Endpoints;
+using Kentops.Bff.Hosting;
+using Kentops.Bff.Realtime;
+using Kentops.Bff.Infrastructure.Persistence;
+using Kentops.Bff.Infrastructure.Redis;
+using Kentops.Bff.Observability;
+using Kentops.Bff.Services;
+using Kentops.Bff.Workers;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http.Json;
+using Prometheus;
+
+if (args.Contains(MigrationRunner.Flag, StringComparer.Ordinal))
+{
+    return await MigrationRunner.RunAsync(args);
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<InternalOptions>(builder.Configuration.GetSection(InternalOptions.SectionName));
+builder.Services.AddKentOpsPersistence(builder.Configuration);
+builder.Services.AddKentOpsRedis(builder.Configuration);
+
+builder.Services.AddScoped<AlertIngestService>();
+builder.Services.AddScoped<IncidentService>();
+builder.Services.AddScoped<BffQueries>();
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.ConfigureHttpJsonOptions(options => KentOpsJson.ConfigureHttp(options.SerializerOptions));
+builder.Services.AddOpenApi();
+
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres")
+    .AddCheck<RedisHealthCheck>("redis");
+
+// SignalR with the Redis backplane, so every BFF replica delivers hub messages to its own clients.
+builder.Services.AddSignalR()
+    .AddStackExchangeRedis(builder.Configuration[RedisRegistration.ConnectionStringKey]!);
+
+if (builder.Configuration.GetValue("Workers:Enabled", true))
+{
+    builder.Services.AddHostedService<IncidentEventsConsumer>();
+}
+
+builder.Services.AddKentOpsTelemetry(builder.Configuration);
+
+var app = builder.Build();
+
+// Outermost: sees the final status code, including errors turned into problem responses.
+app.UseMiddleware<InternalAuditMiddleware>();
+app.UseExceptionHandler();
+app.UseHttpMetrics();
+
+app.MapOpenApi();
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok" })).WithName("healthz").ExcludeFromDescription();
+app.MapHealthChecks("/readyz").ExcludeFromDescription();
+app.MapMetrics().ExcludeFromDescription();
+
+app.MapInternalEndpoints();
+app.MapBffEndpoints();
+app.MapHub<OpsHub>(OpsHub.Route);
+
+app.Run();
+return 0;
+
+// Lets the test project reference the entry point for WebApplicationFactory.
+public partial class Program;
