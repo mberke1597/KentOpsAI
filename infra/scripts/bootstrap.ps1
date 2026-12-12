@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\steps\00-common.ps1"
 
-$knownSteps = @('base', 'data', 'obs', 'ai', 'gitops')
+$knownSteps = @('base', 'data', 'obs', 'ai', 'platform', 'gitops')
 
 if ($Only) {
     foreach ($name in $Only) {
