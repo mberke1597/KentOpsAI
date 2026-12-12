@@ -23,7 +23,7 @@ normalize edip Redis Streams'e (`alerts.in`) yazar; ajanlardan gelen olay ve ana
 cd services/bff
 dotnet build Kentops.Bff.sln -c Release
 dotnet test  Kentops.Bff.sln -c Release
-docker build -t kentops/bff:dev services/bff
+docker build -f services/bff/Dockerfile -t kentops/bff:dev .   # bağlam depo kökü (docs/knowledge için)
 ```
 
 Testler Postgres ve Redis gerektirmez: EF Core InMemory, sahte stream publisher, sahte Redis probe ve sahte
@@ -52,6 +52,12 @@ dotnet run --project src/Kentops.Bff
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
 | `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
 | `Topology__Path` | hayır | Topoloji dosyasının yolu. Varsayılan `/etc/kentops/topology.yaml`. |
+| `Prometheus__Url` | hayır | Prometheus adresi. Varsayılan `http://prometheus.observability.svc:9090`. |
+| `Prometheus__TimeoutSeconds` | hayır | İstek zaman aşımı, varsayılan 2 sn. |
+| `Prometheus__CacheSeconds` | hayır | Sorgu sonucu önbelleği, varsayılan 10 sn. |
+| `AiUsage__TryPerGpuSecond` | hayır | Tahmini maliyet: GPU saniye başına TRY (varsayılan 0,0065). Faturalanmaz. |
+| `AiUsage__BudgetGpuSecondsPerMonth` | hayır | Aylık GPU saniye bütçesi, varsayılan 108000. Aralık pay oranında alınır. |
+| `AiUsage__ModelName`, `AiUsage__ModelProfile`, `AiUsage__EmbeddingModel` | hayır | Yanıttaki model bilgisi (yalnızca lokal modeller). |
 | `ASPNETCORE_URLS` | hayır | İmajda `http://+:8080`. |
 
 Servis adı `kentops-bff` (OpenTelemetry resource). Tüketici adı `Environment.MachineName`.
@@ -83,7 +89,17 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 | HUB | `/bff/hubs/ops` | SignalR. Sunucu yöntemi `incidentEvent`, tek argüman: `incidents.events` envelope'u. |
 | GET | `/healthz` | Canlılık, her zaman 200. |
 | GET | `/readyz` | Postgres ve Redis erişilebilirse 200, değilse 503. |
-| GET | `/metrics` | prometheus-net (HTTP metrikleri dahil). Ingress'te yönlendirilmez. |
+| GET | `/bff/overview` | Şehir sağlığı, ekipler, aktif olaylar, başlık KPI'ları ve yerel model kanıtı. |
+| GET | `/bff/summary` | Kurallarla üretilen Türkçe özet cümleleri (`generatedBy: rules`). |
+| GET | `/bff/services?team=&status=&synthetic=` | Servisler: durum, erişilebilirlik, hata oranı, p95, bağımlılıklar. |
+| GET | `/bff/services/topology` | Bağımlılık grafiği (düğüm ve kenarlar). |
+| GET | `/bff/services/{id}` | Bir servis, açık ve son 30 gün kapanan olaylar, son AI fix PR'ları. 404 bilinmeyen id. |
+| GET | `/bff/teams` | Ekipler, toplu durum ve açık olay sayısı. |
+| GET | `/bff/agents` | Ajan durumu (`agent_runs` ve sabit ajan listesi). |
+| GET | `/bff/stats/kpis?weeks=` | Haftalık KPI'lar (1..26, varsayılan 8). Son öğe bu hafta. |
+| GET | `/bff/stats/alarms?weeks=` | Alarm istatistikleri ve alarm/olay oranı. |
+| GET | `/bff/stats/ai-usage?range=24h\|7d\|30d` | Lokal model kullanımı, tahmini maliyet ve bütçe. |
+| GET | `/metrics` | prometheus-net (HTTP metrikleri ve `kentops_bff_kpi_*`). Ingress'te yönlendirilmez. |
 | GET | `/openapi/v1.json` | OpenAPI dokümanı. |
 
 Her `/internal` çağrısı `audit_log` satırı yazar (`actor` = `X-KentOps-Agent`; başlık yoksa Alertmanager için
@@ -176,6 +192,78 @@ devam eder. Dosya bozuksa ya da veritabanı henüz migrate edilmemişse hata log
 v0'da vektör kolonu yoktur. `analyses`, `embeddings` ve bilgi tabanı tabloları (pgvector, boyut
 `kentops-embedding` ConfigMap'inden) Phase 4 kapsamındadır ve yeni bir migration ile eklenecektir. Postgres
 init betiği `vector` eklentisini zaten kurar.
+
+## Bilgi tabanı (RAG) ve bilgi kartları
+
+Bu bölüm `feat/bff-knowledge-rag` ile eklendi. Kontratlar: `bff-api` `/bff/skill-cards*`, `internal-api`
+`/internal/skill-cards` ve `/internal/knowledge/reindex`.
+
+**Veritabanı.** `KnowledgeBase` migration'ı `vector` eklentisini (yoksa) kurar ve şunları oluşturur:
+
+- `knowledge_chunks`: `source_type` (runbook, postmortem, alert_rule, skill_card), `source_id`, `version`, `team`,
+  `text`, `content_hash`, `embedding vector(N)`, `metadata jsonb`, `created_at`. HNSW indeksi (cosine). Benzersizlik:
+  `(source_type, source_id, content_hash)`.
+- `skill_cards` (başlık: son sürüm, durum, onay) ve `skill_card_versions` (sürüm başına kart gövdesi, durum, revizyon).
+- `agent_views.v_approved_knowledge`: onaylı bilgi. Runbook, postmortem ve alert_rule parçaları her zaman girer; skill
+  card parçası yalnızca kendi sürüm satırı `approved` ise girer. Bu görünümde `kentops_agent_ro` rolüne yalnızca
+  `SELECT` verilir (`DO` bloğu; rol yoksa atlanır). Tablolar `public` şemasındadır ve ajan rolüne kapalıdır.
+
+**Boyut kuralı.** Vektör boyutu C#'a ya da sabit bir migration'a yazılmaz. Migration `Embedding__Dim` ortam
+değişkeninden okur (ConfigMap `kentops-embedding`, anahtar `EMBED_DIM`: dev 768, demo 1024). Değişken yoksa ve ortam
+`Development` değilse migration hata verir. Yalnızca Development'ta varsayılan 768'dir. Değer 1 ile 2000 arasında olmalıdır
+(pgvector HNSW sınırı). Çalışma zamanında üç değer karşılaştırılır: `Embedding:Dim`, kolonun boyutu ve gateway'in
+döndürdüğü `dim` ile her vektör. Uyuşmazlıkta 422 ve açık bir mesaj döner; kart taslak kalır.
+
+**Gateway.** Gömme yalnızca `POST {ModelGateway:Url}/v1/embed` ile yapılır (varsayılan
+`http://model-gateway.kentops.svc:8080`, `agent: "bff"`). Başka bir model çağrısı yoktur.
+
+**Yeniden indeksleme (seed).** `POST /internal/knowledge/reindex` (202, `{chunks}`) veya `dotnet Kentops.Bff.dll --reindex`
+(0/1). İkisi de `Knowledge:Path` altındaki `runbooks/`, `postmortems/`, `alert-rules/` klasörlerini okur; `README.md`
+dosyaları atlanır. İdempotenttir: içerik hash'i zaten varsa parça yeniden gömülmez, dosyadan çıkan parçalar silinir.
+Konteyner imajında korpus `/app/knowledge` altındadır (Dockerfile bunu `docs/knowledge`'dan kopyalar).
+
+**Bilgi kartı akışı.**
+
+| Adım | Uç nokta | Kural |
+|---|---|---|
+| Taslak | `POST /internal/skill-cards` | `status` yalnızca `draft` (değilse 422). Şema denetimi (400, alan bazlı hata). Aynı `(id, version)` ve aynı gövde: 200, farklı gövde: 409. Kaynak olayı varsa `skillcard.drafted`. |
+| Listele / oku | `GET /bff/skill-cards?status=&team=&service=`, `GET /bff/skill-cards/{id}` | Herkes görür. Bilinmeyen `status` 400. |
+| Düzenle | `PUT /bff/skill-cards/{id}` | Yalnızca son sürümün taslağı; revizyon sayacı artar. Operatör rolü. |
+| Onay | `POST /bff/skill-cards/{id}/approve` | Operatör rolü (403 değilse). `X-KentOps-Team` zorunlu; `approvedBy` = `{team}/operator`. Gömme metni başlık, belirtiler, kök neden cümlesi. Önceki onaylı sürüm `superseded` olur ve parçaları silinir. `skillcard.approved` yayınlanır. |
+| Reddet | `POST /bff/skill-cards/{id}/reject` | Yalnızca taslak; operatör rolü. |
+
+Yetki: yazma uçları `X-KentOps-Role: operator` ister; diğer değerler 403. Gömme, kolon ya da kapı hatasında kart taslak
+kalır ve bilgi tabanına hiçbir şey yazılmaz (önce gömme, sonra parça yazımı, sonra durum güncellemesi).
+
+**Benzer bilgi.** `SimilarKnowledgeService` sorguyu gömer ve yalnızca `v_approved_knowledge` üzerinde kosinüs araması
+yapar. Öneri ve ajan tarafı bunu kullanacak; kontratta henüz bir uç nokta yoktur.
+
+**Test.** Varsayılan testler EF InMemory ve sahte store/gömme ile çalışır. `SqlApprovedViewTests` yalnızca
+`KENTOPS_TEST_PG` (ve isteğe bağlı `KENTOPS_TEST_PG_RO`) tanımlıysa koşar; onaysız kartın görünümde hiç
+çıkmadığını ve ajan rolünün kısıtlarını veritabanında doğrular. Tanımlı değilse test sessizce geçer.
+### Yönetici yüzeyi: Prometheus, KPI ve dayanıklılık
+
+- **Prometheus:** `IPrometheusClient` anlık (`/api/v1/query`) ve aralık (`/api/v1/query_range`) sorgularını HTTP ile yapar.
+  Sorgular `contracts/otel-conventions.md` (v1) ve model gateway metriklerinden gelir (`Services/Prometheus/PromQueries.cs`).
+  Sonuçlar 10 sn önbelleğe alınır. Zaman aşımı, bağlantı hatası veya hata yanıtı `null` döner; istek 500 vermez.
+- **Dayanıklılık:** Prometheus kapalıyken uç noktalar DB verisiyle yanıt verir. Metrik alanları boş kalır (hata oranı ve
+  p95 `now: 0`, seriler boş, erişilebilirlik 0), `up` durumu `down` olur, özet "metrik kaynağına ulaşılamıyor" cümlesi ekler,
+  `local` alanı tasarım değerini gösterir (`localModelRatio: 1`). AI kullanımı sıfırlarla döner.
+- **Servis durumu (`ok|warn|bad`):** `bad` = açık kritik olay, ya da izlenen servis `down`, ya da hata oranı ≥ %10.
+  `warn` = açık uyarı olayı, ya da `partial`, ya da hata oranı ≥ %1, ya da p95 ≥ 1000 ms. Metrik üretmeyen servis
+  (placeholder, loggen) metriklerle başarısız sayılmaz.
+- **KPI tanımları** (`Services/Ops/KpiMath.cs`, hafta UTC pazartesi ile başlar, pencere yarı açıktır):
+  alarm/olay oranı = bu haftaki alarm sayısı / bu hafta açılan olay sayısı; MTTR = `resolved_at - created_at` (bu hafta
+  çözülenler); tespit süresi = `created_at - ilk bağlı alarm startsAt`; AI yanıt süresi = ilk analiz - açılış;
+  inceleme süresi = `first_operator_action_at - created_at`; PR'a kadar süre = ilk fix PR - açılış;
+  AI ile kapanan = fix PR birleşmiş ve olay sonra çözülmüş (birleşme zamanı için `fix_prs.updated_at` kullanılır).
+  Lokal model oranı: `kentops_llm_external_calls_total == 0` ise %100.
+- **Maliyet:** Tahmini (`tahmini`), faturalanmaz. `cost.estimate = GPU saniye x AiUsage__TryPerGpuSecond` (TRY).
+  Bütçe `limitGpuSeconds = BudgetGpuSecondsPerMonth x gün / 30`.
+- **KPI worker:** `Workers:Enabled=true` iken her 5 dakikada `kentops_bff_kpi_*` gauge'larını günceller; her saat başı
+  `kpi_snapshots` tablosuna (`team` boş, şehir geneli) yazar. Veri yoksa değer NaN (gauge) veya satır yok (snapshot).
+- **Sınırlar:** `fix_prs` tablosunda `merged_at`, `approver` yok; birleşme zamanı `updated_at` ile tahmin edilir.
+  `ai-usage` yanıtı modeli tek model olarak döner ve latency alanı şemada yok. Liste sorguları bellekte süzülür.
 
 ## Bilinen sınırlamalar (v0)
 

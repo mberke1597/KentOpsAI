@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kentops.Bff.Domain.Events;
 using Kentops.Bff.Infrastructure.Messaging;
 using Kentops.Bff.Infrastructure.Persistence;
+using Kentops.Bff.Domain.Knowledge;
 using Kentops.Bff.Infrastructure.Redis;
 using Kentops.Bff.Workers;
 using Microsoft.AspNetCore.Hosting;
@@ -83,6 +84,12 @@ public sealed class BffFactory(
     public FakeStreamPublisher Publisher { get; } = new();
     public FakeRedisProbe Redis { get; } = new();
     public ManualTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 12, 14, 33, 0, TimeSpan.Zero));
+    public FakeKnowledgeStore Knowledge { get; } = new();
+    public FakeEmbeddingClient Embeddings { get; } = new();
+
+    /// <summary>Knowledge:Path for reindex tests. Defaults to the repository corpus (docs/knowledge).</summary>
+    public string KnowledgePath { get; set; } = ContractFiles.Path("docs", "knowledge");
+    public FakePrometheusClient Prometheus { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -94,6 +101,8 @@ public sealed class BffFactory(
         builder.UseSetting("OTEL_SDK_DISABLED", "true");
         // Defaults to the repository topology so tests see the same teams and services the ConfigMap would ship.
         builder.UseSetting("Topology:Path", topologyPath ?? ContractFiles.Path("contracts", "topology.yaml"));
+        builder.UseSetting("Embedding:Dim", Embeddings.Dimension.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Knowledge:Path", KnowledgePath);
         foreach (var (key, value) in extraSettings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);
@@ -120,6 +129,16 @@ public sealed class BffFactory(
             services.AddSingleton<IRedisProbe>(Redis);
 
             services.AddSingleton<TimeProvider>(Clock);
+
+            // Knowledge: the fake store answers "is this skill card version approved" from the same EF data the SQL view joins.
+            Knowledge.ApprovedSkillCardVersion = (cardId, version) => WithDbAsync(db => db.SkillCardVersions
+                .AnyAsync(v => v.CardId == cardId && v.Version == version && v.Status == SkillCardStatus.Approved));
+            services.RemoveAll<IKnowledgeStore>();
+            services.AddSingleton<IKnowledgeStore>(Knowledge);
+            services.RemoveAll<IEmbeddingClient>();
+            services.AddSingleton<IEmbeddingClient>(Embeddings);
+            services.RemoveAll<Kentops.Bff.Services.Prometheus.IPrometheusClient>();
+            services.AddSingleton<Kentops.Bff.Services.Prometheus.IPrometheusClient>(Prometheus);
         });
     }
 

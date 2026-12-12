@@ -38,6 +38,10 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: prometheus
+        # Gitea and Argo CD webhooks (namespace gitops): /internal/webhooks/* is protected by shared secrets.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitops
       ports:
         - protocol: TCP
           port: 8080
@@ -71,3 +75,30 @@ spec:
           port: 4317
         - protocol: TCP
           port: 4318
+    # Prometheus (service health, KPI, AI usage queries).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+    # model-gateway (knowledge base embeddings).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: model-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Gitea (PR state reading).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitops
+      ports:
+        - protocol: TCP
+          port: 3000

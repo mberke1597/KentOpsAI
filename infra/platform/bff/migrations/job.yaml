@@ -34,6 +34,11 @@ spec:
                 secretKeyRef:
                   name: postgres-credentials
                   key: KENTOPS_BFF_PASSWORD
+            - name: Embedding__Dim
+              valueFrom:
+                configMapKeyRef:
+                  name: kentops-embedding
+                  key: EMBED_DIM
             - name: ConnectionStrings__Postgres
               value: "Host=postgres.data.svc;Port=5432;Database=kentops;Username=kentops_bff;Password=$(KENTOPS_BFF_PASSWORD)"
           resources:
