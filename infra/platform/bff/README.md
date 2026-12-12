@@ -35,7 +35,7 @@ tanımlanır.
 
 ```powershell
 # Yerel imaj (Docker Desktop, kayıt defteri yok)
-docker build -t kentops/bff:dev services/bff
+docker build -f services/bff/Dockerfile -t kentops/bff:dev .
 
 # Manifest'ler (offline)
 kubectl kustomize infra/platform/bff | kubeconform -strict -ignore-missing-schemas -summary
