@@ -1,0 +1,7 @@
+# Overlay "wsl" (default for the Docker Desktop dev/demo machines): base plus WSL GPU access. Used by scripts/steps/40-ai.ps1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - path: patch-daemonset.yaml

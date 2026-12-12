@@ -1,0 +1,17 @@
+# Rendered example of endpoints.yaml.tpl with the documentation address 192.0.2.10 (RFC 5737). Used for validation only;
+# the fallback script renders the real host IP at apply time.
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: ollama
+  namespace: kentops-ai
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: kentops
+subsets:
+  - addresses:
+      - ip: 192.0.2.10
+    ports:
+      - name: http
+        port: 11434
+        protocol: TCP

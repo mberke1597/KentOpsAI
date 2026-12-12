@@ -1,0 +1,14 @@
+# Dev profile: Ollama container memory limit for the 6 GB machine (req 2Gi from base).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ollama
+  namespace: kentops-ai
+spec:
+  template:
+    spec:
+      containers:
+        - name: ollama
+          resources:
+            limits:
+              memory: 5Gi

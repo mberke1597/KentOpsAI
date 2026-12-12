@@ -1,0 +1,7 @@
+# Overlay "nvidia-runtime": base plus runtimeClassName nvidia. Alternative to the wsl overlay; not the default.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - path: patch-daemonset.yaml

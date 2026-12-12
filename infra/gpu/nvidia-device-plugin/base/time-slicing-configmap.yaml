@@ -1,0 +1,18 @@
+# Time-slicing config for the NVIDIA device plugin: advertises one physical GPU as 2 schedulable nvidia.com/gpu
+# (Ollama + gpu-exporter). Mounted into the DaemonSet and read through CONFIG_FILE.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvidia-device-plugin-config
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: nvidia-device-plugin
+    app.kubernetes.io/part-of: kentops
+data:
+  config.yaml: |
+    version: v1
+    sharing:
+      timeSlicing:
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 2

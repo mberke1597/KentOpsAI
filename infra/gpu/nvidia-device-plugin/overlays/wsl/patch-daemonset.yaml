@@ -1,0 +1,40 @@
+# WSL overlay (default, Docker Desktop kubeadm): the node's runc runtime has no nvidia RuntimeClass, so the plugin
+# gets the WSL driver libraries and /dev/dxg from the node via hostPath, plus privileged access.
+# Measured in spike S3 (docs/spikes/phase1-spikes.md on feat/infra-spikes). allowPrivilegeEscalation must be true
+# because Kubernetes rejects privileged: true combined with allowPrivilegeEscalation: false.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-device-plugin-daemonset
+  namespace: kube-system
+spec:
+  template:
+    spec:
+      containers:
+        - name: nvidia-device-plugin-ctr
+          env:
+            - name: LD_LIBRARY_PATH
+              value: /usr/lib/wsl/lib
+          securityContext:
+            privileged: true
+            allowPrivilegeEscalation: true
+          volumeMounts:
+            - name: wsl-lib
+              mountPath: /usr/lib/wsl/lib
+            - name: wsl-drivers
+              mountPath: /usr/lib/wsl/drivers
+            - name: wsl-dxg
+              mountPath: /dev/dxg
+      volumes:
+        - name: wsl-lib
+          hostPath:
+            path: /usr/lib/wsl/lib
+            type: Directory
+        - name: wsl-drivers
+          hostPath:
+            path: /usr/lib/wsl/drivers
+            type: Directory
+        - name: wsl-dxg
+          hostPath:
+            path: /dev/dxg
+            type: CharDevice
