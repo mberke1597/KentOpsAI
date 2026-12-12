@@ -1,0 +1,7 @@
+# One-shot EF Core migrations for the BFF schema (namespace data, next to Postgres). Not part of the BFF base.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: data
+resources:
+  - job.yaml
+  - networkpolicy.yaml

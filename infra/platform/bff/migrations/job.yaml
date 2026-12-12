@@ -1,0 +1,56 @@
+# bff-migrations: runs `dotnet Kentops.Bff.dll --migrate` (applies EF Core migrations, exits 0/1).
+# Jobs are immutable: delete the previous Job before re-applying (kubectl delete job bff-migrations -n data).
+# No ttlSecondsAfterFinished on purpose, so the logs stay available for inspection.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bff-migrations
+  labels:
+    app.kubernetes.io/name: bff-migrations
+    app.kubernetes.io/part-of: kentops
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bff-migrations
+        app.kubernetes.io/part-of: kentops
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: kentops/bff:dev
+          imagePullPolicy: IfNotPresent
+          args: ["--migrate"]
+          env:
+            - name: KENTOPS_BFF_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: KENTOPS_BFF_PASSWORD
+            - name: ConnectionStrings__Postgres
+              value: "Host=postgres.data.svc;Port=5432;Database=kentops;Username=kentops_bff;Password=$(KENTOPS_BFF_PASSWORD)"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

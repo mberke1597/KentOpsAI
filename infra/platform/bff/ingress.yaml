@@ -1,0 +1,26 @@
+# Public API for the web UI and the SignalR hub: http://kentops.localhost/bff/...
+# Only /bff is routed. /internal (agents, Alertmanager) and /metrics (Prometheus) are never exposed here.
+# The long timeouts keep SignalR (WebSocket) connections open; nginx upgrades the connection on its own.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bff
+  labels:
+    app.kubernetes.io/name: bff
+    app.kubernetes.io/part-of: kentops
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: kentops.localhost
+      http:
+        paths:
+          - path: /bff
+            pathType: Prefix
+            backend:
+              service:
+                name: bff
+                port:
+                  name: http
