@@ -43,6 +43,10 @@ public static class OpsReadEndpoints
             .WithName("listAgents")
             .WithSummary("Status of the AI agents.");
 
+        group.MapGet("/map/features", GetMapFeaturesAsync)
+            .WithName("getMapFeatures")
+            .WithSummary("GeoJSON locations (car parks, metro stations, junctions) with the live status of the owning service.");
+
         group.MapGet("/stats/kpis", GetKpisAsync)
             .WithName("getKpis")
             .WithSummary("Weekly KPIs, oldest first, the last element is the current week.");
@@ -91,6 +95,9 @@ public static class OpsReadEndpoints
 
     private static async Task<Ok<IReadOnlyList<AgentStatusDto>>> ListAgentsAsync(OpsReadService reads, CancellationToken cancellationToken) =>
         TypedResults.Ok(await reads.ListAgentsAsync(cancellationToken));
+
+    private static async Task<Ok<MapFeatureCollectionDto>> GetMapFeaturesAsync(MapFeaturesService map, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await map.GetAsync(cancellationToken));
 
     private static async Task<Ok<KpisDto>> GetKpisAsync(int? weeks, OpsStatsService stats, CancellationToken cancellationToken) =>
         TypedResults.Ok(await stats.GetKpisAsync(ParseWeeks(weeks), cancellationToken));
