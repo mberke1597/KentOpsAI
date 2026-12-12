@@ -14,3 +14,12 @@ configMapGenerator:
         grafana_dashboard: "1"
         app.kubernetes.io/name: grafana
         app.kubernetes.io/part-of: kentops
+  - name: grafana-dashboard-kentops-thin-slice
+    files:
+      - kentops-thin-slice.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+        app.kubernetes.io/name: grafana
+        app.kubernetes.io/part-of: kentops
