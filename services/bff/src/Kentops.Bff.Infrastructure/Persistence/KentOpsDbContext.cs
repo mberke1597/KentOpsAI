@@ -17,6 +17,23 @@ public sealed class KentOpsDbContext(DbContextOptions<KentOpsDbContext> options)
     public DbSet<IncidentAlert> IncidentAlerts => Set<IncidentAlert>();
     public DbSet<Analysis> Analyses => Set<Analysis>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<SkillCard> SkillCards => Set<SkillCard>();
+    public DbSet<SkillCardVersion> SkillCardVersions => Set<SkillCardVersion>();
+
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<Service> Services => Set<Service>();
+    public DbSet<Deployment> Deployments => Set<Deployment>();
+    public DbSet<EvidenceItem> EvidenceItems => Set<EvidenceItem>();
+    public DbSet<Suggestion> Suggestions => Set<Suggestion>();
+    public DbSet<FixPr> FixPrs => Set<FixPr>();
+    public DbSet<Postmortem> Postmortems => Set<Postmortem>();
+    public DbSet<Feedback> Feedback => Set<Feedback>();
+    public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
+    public DbSet<KpiSnapshot> KpiSnapshots => Set<KpiSnapshot>();
+    public DbSet<AlertGroundTruth> AlertGroundTruths => Set<AlertGroundTruth>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

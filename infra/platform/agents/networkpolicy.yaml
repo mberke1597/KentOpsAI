@@ -57,3 +57,14 @@ spec:
           port: 3100
         - protocol: TCP
           port: 9090
+    # Gitea (ns gitops): the fix PR skill opens PRs with the kentops-bot token (pod port 3000, Service port 80).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitops
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gitea
+      ports:
+        - protocol: TCP
+          port: 3000

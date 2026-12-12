@@ -1,0 +1,13 @@
+# System-level git config for the Argo CD repo-server (mounted at /etc/gitconfig): fetch http://gitea.localhost/ from the
+# in-cluster Gitea Service. Argo CD scrubs GIT_CONFIG_* env vars, a mounted system file is honoured.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-gitconfig
+  namespace: gitops
+  labels:
+    app.kubernetes.io/part-of: kentops
+data:
+  gitconfig: |
+    [url "http://gitea-http.gitops.svc/"]
+      insteadOf = http://gitea.localhost/

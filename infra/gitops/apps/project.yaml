@@ -1,0 +1,20 @@
+# Argo CD may deploy only into demo-city, only from ibb/city-manifests, and may not touch cluster-scoped resources.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-city
+  labels:
+    app.kubernetes.io/part-of: kentops
+spec:
+  description: Demo-city applications (GitOps source of truth is Gitea ibb/city-manifests)
+  sourceRepos:
+    - http://gitea.localhost/ibb/city-manifests.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: demo-city
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: Secret
+    - group: rbac.authorization.k8s.io
+      kind: "*"

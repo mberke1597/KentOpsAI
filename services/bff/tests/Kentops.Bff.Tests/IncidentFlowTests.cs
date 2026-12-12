@@ -27,18 +27,18 @@ public sealed class IncidentFlowTests : IDisposable
         var response = await _client.PostAsync("/internal/alerts/alertmanager",
             HttpHelpers.Body(HttpHelpers.AlertmanagerBody("firing", fingerprint, "2026-12-12T14:33:00Z", severity: severity, service: service)));
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var message = _factory.Publisher.On(StreamNames.AlertsIn).Last();
+        var message = (await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn).Last();
         return Guid.Parse(message.Root.GetProperty("payload").GetProperty("alertId").GetString()!);
     }
 
-    private static object IncidentBody(string title = "odeme-api: bağlantı havuzu doluyor", IEnumerable<Guid>? alertIds = null, string? severity = null) => new
+    private static object IncidentBody(string title = "odeme-api: bağlantı havuzu doluyor", IEnumerable<Guid>? alertIds = null, string? severity = null, string rule = "same-service-window") => new
     {
         title,
         team = "odeme",
         services = new[] { "odeme-api" },
         alertIds = (alertIds ?? []).ToArray(),
         severity,
-        correlation = new { rule = "same-service-window", windowSec = 60 },
+        correlation = new { rule, windowSec = 60 },
     };
 
     private async Task<HttpResponseMessage> CreateIncidentAsync(object body) =>
@@ -58,7 +58,7 @@ public sealed class IncidentFlowTests : IDisposable
         Assert.Equal("critical", incident.GetProperty("severity").GetString());
         Assert.Equal(alertId.ToString(), incident.GetProperty("alertIds")[0].GetString());
 
-        var message = Assert.Single(_factory.Publisher.On(StreamNames.IncidentsEvents));
+        var message = Assert.Single((await _factory.DrainOutboxAsync()).On(StreamNames.IncidentsEvents));
         var envelope = message.Root;
         Assert.Equal("kentops.incident-event.v1", envelope.GetProperty("schema").GetString());
         Assert.Equal("incident.created", envelope.GetProperty("type").GetString());
@@ -92,7 +92,7 @@ public sealed class IncidentFlowTests : IDisposable
     public async Task CreateIncident_NumbersIncrease()
     {
         var first = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
-        var second = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
+        var second = await (await CreateIncidentAsync(IncidentBody(rule: "other-rule"))).JsonAsync();
 
         Assert.Equal(1, first.GetProperty("number").GetInt32());
         Assert.Equal(2, second.GetProperty("number").GetInt32());
@@ -105,7 +105,7 @@ public sealed class IncidentFlowTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.True(HttpHelpers.IsProblemJson(response));
-        Assert.Empty(_factory.Publisher.On(StreamNames.IncidentsEvents));
+        Assert.Empty((await _factory.DrainOutboxAsync()).On(StreamNames.IncidentsEvents));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class IncidentFlowTests : IDisposable
         var updated = await response.JsonAsync();
         Assert.Equal(2, updated.GetProperty("alertIds").GetArrayLength());
 
-        var messages = _factory.Publisher.On(StreamNames.IncidentsEvents);
+        var messages = (await _factory.DrainOutboxAsync()).On(StreamNames.IncidentsEvents);
         Assert.Equal(2, messages.Count);
         var envelope = messages[1].Root;
         Assert.Equal("incident.updated", envelope.GetProperty("type").GetString());
@@ -170,7 +170,7 @@ public sealed class IncidentFlowTests : IDisposable
         var list = await refreshed.JsonAsync();
         Assert.Equal(id, list[0].GetProperty("id").GetString());
 
-        var message = _factory.Publisher.On(StreamNames.IncidentsEvents)[1];
+        var message = (await _factory.DrainOutboxAsync()).On(StreamNames.IncidentsEvents)[1];
         var envelope = message.Root;
         Assert.Equal("analysis.ready", envelope.GetProperty("type").GetString());
         Assert.Null(ContractFiles.ValidationError("streams-envelope.json", envelope));
@@ -223,7 +223,7 @@ public sealed class IncidentFlowTests : IDisposable
     public async Task ListIncidents_FiltersByStatus()
     {
         var incident = await (await CreateIncidentAsync(IncidentBody())).JsonAsync();
-        await CreateIncidentAsync(IncidentBody(title: "ikinci"));
+        await CreateIncidentAsync(IncidentBody(title: "ikinci", rule: "other-rule"));
         await _client.PostAsync($"/internal/incidents/{incident.GetProperty("id").GetString()}/analysis", HttpHelpers.Body(ValidAnalysis()));
 
         var open = await (await _client.GetAsync("/internal/incidents?status=open")).JsonAsync();

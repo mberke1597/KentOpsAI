@@ -47,3 +47,7 @@ Thumbs.db
 
 # Python build output
 *.egg-info/
+
+# Cevrimdisi harita verisi (web/scripts/fetch-map.ps1 ile uretilir; buyuk dosyalar git disi)
+web/public/map/*.pmtiles
+web/scripts/.bin/

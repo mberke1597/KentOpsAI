@@ -58,6 +58,31 @@ spec:
               value: "redis.kentops.svc:6379,password=$(REDIS_PASSWORD),abortConnect=false"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://otel-collector.observability.svc:4317"
+            # Embedding dimension comes from the kentops-embedding ConfigMap (copied from namespace data by 50-platform.ps1).
+            - name: Embedding__Dim
+              valueFrom:
+                configMapKeyRef:
+                  name: kentops-embedding
+                  key: EMBED_DIM
+            - name: Prometheus__Url
+              value: "http://prometheus.observability.svc:9090"
+            - name: ModelGateway__Url
+              value: "http://model-gateway.kentops.svc:8080"
+            - name: Topology__Path
+              value: "/etc/kentops/topology/topology.yaml"
+            # Webhook shared secrets (generated in-cluster by 50-platform.ps1, never in git).
+            - name: Webhooks__GiteaSecret
+              valueFrom:
+                secretKeyRef:
+                  name: bff-webhook-secrets
+                  key: GITEA_SECRET
+                  optional: true
+            - name: Webhooks__ArgoSecret
+              valueFrom:
+                secretKeyRef:
+                  name: bff-webhook-secrets
+                  key: ARGO_SECRET
+                  optional: true
           resources:
             requests:
               cpu: 100m
@@ -87,6 +112,13 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: topology
+              mountPath: /etc/kentops/topology
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: topology
+          configMap:
+            name: kentops-topology
+            optional: true

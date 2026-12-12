@@ -15,6 +15,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { ApiError, getIncident, listIncidents } from '../api/client'
+import { DependencyGraph } from '../map/dependency-graph'
 import type { IncidentDetail, IncidentSummary, Severity } from '../api/types'
 import { useOpsHub } from '../realtime/use-ops-hub'
 import { incidentQueryKey, incidentsQueryKey, type LiveState } from '../realtime/ops-hub'
@@ -136,6 +137,8 @@ function IncidentDetailView({ detail }: { detail: IncidentDetail }) {
       </HStack>
       <Text>{`${tr.detail.team}: ${detail.team}`}</Text>
       <Text>{`${tr.detail.services}: ${detail.services.join(', ')}`}</Text>
+
+      <DependencyGraph focusIds={detail.services} failingIds={detail.services} />
 
       <Heading level={3}>{tr.detail.summary}</Heading>
       <AnalysisBlock detail={detail} />

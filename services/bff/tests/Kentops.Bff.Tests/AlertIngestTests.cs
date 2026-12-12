@@ -37,7 +37,7 @@ public sealed class AlertIngestTests : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.Equal(1, (await response.JsonAsync()).GetProperty("accepted").GetInt32());
 
-        var message = Assert.Single(_factory.Publisher.On(StreamNames.AlertsIn));
+        var message = Assert.Single((await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn));
         var envelope = message.Root;
         Assert.Equal("kentops.alert.v1", envelope.GetProperty("schema").GetString());
         Assert.Equal("alert.firing", envelope.GetProperty("type").GetString());
@@ -66,7 +66,7 @@ public sealed class AlertIngestTests : IDisposable
         var second = await _client.PostAsync("/internal/alerts/alertmanager", HttpHelpers.Body(HttpHelpers.AlertmanagerBody("firing", Fingerprint, StartsAt)));
 
         Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
-        Assert.Single(_factory.Publisher.On(StreamNames.AlertsIn));
+        Assert.Single((await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn));
         Assert.Equal(1, await _factory.WithDbAsync(db => db.Alerts.CountAsync()));
     }
 
@@ -75,13 +75,13 @@ public sealed class AlertIngestTests : IDisposable
     {
         await _client.PostAsync("/internal/alerts/alertmanager",
             HttpHelpers.Body(HttpHelpers.AlertmanagerBody("firing", Fingerprint, StartsAt)));
-        var firing = _factory.Publisher.On(StreamNames.AlertsIn).Single().Root.GetProperty("payload");
+        var firing = (await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn).Single().Root.GetProperty("payload");
 
         var response = await _client.PostAsync("/internal/alerts/alertmanager",
             HttpHelpers.Body(HttpHelpers.AlertmanagerBody("resolved", Fingerprint, StartsAt, endsAt: "2026-12-12T14:50:00Z")));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var resolved = _factory.Publisher.On(StreamNames.AlertsIn)[1].Root;
+        var resolved = (await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn)[1].Root;
         Assert.Equal("alert.resolved", resolved.GetProperty("type").GetString());
         Assert.Null(ContractFiles.ValidationError("alert.v1.json", resolved.GetProperty("payload")));
         Assert.Equal(firing.GetProperty("alertId").GetString(), resolved.GetProperty("payload").GetProperty("alertId").GetString());
@@ -102,7 +102,7 @@ public sealed class AlertIngestTests : IDisposable
         await _client.PostAsync("/internal/alerts/alertmanager", HttpHelpers.Body(resolvedBody));
         await _client.PostAsync("/internal/alerts/alertmanager", HttpHelpers.Body(resolvedBody));
 
-        Assert.Equal(2, _factory.Publisher.On(StreamNames.AlertsIn).Count);
+        Assert.Equal(2, (await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn).Count);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class AlertIngestTests : IDisposable
             HttpHelpers.Body(HttpHelpers.AlertmanagerBody("resolved", Fingerprint, StartsAt, endsAt: "2026-12-12T14:50:00Z")));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var message = Assert.Single(_factory.Publisher.On(StreamNames.AlertsIn));
+        var message = Assert.Single((await _factory.DrainOutboxAsync()).On(StreamNames.AlertsIn));
         Assert.Equal("alert.resolved", message.Root.GetProperty("type").GetString());
     }
 
@@ -141,7 +141,7 @@ public sealed class AlertIngestTests : IDisposable
         Assert.True(HttpHelpers.IsProblemJson(response));
         var problem = await response.JsonAsync();
         Assert.True(problem.GetProperty("errors").TryGetProperty("alerts[0].labels.team", out _));
-        Assert.Empty(_factory.Publisher.All);
+        Assert.Empty((await _factory.DrainOutboxAsync()).All);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class AlertIngestTests : IDisposable
             HttpHelpers.Body(HttpHelpers.AlertmanagerBody("firing", Fingerprint, StartsAt, severity: "page")));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty(_factory.Publisher.All);
+        Assert.Empty((await _factory.DrainOutboxAsync()).All);
     }
 
     [Fact]

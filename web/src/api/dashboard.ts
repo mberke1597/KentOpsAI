@@ -10,6 +10,8 @@ import type {
   FixPr,
   IncidentSummary,
   Kpis,
+  MapFeatureCollection,
+  Topology,
   Overview,
   ServiceOverview,
   SkillCardSummary,
@@ -37,6 +39,8 @@ export const dashApi = {
   kpis: get<Kpis>('/bff/stats/kpis?weeks=8'),
   alarms: get<AlarmStats>('/bff/stats/alarms?weeks=8'),
   aiUsage: get<AiUsage>('/bff/stats/ai-usage?range=30d'),
+  mapFeatures: get<MapFeatureCollection>('/bff/map/features'),
+  topology: get<Topology>('/bff/services/topology'),
 }
 
 export const useOverview = () =>
@@ -92,3 +96,7 @@ export const useOpenIncidents = () =>
 export function useFallbackNow(): string {
   return useState(() => new Date().toISOString())[0]
 }
+export const useMapFeatures = () =>
+  useQuery({ queryKey: resourceKey('map'), queryFn: ({ signal }) => dashApi.mapFeatures(signal) })
+export const useTopology = () =>
+  useQuery({ queryKey: resourceKey('topology'), queryFn: ({ signal }) => dashApi.topology(signal) })
