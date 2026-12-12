@@ -180,6 +180,8 @@ Kurulum: `infra/scripts/steps/60-loggen.ps1` (imajı derler, `demo-city`'ye `log
 | `--contract-attrs auto\|on\|off` | `kentops.team`, `kentops.service_type`, `kentops.synthetic`, `deployment.environment=demo` (`--environment`), `event.name`, `kentops.request_id`; `auto`: OTLP/follow'da açık, dosyada kapalı (dosya çıktısı eskisiyle bayt bayt aynı) |
 | `--level-case lower\|upper` | `severityText` harf biçimi; Loki `detected_level` metni olduğu gibi alır (varsayılan `lower`) |
 | `--scheduled-scenarios` | follow'da senaryoları sabit saatlerinde çalıştır |
+| `--metrics on\|off` | follow'da OTLP metrikleri de gönderir (varsayılan açık): `http.server.request.duration` (loglardan türetilen istek histogramı) ve `process.cpu.utilization` (her servis için "up" sinyali). Bkz. `metrics.py` |
+| `--metrics-interval` | Metrik gönderim aralığı (sn, varsayılan 15) |
 | `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083, traffic 8084) |
 
 Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`.

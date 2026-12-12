@@ -58,7 +58,7 @@ def test_contract_attrs_present(app):
     recs = [enrich(r, ContractCfg()) for r in run(app)]
     for r in recs:
         res = r["res"]
-        assert res["kentops.team"] in {"otopark", "odeme", "ulasim"}
+        assert res["kentops.team"] in {"ispark", "istanbulkart", "metro", "traffic", "environment"}
         assert res["kentops.service_type"] in {"web", "api", "db", "worker", "gateway"}
         assert res["kentops.synthetic"] is True
         assert res["deployment.environment"] == "demo"
@@ -75,13 +75,13 @@ def test_environment_is_configurable():
     assert r["res"]["deployment.environment"] == "staging"
 
 
-def test_team_mapping_payment_services_belong_to_odeme():
+def test_team_mapping_follows_app_names():
     by = {}
     for app in APPS:
         for r in (enrich(x, ContractCfg()) for x in run(app)):
             by[r["svc"]] = r["res"]["kentops.team"]
-    assert by["ispark-payment-service"] == "odeme" and by["istanbulkart-topup-service"] == "odeme"
-    assert by["ispark-park-service"] == "otopark" and by["istanbulkart-qr-service"] == "ulasim"
+    assert by["ispark-payment-service"] == "ispark" and by["istanbulkart-topup-service"] == "istanbulkart"
+    assert by["ispark-park-service"] == "ispark" and by["istanbulkart-qr-service"] == "istanbulkart"
 
 
 @pytest.mark.parametrize("app", APPS)

@@ -70,17 +70,18 @@ Tamamı tek bir Docker Desktop Kubernetes kümesinde çalışır. Ayrıntılar: 
 
 ## Hızlı başlangıç (geliştirici dizüstü, profil `dev`)
 
-Gerekenler: Windows 11 + WSL2, NVIDIA sürücüsü, Docker Desktop (Kubernetes açık), Git.
+Gerekenler: Windows 11 + WSL2, NVIDIA sürücüsü, Docker Desktop (Kubernetes açık), Git, Helm 3.12+.
 
 ```powershell
 git clone https://github.com/mberke1597/KentOpsAI.git
 cd KentOpsAI
 kubectl config use-context docker-desktop
 
-.\infra\scripts\pull-models.ps1 -Profile dev   # qwen2.5:3b + nomic-embed-text
+.\infra\scripts\doctor.ps1                     # ön koşul kontrolü
 .\web\scripts\fetch-map.ps1                    # çevrimdışı İstanbul haritası (~36 MB)
 .\infra\scripts\bootstrap.ps1                  # tüm adımlar (profil dev)
-.\infra\scripts\doctor.ps1                     # sağlık kontrolü
+.\infra\scripts\pull-models.ps1 -Profile dev   # qwen2.5:3b + nomic-embed-text
+.\infra\scripts\bootstrap.ps1 -Only platform   # bilgi tabanını modellerle indeksler
 .\infra\scripts\e2e-smoke.ps1                  # uçtan uca test
 ```
 

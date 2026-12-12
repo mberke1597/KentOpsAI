@@ -15,7 +15,7 @@ v1, v0'ın üzerine **yalnızca ekleme** yapar. v0 istemcileri (stub agent, `web
 | Dosya | İçerik | Sürüm | Kim kodlar |
 |---|---|---|---|
 | `otel-conventions.md` | Resource/log/metrik/Loki/alarm etiketleri, dashboard'un metriklerden türettiği değerler | v1 | Menesay (üretir), Mirac (okur), Berke (alarm kuralları) |
-| `topology.yaml` + `schemas/topology.schema.json` | Takımlar, servisler (odeme, loggen: ispark/istanbulkart/metro/tkm, 4 yer tutucu uygulama), bağımlılıklar, görünen ad, dil/runtime | v1 | Menesay (yazar), Mirac (korelasyon), Berke (UI, seed) |
+| `topology.yaml` + `schemas/topology.schema.json` | Takımlar, servisler (odeme, loggen: ispark/istanbulkart/metro/tkm/env), bağımlılıklar, görünen ad, dil/runtime | v1 | Menesay (yazar), Mirac (korelasyon), Berke (UI, seed) |
 | `internal-api.openapi.yaml` | BFF `/internal/*` (alarm, olay, kanıt, analiz, öneri, fix PR, postmortem, skill card, chat, agent-runs, webhooks, reindex) | 1.0.0 | Berke (sunar), Mirac (çağırır) |
 | `bff-api.openapi.yaml` | BFF `/bff/*` (yönetici paneli, operatör sayfası) + SignalR hub olayları | 1.0.0 | Berke (BFF + web) |
 | `streams.md` + `schemas/*.json` | `alerts.in`, `agent.tasks`, `incidents.events`, envelope, payload şemaları, `ops-event.v1` | v1 | Berke, Mirac |

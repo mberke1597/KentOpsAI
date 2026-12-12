@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
 from common import TZ, OtlpError, enrich, logs_url, post_otlp, to_otlp_batches
+from metrics import Metrics, MetricsExporter, metrics_url
 
 MIN = timedelta(minutes=1)
 
@@ -140,8 +141,9 @@ class Follower:
        scenarios() / start_scenario(id, cursor, **p) / stop_scenario(id, cursor) / scenario_labels(id)."""
 
     def __init__(self, app, make_sim, sender, clock=None, cfg=None, labels_path=None, lookahead_s=1.0, tick_s=0.25,
-                 log=print, stats_every_s=30.0):
+                 log=print, stats_every_s=30.0, metrics=None):
         self.app, self.make_sim, self.sender = app, make_sim, sender
+        self.metrics = metrics       # metrics.Metrics: yayınlanan kayıtlardan OTLP metrikleri türetir (None: kapalı)
         self.clock = clock or Clock()
         self.cfg, self.labels_path, self.log = cfg, labels_path, log
         self.look, self.tick, self.stats_every = timedelta(seconds=lookahead_s), tick_s, stats_every_s
@@ -177,11 +179,16 @@ class Follower:
         out = []
         while self.heap and self.heap[0][0] <= now:
             ts, _, r = heapq.heappop(self.heap)
+            r = self.enrich(r)
+            if self.metrics is not None:
+                self.metrics.touch(r)        # sarma sırasında görülen servisler de 'up' sayılır
             if ts >= self.floor:
-                out.append(self.enrich(r))
+                out.append(r)
         if send and out:
             self.sender.submit(out)
             self.emitted += len(out)
+            if self.metrics is not None:
+                self.metrics.observe(out)
 
     def enrich(self, r):
         return enrich(r, self.cfg) if self.cfg is not None else r
@@ -197,6 +204,8 @@ class Follower:
         while self.cursor + MIN <= now:                                    # hızlı sarma: bugünün durumunu şimdiye kadar ilerlet
             if not self._gen():
                 break
+        if self.metrics is not None:
+            self.metrics.seed(self.sim, self.enrich)
         self._release(now, send=False)
         self.runs = {}
         self.log(f"loggen[{self.app}]: gün başladı {date}, simülasyon {self.cursor:%H:%M}'e sarıldı; gerçek zamanlı akış başlıyor", flush=True)
@@ -369,20 +378,28 @@ class ControlServer:
 def run_follow(args, app, make_sim, cfg):
     """Her iki üretecin ortak follow girişi."""
     sender = Sender(args.otlp_endpoint, batch_max=args.batch_size, flush_interval=args.flush_interval)
-    fol = Follower(app, make_sim, sender, cfg=cfg, labels_path=args.labels_file)
+    metrics = exporter = None
+    if getattr(args, "metrics", "on") == "on":
+        metrics = Metrics()
+        exporter = MetricsExporter(metrics, args.otlp_endpoint, interval=args.metrics_interval)
+    fol = Follower(app, make_sim, sender, cfg=cfg, labels_path=args.labels_file, metrics=metrics)
     signal.signal(signal.SIGTERM, fol.stop)
     signal.signal(signal.SIGINT, fol.stop)
     sender.start()
+    if exporter:
+        exporter.start()
     srv = None
     if args.control_port:
         srv = ControlServer(fol, args.control_port, token=args.control_token or os.environ.get("LOGGEN_CONTROL_TOKEN"))
         srv.start()
         print(f"loggen[{app}]: kontrol uç noktası :{args.control_port} (GET /scenarios, POST /scenarios/{{id}}/start|stop)", flush=True)
-    print(f"loggen[{app}]: follow modu, OTLP -> {logs_url(args.otlp_endpoint)}", flush=True)
+    print(f"loggen[{app}]: follow modu, OTLP -> {logs_url(args.otlp_endpoint)}" + (f", metrikler -> {metrics_url(args.otlp_endpoint)}" if exporter else ""), flush=True)
     try:
         fol.run()
     finally:
         left = sender.close(timeout=args.shutdown_timeout)
+        if exporter:
+            exporter.close()
         if srv:
             srv.close()
         print(f"loggen[{app}]: kapanıyor; gönderilen={sender.sent} gönderilemeyen={left} atılan={sender.dropped}", flush=True)

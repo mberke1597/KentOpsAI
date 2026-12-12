@@ -21,28 +21,28 @@ loggen'in `service.name` ve `service.namespace` değerleri DEĞİŞTİRİLMEZ. `
 
 | service.name (loggen) | service.namespace | kentops.team | service_type | topology.yaml girdisi |
 |---|---|---|---|---|
-| ispark-mobile-bff | ispark | otopark | api | evet |
-| ispark-park-service | ispark | otopark | api | evet |
-| ispark-payment-service | ispark | odeme | api | evet |
-| ispark-occupancy-sync | ispark | otopark | worker | evet |
-| ispark-postgres | ispark | otopark | db | evet |
-| ispark-cicd | ispark | otopark | worker | evet |
-| istanbulkart-mobile-api | istanbulkart | ulasim | api | evet |
-| istanbulkart-qr-service | istanbulkart | ulasim | api | evet |
-| istanbulkart-wallet-service | istanbulkart | odeme | api | evet |
-| istanbulkart-topup-service | istanbulkart | odeme | api | evet |
-| istanbulkart-redis / -postgres | istanbulkart | ulasim | db | evet |
-| istanbulkart-settlement-job / -reconcile-job | istanbulkart | odeme | worker | evet |
-| istanbulkart-cicd | istanbulkart | ulasim | worker | evet |
-| metro-mobile-api, -timetable-service, -status-service | metro-digital | ulasim | api | evet |
-| metro-push-service, -equipment-sync, -cicd | metro-digital | ulasim | worker | evet |
-| metro-postgres / -redis | metro-digital | ulasim | db | evet |
-| tkm-webapi | tkm | ulasim | api | evet |
-| tkm-index-calculator, -probe-ingest, -netmon | tkm | ulasim | worker | evet |
-| tkm-signal-gw | tkm | ulasim | gateway | evet |
-| tkm-postgres | tkm | ulasim | db | evet |
+| ispark-mobile-bff | ispark | ispark | api | evet |
+| ispark-park-service | ispark | ispark | api | evet |
+| ispark-payment-service | ispark | ispark | api | evet |
+| ispark-occupancy-sync | ispark | ispark | worker | evet |
+| ispark-postgres | ispark | ispark | db | evet |
+| ispark-cicd | ispark | ispark | worker | evet |
+| istanbulkart-mobile-api | istanbulkart | istanbulkart | api | evet |
+| istanbulkart-qr-service | istanbulkart | istanbulkart | api | evet |
+| istanbulkart-wallet-service | istanbulkart | istanbulkart | api | evet |
+| istanbulkart-topup-service | istanbulkart | istanbulkart | api | evet |
+| istanbulkart-redis / -postgres | istanbulkart | istanbulkart | db | evet |
+| istanbulkart-settlement-job / -reconcile-job | istanbulkart | istanbulkart | worker | evet |
+| istanbulkart-cicd | istanbulkart | istanbulkart | worker | evet |
+| metro-mobile-api, -timetable-service, -status-service | metro-digital | metro | api | evet |
+| metro-push-service, -equipment-sync, -cicd | metro-digital | metro | worker | evet |
+| metro-postgres / -redis | metro-digital | metro | db | evet |
+| tkm-webapi | tkm | traffic | api | evet |
+| tkm-index-calculator, -probe-ingest, -netmon | tkm | traffic | worker | evet |
+| tkm-signal-gw | tkm | traffic | gateway | evet |
+| tkm-postgres | tkm | traffic | db | evet |
 
-Ödeme servisleri (ispark-payment, istanbulkart-topup/wallet) `odeme` ekibine verildi: banka geçidi (B) olayı iki ekibi (otopark + odeme / ulasim + odeme) birlikte etkiler, bu çok-ekipli olay demosuna uygundur. Ekip ataması bir varsayımdır; Menesay değiştirebilir (tek yer: `TEAMS`).
+Takım adları loggen uygulama adlarıdır (`ispark`, `istanbulkart`, `metro`, `traffic`, `environment`); `contracts/topology.yaml` `teams` ile aynıdır. Ödeme servisleri artık ayrı bir `odeme` ekibine değil, kendi uygulamasının ekibine aittir (banka geçidi B olayı iki uygulamanın ekibini ayrı ayrı etkiler).
 
 ## 4. Öznitelik değişiklikleri
 
