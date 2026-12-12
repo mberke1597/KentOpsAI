@@ -13,37 +13,55 @@
 6. **Ground truth ajanlara gitmez.** `scenario_id` ve `*.labels.json` yalnızca BFF/ölçüm tarafında kalır.
 7. **Yerel cluster:** Docker Desktop Kubernetes (`docker-desktop` context). `infra/scripts/doctor.ps1` sonra `infra/scripts/bootstrap.ps1`. Cluster istemiyorsanız aşağıdaki "cluster'sız çalışma" yollarını kullanın.
 
-## 1. Menesay: uygulamalar, sentetik loglar, chaos (Track M)
+## 1. Menesay: sentetik loglar, chaos, runbook'lar (Track M)
 
-### Ne inşa edilecek
-- 5 gerçek küçük uygulama (frontend + backend, en fazla 2 dil). `contracts/topology.yaml` içinde `placeholder: true` olan `otopark-*`, `ulasim-*`, `vatandas-*`, `su-*` girdileri sizin için ayrıldı; `odeme-*` stub'dan gerçek uygulamaya dönüşecek. Adları, `displayName`, `language`, `runtime` ve bağımlılıkları kendi uygulamanıza göre güncelleyin, `placeholder` satırını silin. En az iki uygulama arasında gerçek bağımlılık olsun (otopark ödemesi `odeme-api`).
-- `synthetic-logs` (loggen'in cluster içi hâli) ve `chaos` servisi (`contracts/chaos-scenarios.md`).
-- Uygulama runbook'ları: `docs/knowledge/runbooks/` (format ve iki örnek orada).
+### Şu ana kadar yapılanlar (Menesay)
+Gerçek uygulama yazmak yerine `loggen/` altındaki log üreticileri kullanılır (eski "5 gerçek küçük uygulama" planı terk edildi). `loggen/` altında, İBB uygulamalarının dijital katmanını taklit eden beş sentetik log üreticisi ve gerçek İBB API'lerinden alınmış veri anlık görüntüleri hazır. Üreticiler yalnızca Python standart kütüphanesini kullanır, `--seed` ile birebir tekrarlanabilir, OTel Log Data Model'e uyar ve OTLP/HTTP ile gönderebilir. Ayrıntı: `loggen/README.md`, API araştırması: `apis.md`, uygulama seçimi: `ibb-uygulama-secimi.md`.
+
+| App | Script | Senaryolar | Gerçek veri (`loggen/data/`) |
+|---|---|---|---|
+| İSPARK Mobil | `generate_ispark.py` | A: connection leak (v2.14.0 deploy, rollback), B: banka POS geçidi zaman aşımı | `ispark/Park` (234 otopark), `ParkDetay` tarifeleri, trafik indeksi yük profili |
+| İstanbulkart Mobil | `generate_istanbulkart.py` | D: QR token TTL'siz, Redis OOM; B: banka geçidi (İSPARK-B ile aynı kök neden) | yük profili (BELBİM için canlı API yok, ücretler kurgusal) |
+| Metro İstanbul | `generate_metro.py` | F: timetable v3.4.0 eksik indeks, G: gerçek hat arızası + cache stampede (deployment yok) | `GetLines`, `GetStations` (248 istasyon), `GetServiceStatuses`, `GetTicketPrice` |
+| İBB Trafik Yönetimi (TKM) | `generate_traffic.py` | H: AVL sertifikası doldu, sessiz bayatlama; I: Avcılar fiber kopması (39 kavşak) | `web/api/junction` (2592 kavşak), `TrafficIndexHistory` |
+| İBB Çevre / Hava Kalitesi | `generate_environment.py` | J: aqi-calculator v2.3.0 NullPointerException (bayat AQI); K: meşru PM10 yükselişi, halk trafiği x6 | `GetAQIStations` (28 istasyon), `GetAQIByStationId` (7 gün saatlik ölçüm) |
+
+- **Ortak modül** `loggen/common.py`: OTel kaydı, OTLP gönderimi, `Rng`, gerçek trafik indeksinden saatlik yük profili, sahte PII üreticileri (plaka, telefon, geçerli sağlama haneli TCKN, IP, e-posta; PII maskeleme katmanını test etmek için), `reduce_demo`/`write_demo`.
+- **Tam gün çıktısı:** `<app>_<tarih>.jsonl` (yaklaşık 40-100 bin satır) ve **altın etiket** `<app>_<tarih>.labels.json` (kök neden, kanıt, tuzak, etkilenmeyenler). Etiketler yalnızca ölçüm tarafındadır, ajanlara verilmez (bkz. §0.6).
+- **Demo modu (`--demo`):** yerel LLM'in (qwen2.5:7b, 8k bağlam) kanıt paketi boyutu. Yalnızca anomali pencerelerini tutar, sağlıklı rutin trafiği atar, tekrarlayan satırları şablona indirip `[tekrar: toplam N kez, ...]` olarak sayar; deployment, devre kesici, rollback gibi durum değişiklikleri hiç atılmaz. Çıktılar: `out/demo/*.demo.log` (yaklaşık 8-30 KB/app) ve `*.demo.jsonl`; örnekler `samples/`.
+- **Senaryo tasarımı:** ayırt etme becerisini ölçmek için zıt çiftler var. İSPARK-B ile İstanbulkart-B aynı dış bağımlılık olayıdır (tek kök neden). D ve A ilgisiz kök nedenlerdir. G ve K'de deployment yoktur, belirti meşru taleptir (rollback çözmez). H ve J "sessiz/bayat veri" ailesidir. Her üreticide gürültü ve tuzak satırları vardır.
+- **Servis adlandırması:** `ispark-*`, `istanbulkart-*`, `metro-*`, `tkm-*`, `env-*`; `service.namespace=<app>`. `contracts/topology.yaml` ilk dördünü içerir (kaynak doğru loggen).
+
+### Kalan işler
+| İş | Durum | Not |
+|---|---|---|
+| `topology.yaml`: `env-*` (Çevre), uygulama adlı takımlar, placeholder temizliği | hazır, PR bekliyor | `feat/contracts-env-topology` branch'inde: `env-*` (6 servis) ve takımlar uygulama adıyla yeniden adlandırıldı (`ispark`, `istanbulkart`, `metro`, `traffic`, `environment`; `odeme` stub için kaldı); 13 placeholder ile `otopark`/`ulasim`/`vatandas`/`su` takımları silindi. Üç sahip reviewer. Takip: `loggen/common.py` `TEAMS` eşlemesine tüm servisleri yeni takım adlarına (`ispark-*` → `ispark`, `istanbulkart-*` → `istanbulkart`, `metro-*` → `metro`, `tkm-*` → `traffic`, `env-*` → `environment`; şu an `otopark`/`ulasim`/`odeme` kullanıyor) çevirmek, S2 senaryosunun yeniden tanımı, `services/agents/data/runbooks.json` ve testlerdeki `otopark-api`/`su-api` (Mirac) |
+| `otel-conventions.md` v1 metrikleri (hata oranı, p95, erişilebilirlik) | doğrulanmadı | loggen şu an **log** üretir. Yönetici paneli metriklerden türetildiği için metrik üretimi (ya da Prometheus eşlemesi) eklenmeli |
+| `synthetic-logs` (cluster içi) | iskelet | `apps/synthetic-logs/README.md` yalnızca amaç içerir. `feat/loggen-in-cluster` branch'i var; loggen'i cluster içinde çalıştırma bu işin devamı |
+| `chaos` servisi (S1-S4, `contracts/chaos-scenarios.md`) | iskelet | `apps/chaos/README.md` yalnızca amaç içerir; `GET /scenarios`, `POST /scenarios/{id}/start|stop` yok |
+| Runbook'lar (`docs/knowledge/runbooks/`) | yok | loggen senaryoları (A, B, D, F, G, H, I, J, K) için yazılabilir; senaryo özetleri `loggen/README.md`'de |
+| `loggen` bilinen sınırları | açık | topoloji ve hata biçimleri kurgudur; OTLP bir Collector'a karşı denenmedi; veri anlık görüntüleri elle yenilenir; ruff stiline uyum yalnızca `generate_environment.py`'de yapıldı (diğer scriptler eski stilde, `ruff check loggen` kırabilir) |
 
 ### Hangi kontratlar
 | Kontrat | Neden |
 |---|---|
 | `contracts/otel-conventions.md` (v1) | Resource attribute'ları, log alanları, metrik adları. Yönetici paneli hata oranı, p95 gecikme ve erişilebilirliği **buradaki metriklerden** türetir (v1 bölümündeki tablo). Metrik yoksa panel boş kalır. |
-| `contracts/topology.yaml` + `schemas/topology.schema.json` | Servis adı, ekip, tür, bağımlılık. Ajanların korelasyonu ve UI haritası bunu okur. loggen adlandırması (`ispark-*`, `istanbulkart-*`, `metro-*`, `tkm-*`) kaynak doğrudur. |
-| `contracts/chaos-scenarios.md` | S1–S4 senaryo kimlikleri, tetikleme API'si, beklenen alarmlar, ground truth. Boş noktaları (açık noktalar bölümü) siz doldurursunuz. |
+| `contracts/topology.yaml` + `schemas/topology.schema.json` | Servis adı, ekip, tür, bağımlılık. Ajanların korelasyonu ve UI haritası bunu okur. loggen adlandırması kaynak doğrudur. |
+| `contracts/chaos-scenarios.md` | S1-S4 senaryo kimlikleri, tetikleme API'si, beklenen alarmlar, ground truth. Boş noktaları (açık noktalar bölümü) siz doldurursunuz. |
 | `docs/knowledge/runbooks/README.md` | Runbook front-matter: `id, title, team, serviceType, alertnames[], tags[]`. |
 
-### Stub'ı nasıl değiştirirsiniz
-`apps/stub-odeme/` (.NET 10 minimal API, `POST /api/pay`, `POST /chaos/leak`, `POST /chaos/reset`, metrik `db.client.connection.count`). Kendi `odeme` uygulamanızı yazarken aynı OTel alanlarını, aynı `/healthz` ve `DB_POOL_MAX` ortam değişkenini koruyun, `infra/city-manifests/stub-odeme/` düzenini (Kustomize, image etiketi `kustomization.yaml`'da, `DB_POOL_MAX` ConfigMap'te) `infra/city-manifests/<app>/` olarak çoğaltın. Gerçek uygulama hazır olunca stub'ı silmeden önce Berke ile konuşun (e2e-smoke onu kullanıyor).
-
 ### Yerel çalıştırma
-- Uygulama tek başına: `dotnet run` (stub için `apps/stub-odeme/README.md`), OTLP için `OTEL_EXPORTER_OTLP_ENDPOINT`.
-- loggen (cluster'sız): `python loggen/generate_ispark.py --date 2026-12-11 --out loggen/out/`; OTLP'ye `--sink otlp --otlp-endpoint http://localhost:4318`. Ayrıntı `loggen/README.md`.
-- Cluster'da: `infra/scripts/bootstrap.ps1 -Only base,data,obs` sonra uygulamayı `kubectl apply -k infra/city-manifests/<app>` (Phase 6'dan sonra Argo CD yönetir).
+- loggen (cluster'sız, tam gün): `python loggen/generate_<app>.py --date 2026-12-11 --out loggen/out/` (`<app>`: `ispark`, `istanbulkart`, `metro`, `traffic`, `environment`).
+- loggen demo (yerel LLM için): `python loggen/generate_<app>.py --demo --out loggen/out/demo/`. Yalnızca baseline: `--no-scenarios`.
+- OTLP'ye gönderme: `--sink otlp --otlp-endpoint http://localhost:4318`. Zamanlar `--gw-start/--gw-end` gibi bayraklarla değişir (`--help`).
 
 ### Branch'ler
-`feat/apps-<ad>` (her uygulama), `feat/apps-synthetic-logs`, `feat/apps-chaos`, `feat/apps-runbooks`.
+Yapılanlar: `istanbulkart` (İSPARK, İstanbulkart, Metro), `trafik`, `feat/apps-cevre-loggen` (Çevre). Planlananlar: `feat/apps-synthetic-logs`, `feat/apps-chaos`, `feat/apps-runbooks`. Yeni branch'ler `feat/<alan>-<konu>` biçimine uymalı.
 
 ### Bitti sayılır (plan.md Track M)
-- 5 uygulama `demo-city`'de çalışıyor; tüm telemetri `otel-conventions.md`'ye uygun, Grafana "Şehir Servisleri" dashboard'u değişiklik gerektirmeden doluyor.
-- `odeme-api` için iki image: `1.4.1` sağlıklı, `1.4.2` bağlantı sızıntılı; havuz boyutu ConfigMap'ten okunuyor (S2).
-- `chaos`: `GET /scenarios`, `POST /scenarios/{id}/start|stop`; S1 tetiklenince 30–40 alarm oluşuyor. Alarmlarda `scenario_id` etiketi var.
-- `topology.yaml` güncel ve `python contracts/tools/validate.py` yeşil; runbook'lar front-matter'a uygun.
+- [x] Sentetik log üreticileri hazır, tekrarlanabilir, altın etiketli ve demo çıktılı (5 app); gerçek uygulama yerine bunlar kullanılır.
+- [ ] `chaos`: `GET /scenarios`, `POST /scenarios/{id}/start|stop`; S1 tetiklenince 30-40 alarm oluşuyor. Alarmlarda `scenario_id` etiketi var.
+- [ ] `topology.yaml` güncel (`env-*` eklendi, `placeholder` satırları temizlendi; PR merge olunca) ve `python contracts/tools/validate.py` yeşil; runbook'lar front-matter'a uygun.
 
 ## 2. Mirac: Python ajanlar (Track R)
 
@@ -89,7 +107,7 @@ Stub'a dokunmayın; `kentops_agents/` içinde ilerleyin, hazır olunca `infra/pl
 Phase 4 (BFF alan modeli, bilgi tabanı, dashboard'lar), Phase 5 (web: yönetici paneli + operatör sayfası, `bff-api.openapi.yaml`'a karşı MSW mock'larıyla) ve Phase 6 (Gitea + Argo CD + fix PR akışı) paralel yürür. `x-status: planned` uçları o fazlarda gelir; sözleşme değişmeden gelir. Takıldığınız yerde PR'a "Açık soru" yazın.
 
 ## 4. Devir toplantısı kontrol listesi
-- [ ] Menesay: `topology.yaml` yer tutucularını gözden geçirdi; ilk branch (`feat/apps-<ad>`) açıldı.
+- [ ] Menesay: `topology.yaml` yer tutucularını gözden geçirdi; `env-*` ekleme ve `placeholder` temizliği için kontrat PR'ı (`feat/contracts-<konu>`) açıldı. (loggen'in 5 üreticisi hazır, bkz. §1.)
 - [ ] Mirac: `internal-api` ve `skill-card` uyum notlarını onayladı; ilk branch açıldı.
 - [ ] `.github/CODEOWNERS` içindeki `MIRAC_GITHUB_USERNAME` gerçek kullanıcı adıyla değişti.
 - [ ] `release-bot`'un `main`'e itme izni (S1 için) kararı: whitelist'e eklemek mi, branch + otomatik merge mi? (Berke karar verir.)

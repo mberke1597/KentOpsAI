@@ -10,7 +10,7 @@ Her runbook dosyası `---` satırları arasında YAML front-matter ile başlar. 
 |---|---|---|
 | `id` | Evet | kebab-case. Dosya adının `.md` uzantısı olmadan hali ile birebir aynı olmalıdır. |
 | `title` | Evet | Runbook'un Türkçe başlığı. |
-| `team` | Evet | Sahip ekip. İzin verilen değerler: `ulasim`, `odeme`, `otopark`, `vatandas`, `su`. |
+| `team` | Evet | Sahip ekip. İzin verilen değerler: `odeme`, `ispark`, `istanbulkart`, `metro`, `traffic`, `environment`. |
 | `serviceType` | Evet | Servis türü. İzin verilen değerler: `web`, `api`, `db`, `worker`, `gateway`. |
 | `alertnames` | Evet | Bu runbook'un ilgili olduğu Prometheus alert adlarının YAML listesi. Boş olabilir (`[]`). |
 | `tags` | Evet | Arama için serbest etiketlerin YAML listesi. |

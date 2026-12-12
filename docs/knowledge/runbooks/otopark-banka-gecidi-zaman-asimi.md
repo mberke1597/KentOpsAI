@@ -1,7 +1,7 @@
 ---
 id: otopark-banka-gecidi-zaman-asimi
 title: Otopark banka POS geçidi zaman aşımı
-team: otopark
+team: ispark
 serviceType: api
 alertnames: [OtoparkPaymentTimeout, OtoparkHighErrorRate]
 tags: [bank, pos-gateway, timeout, circuit-breaker]

@@ -39,8 +39,8 @@ All responses are JSON with camelCase keys. Start and stop return `202 Accepted`
 | ID | `S1-bad-deploy-db-leak` |
 | Name (TR) | Hatali surum: veritabani baglanti sizintisi |
 | Trigger | release-bot commits the odeme-api image change 1.4.1 -> 1.4.2 (connection leak) to Gitea `ibb/city-manifests`. Argo CD syncs the change. The DB pool saturates under normal traffic. |
-| Affected services | `odeme-api`, `odeme-web`, `odeme-db`, `otopark-api` |
-| Expected alerts | `OdemeDbPoolSaturation`, `OdemeHighErrorRate`, `OdemeLatencyHigh`, plus downstream payment alerts on `odeme-web` and `otopark-api`. Roughly 30-40 alerts in total (to be measured). |
+| Affected services | `odeme-api`, `odeme-web`, `odeme-db` |
+| Expected alerts | `OdemeDbPoolSaturation`, `OdemeHighErrorRate`, `OdemeLatencyHigh`, plus downstream payment alerts on `odeme-web`. Roughly 30-40 alerts in total (to be measured). |
 | Expected incident count after correlation | 1 (maximum 3) |
 | Ground-truth root cause (EN) | A connection leak introduced in odeme-api image 1.4.2 exhausts the database connection pool. |
 | Ground-truth root cause (TR) | odeme-api 1.4.2 surumundeki baglanti sizintisi veritabani baglanti havuzunu tuketiyor. |
@@ -48,6 +48,8 @@ All responses are JSON with camelCase keys. Start and stop return `202 Accepted`
 | Success criteria for agents | Correlates the 30-40 alerts into at most 3 incidents (ideally 1). Identifies the 1.4.2 deploy as the trigger. Proposes the tag revert, not a DB restart or pool resize. |
 
 ### S2-pool-too-small
+
+> **Needs redefinition.** This scenario was written around `otopark-api`, which no longer exists (the placeholder apps were removed; only loggen services remain besides the `odeme-*` stub). Keep the ID reserved; the trigger, affected services and ground truth below must be rewritten on loggen services before it is used (see open points).
 
 | Field | Value |
 |---|---|
@@ -98,6 +100,7 @@ All responses are JSON with camelCase keys. Start and stop return `202 Accepted`
 
 ## Open points for Menesay
 
+- Redefine S2 on loggen services (for example the ispark-park-service pool, loggen scenario A) or drop it; it still names the removed `otopark-api`.
 - Exact alert names and thresholds for each scenario (for example the `OdemeDbPoolSaturation` threshold and the otopark pool-exhaustion alert name).
 - Scenario durations: default `durationSec` for each scenario, and whether S3 runs longer than the others.
 - Replay format for `/replay/{recordingId}/start`: file layout, timestamps, and how `scenario_id` labels are included in recordings.
