@@ -53,6 +53,14 @@ spec:
                   name: bff-internal-token
                   key: TOKEN
                   optional: true
+            - name: GITEA_URL
+              value: http://gitea-http.gitops.svc
+            - name: GITEA_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-bot-token
+                  key: TOKEN
+                  optional: true
             - name: AGENT_NAME
               value: stub-agent
             - name: GROUP_WINDOW_SECONDS
