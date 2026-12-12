@@ -46,7 +46,7 @@ def test_snapshot_is_cumulative_histogram_plus_cpu_for_every_resource():
     m.observe([rec(svc="ispark-postgres", duration_ms=5)])        # DB: istek değil ama 'up' sinyali var
     body = m.snapshot()
     hist = points(body, "http.server.request.duration")
-    assert len(hist) == 1 and hist[0][0]["service.name"] == "ispark-mobile-bff" and hist[0][0]["kentops.team"] == "otopark"
+    assert len(hist) == 1 and hist[0][0]["service.name"] == "ispark-mobile-bff" and hist[0][0]["kentops.team"] == "ispark"
     assert hist[0][1]["unit"] == "s" and hist[0][1]["histogram"]["aggregationTemporality"] == 2
     codes = {status_of(d): d for d in hist[0][1]["histogram"]["dataPoints"]}
     assert set(codes) == {"200", "503"}
