@@ -1,32 +1,41 @@
-# React + TypeScript + Vite
+# web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Owner: Berke. React + TypeScript + Vite UI for KentOps AI. Phase 2 is a bare incident page (open incidents, Turkish
+summary, confidence, live updates over SignalR). The executive dashboard comes in Phase 5.
 
-Currently, two official plugins are available:
+## Layout
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/api/`: BFF client (`/bff/incidents`, `/bff/incidents/{id}`) and wire types from `contracts/bff-api.openapi.yaml`.
+- `src/realtime/`: SignalR hub `/bff/hubs/ops`. Incident events invalidate the `["incidents"]` and `["incident", id]`
+  queries. `useOpsHub()` returns `live | connecting | offline`.
+- `src/pages/IncidentsPage.tsx`: the page (list on the left, detail on the right).
+- `src/i18n/tr.ts`: every user-visible string (Turkish). Do not inline UI text in components.
+- `src/lib/`: number padding and percent helpers, open-incident selection.
+- `src/App.tsx`: routes. `/` shows the page, `/incidents/:id` selects an incident.
 
-## React Compiler
+UI uses Astryx components and tokens only (see `AGENTS.md`): no raw `<div>`/`<span>`, no raw hex or px values.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Commands
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm ci            # install from package-lock.json
+npm run dev       # Vite on :5173; /bff is proxied to http://localhost:8080 (ws enabled)
+npm run lint      # oxlint
+npm test          # Vitest + Testing Library (jsdom)
+npm run build     # tsc -b && vite build -> dist/
+npx astryx doctor --built dist   # run before delivering a build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+For local dev against the cluster, port-forward the BFF first: `kubectl -n kentops port-forward svc/bff 8080:8080`.
+
+## Docker
+
+`web/Dockerfile` (build context `web/`): a `node:22-alpine` build stage, then `nginxinc/nginx-unprivileged:1.27-alpine`
+serving `dist/` on port 8080 with `nginx.conf` (SPA fallback, gzip, cache for hashed assets). There is no `/bff` proxy in
+nginx: the ingress routes `/bff` to the BFF.
+
+```powershell
+docker build -t kentops/web:dev web
+```
+
+The deployment manifests are in `infra/platform/web/`.

@@ -1,0 +1,9 @@
+# Kustomize for the web UI (nginx serving the Vite build). Namespace kentops, profile independent.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kentops
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
