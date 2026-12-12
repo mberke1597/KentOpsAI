@@ -1,0 +1,342 @@
+# CI for KentOps AI (plan.md, Phase 0 "ci.yml").
+#
+# REQUIRED STATUS CHECK: branch protection on `master` must require the single
+# check named `ci-ok` (set up by hand by Berke). `ci-ok` aggregates every job
+# below: it fails when any of them ends in `failure` or `cancelled`, and passes
+# when they succeed or are skipped. Jobs skip gracefully while their target
+# directories are still empty, so an early repo stays green.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# Least privilege: the workflow only reads the repository. No secrets are used.
+permissions:
+  contents: read
+
+# Cancel superseded runs for pull requests; never cancel runs on master.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # .NET services (BFF, model gateway)
+  # ---------------------------------------------------------------------------
+  dotnet:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [services/bff, services/model-gateway]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Detect .NET solution or project
+        id: detect
+        shell: bash
+        env:
+          SERVICE_DIR: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          target=""
+          if [ -d "$SERVICE_DIR" ]; then
+            # Prefer a solution file; fall back to the first project file.
+            target="$(find "$SERVICE_DIR" -maxdepth 3 -type f -name '*.sln' | sort | head -n1)"
+            if [ -z "$target" ]; then
+              target="$(find "$SERVICE_DIR" -maxdepth 3 -type f -name '*.csproj' | sort | head -n1)"
+            fi
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          if [ -n "$target" ]; then
+            echo "Using $target"
+          else
+            echo "::notice::No .sln/.csproj under $SERVICE_DIR yet; skipping."
+          fi
+          if [ -n "$target" ] && [ -f "$SERVICE_DIR/global.json" ]; then
+            echo "global_json=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "global_json=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Use the SDK pinned in global.json when the service has one.
+      - name: Set up .NET from global.json
+        if: steps.detect.outputs.target != '' && steps.detect.outputs.global_json == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: ${{ matrix.service }}/global.json
+
+      # adjust when the BFF skeleton picks its target framework
+      - name: Set up .NET (fallback, no global.json)
+        if: steps.detect.outputs.target != '' && steps.detect.outputs.global_json == 'false'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: dotnet restore
+        if: steps.detect.outputs.target != ''
+        shell: bash
+        env:
+          TARGET: ${{ steps.detect.outputs.target }}
+        run: dotnet restore "$TARGET"
+
+      - name: dotnet build
+        if: steps.detect.outputs.target != ''
+        shell: bash
+        env:
+          TARGET: ${{ steps.detect.outputs.target }}
+        run: dotnet build "$TARGET" --no-restore -c Release
+
+      - name: dotnet test
+        if: steps.detect.outputs.target != ''
+        shell: bash
+        env:
+          TARGET: ${{ steps.detect.outputs.target }}
+        run: dotnet test "$TARGET" --no-build -c Release
+
+  # ---------------------------------------------------------------------------
+  # Web (React + TypeScript + Vite) in web/
+  # ---------------------------------------------------------------------------
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Detect web project
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f web/package.json ] && [ -f web/package-lock.json ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::web/package.json or web/package-lock.json missing; skipping."
+          fi
+
+      - name: Set up Node.js 22
+        if: steps.detect.outputs.found == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        if: steps.detect.outputs.found == 'true'
+        working-directory: web
+        run: npm ci
+
+      - name: npm run lint
+        if: steps.detect.outputs.found == 'true'
+        working-directory: web
+        run: npm run lint
+
+      # plan.md says `npm test`; `--if-present` keeps CI green until a test
+      # script is added to web/package.json.
+      - name: npm test (if present)
+        if: steps.detect.outputs.found == 'true'
+        working-directory: web
+        run: npm run test --if-present
+
+  # ---------------------------------------------------------------------------
+  # Kubernetes manifests: kustomize build | kubeconform
+  # ---------------------------------------------------------------------------
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Detect kustomization directories
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          if [ -d infra ]; then
+            count="$(find infra -name kustomization.yaml | wc -l)"
+          fi
+          if [ "$count" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Found $count kustomization.yaml file(s)."
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No kustomization.yaml under infra/ yet; skipping."
+          fi
+
+      - name: Install kubeconform v0.6.7
+        if: steps.detect.outputs.found == 'true'
+        shell: bash
+        env:
+          KUBECONFORM_VERSION: v0.6.7
+        run: |
+          set -euo pipefail
+          asset="kubeconform-linux-amd64.tar.gz"
+          url="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/${asset}"
+          install_dir="$RUNNER_TEMP/kubeconform"
+          mkdir -p "$install_dir"
+          curl -fsSL --retry 3 -o "$install_dir/$asset" "$url"
+          tar -xzf "$install_dir/$asset" -C "$install_dir" kubeconform
+          echo "$install_dir" >> "$GITHUB_PATH"
+
+      - name: Verify tools
+        if: steps.detect.outputs.found == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          kustomize version
+          kubeconform -v
+
+      - name: Build and validate manifests
+        if: steps.detect.outputs.found == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          while IFS= read -r dir; do
+            echo "::group::kustomize build $dir"
+            if kustomize build "$dir" | kubeconform -strict -ignore-missing-schemas -summary; then
+              echo "OK: $dir"
+            else
+              echo "::error::Manifest validation failed for $dir"
+              status=1
+            fi
+            echo "::endgroup::"
+          done < <(find infra -name kustomization.yaml -printf '%h\n' | sort -u)
+          exit "$status"
+
+  # ---------------------------------------------------------------------------
+  # Python AI agents (services/agents)
+  # ---------------------------------------------------------------------------
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Detect agents project
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f services/agents/pyproject.toml ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::services/agents/pyproject.toml missing; skipping."
+          fi
+
+      - name: Set up Python 3.12
+        if: steps.detect.outputs.found == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff and pytest
+        if: steps.detect.outputs.found == 'true'
+        run: python -m pip install ruff pytest
+
+      - name: Install agents project with dev extras
+        if: steps.detect.outputs.found == 'true'
+        run: python -m pip install -e "services/agents[dev]"
+
+      - name: ruff check
+        if: steps.detect.outputs.found == 'true'
+        run: ruff check services/agents
+
+      # pytest exit code 5 means "no tests collected"; that is acceptable for now.
+      - name: pytest
+        if: steps.detect.outputs.found == 'true'
+        shell: bash
+        run: |
+          set +e
+          pytest services/agents
+          rc=$?
+          if [ "$rc" -eq 5 ]; then
+            echo "::notice::No tests collected in services/agents (pytest exit code 5); accepted."
+            exit 0
+          fi
+          exit "$rc"
+
+  # ---------------------------------------------------------------------------
+  # Shared contracts (JSON Schema, examples, YAML)
+  # ---------------------------------------------------------------------------
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Detect contract files
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=""
+          if [ -d contracts ]; then
+            found="$(find contracts -type f \( -name '*.json' -o -name '*.yaml' -o -name '*.yml' \) -print -quit)"
+          fi
+          if [ -n "$found" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No contract JSON/YAML files yet; skipping."
+          fi
+
+      - name: Set up Python 3.12
+        if: steps.detect.outputs.found == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Installed in CI only; the script itself uses the standard library plus these two.
+      - name: Install validator dependencies
+        if: steps.detect.outputs.found == 'true'
+        run: python -m pip install "jsonschema>=4.18" "pyyaml>=6.0"
+
+      - name: Validate contracts
+        if: steps.detect.outputs.found == 'true'
+        run: python .github/scripts/validate_contracts.py
+
+  # ---------------------------------------------------------------------------
+  # Aggregate gate: the ONLY required status check (`ci-ok`).
+  # ---------------------------------------------------------------------------
+  ci-ok:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [dotnet, web, infra, python, contracts]
+    steps:
+      - name: Fail if any needed job failed or was cancelled
+        shell: bash
+        env:
+          DOTNET: ${{ needs.dotnet.result }}
+          WEB: ${{ needs.web.result }}
+          INFRA: ${{ needs.infra.result }}
+          PYTHON: ${{ needs.python.result }}
+          CONTRACTS: ${{ needs.contracts.result }}
+        run: |
+          status=0
+          for name in DOTNET WEB INFRA PYTHON CONTRACTS; do
+            value="${!name}"
+            case "$value" in
+              failure|cancelled)
+                echo "::error::Job $name finished with result '$value'"
+                status=1
+                ;;
+              *)
+                echo "Job $name: $value"
+                ;;
+            esac
+          done
+          exit "$status"

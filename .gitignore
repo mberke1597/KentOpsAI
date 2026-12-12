@@ -35,3 +35,9 @@ Thumbs.db
 
 # Şablon dosyaları her zaman takip edilir
 !*.example
+
+# Taşınabilir araçlar (kubeconform vb.)
+.tools/
+
+# Python build output
+*.egg-info/
