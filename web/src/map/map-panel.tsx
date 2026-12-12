@@ -124,7 +124,7 @@ export function MapPanel({ appId }: { appId?: AppId }) {
   )
   const selected = features.find((f) => f.id === selectedId) ?? null
   const hasMetro = features.some((f) => f.properties.kind === 'station')
-  // An app with no known locations (e.g. Odeme) shows no map at all.
+  // An app with no known locations shows no map at all.
   if (query.data && features.length === 0 && appId) return null
   return (
     <Panel id="harita" title={title} note={mapText.note} endContent={<Text type="supporting">{mapText.count(features.length)}</Text>}>

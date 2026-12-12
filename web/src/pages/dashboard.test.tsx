@@ -33,7 +33,7 @@ describe('buildApps', () => {
     expect(apps.map((a) => a.id).sort()).toEqual(['istanbulkart', 'ispark', 'metro', 'trafik'].sort())
   })
   it('takes the worst status per app', () => {
-    expect(apps.find((a) => a.id === 'ispark')?.health).toBeDefined()
+    expect(apps.find((a) => a.id === 'ispark')?.health).toBe('warn')
   })
   it('groups by language', () => {
     expect(groupByLanguage(apps).map((g) => g.language)).toEqual(['Java', '.NET (C#)', 'Go'])
@@ -49,7 +49,7 @@ describe('executive dashboard routes', () => {
 
   it('renders a per-app tab', async () => {
     renderAt('/uygulama/ispark')
-    expect((await screen.findAllByText(/İSPARK/)).length).toBeGreaterThan(0)
+    expect(await screen.findByText('%99,71')).toBeInTheDocument()
   })
 
   it('toggles the theme', async () => {

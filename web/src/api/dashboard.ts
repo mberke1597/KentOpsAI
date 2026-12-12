@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { buildApps, type AppView } from '../lib/apps'
 import { getJson, listIncidents } from './client'
+import { keptFixPrs, keptOverview, keptServices, keptSkillCards, keptSummary, keptTopology } from './removed'
 import { demoAgents, demoAiUsage, demoAlarms, demoKpis, demoServices, demoSummary } from '../demo/live'
 import { DEMO_REFRESH_MS, isDemo } from '../demo/mode'
 import type {
@@ -27,26 +28,27 @@ export const dashKey = 'dash'
 export const resourceKey = (resource: string) => [dashKey, resource] as const
 
 const get =
-  <T>(path: string, demo?: (real: T, now: number) => T) =>
+  <T>(path: string, demo?: (real: T, now: number) => T, keep?: (body: T) => T) =>
   async (signal?: AbortSignal) => {
-    const real = (await getJson(path, signal)) as T
+    const body = (await getJson(path, signal)) as T
+    const real = keep ? keep(body) : body
     return isDemo && demo ? demo(real, Date.now()) : real
   }
 
 const live = isDemo ? { refetchInterval: DEMO_REFRESH_MS } : {}
 
 export const dashApi = {
-  overview: get<Overview>('/bff/overview', (real, now) => ({ ...real, generatedAt: new Date(now).toISOString() })),
-  summary: get<ExecutiveSummary>('/bff/summary', demoSummary),
-  services: get<ServiceOverview[]>('/bff/services', demoServices),
-  fixPrs: get<FixPr[]>('/bff/fix-prs'),
-  skillCards: get<SkillCardSummary[]>('/bff/skill-cards'),
+  overview: get<Overview>('/bff/overview', (real, now) => ({ ...real, generatedAt: new Date(now).toISOString() }), keptOverview),
+  summary: get<ExecutiveSummary>('/bff/summary', demoSummary, keptSummary),
+  services: get<ServiceOverview[]>('/bff/services', demoServices, keptServices),
+  fixPrs: get<FixPr[]>('/bff/fix-prs', undefined, keptFixPrs),
+  skillCards: get<SkillCardSummary[]>('/bff/skill-cards', undefined, keptSkillCards),
   agents: get<AgentStatus[]>('/bff/agents', demoAgents),
   kpis: get<Kpis>('/bff/stats/kpis?weeks=8', demoKpis),
   alarms: get<AlarmStats>('/bff/stats/alarms?weeks=8', demoAlarms),
   aiUsage: get<AiUsage>(`/bff/stats/ai-usage?range=${isDemo ? '24h' : '30d'}`, demoAiUsage),
   mapFeatures: get<MapFeatureCollection>('/bff/map/features'),
-  topology: get<Topology>('/bff/services/topology'),
+  topology: get<Topology>('/bff/services/topology', undefined, keptTopology),
 }
 
 export const useOverview = () =>

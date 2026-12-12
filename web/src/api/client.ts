@@ -1,3 +1,4 @@
+import { keptIncidents } from './removed'
 import type { IncidentDetail, IncidentSummary } from './types'
 
 // Relative paths: the web app is served from the same host as /bff (ingress), and the Vite dev
@@ -50,7 +51,7 @@ export async function listIncidents(signal?: AbortSignal): Promise<IncidentSumma
   if (!Array.isArray(body) || !body.every(isIncidentSummary)) {
     throw new ApiError(200, 'Unexpected response shape for incident list')
   }
-  return body
+  return keptIncidents(body)
 }
 
 export async function getIncident(id: string, signal?: AbortSignal): Promise<IncidentDetail> {

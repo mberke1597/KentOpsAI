@@ -112,7 +112,7 @@ describe('dependency graph', () => {
   })
 
   it('renders keyboard-focusable nodes', async () => {
-    renderUi(<DependencyGraph focusIds={['odeme-api']} failingIds={['odeme-api']} />)
+    renderUi(<DependencyGraph focusIds={['istanbulkart-wallet-service']} failingIds={['istanbulkart-wallet-service']} />)
     const links = await screen.findAllByRole('link', { name: /Uygulama sekmesini aç/ })
     expect(links.length).toBeGreaterThan(0)
     expect(links[0]).toHaveAttribute('tabindex', '0')

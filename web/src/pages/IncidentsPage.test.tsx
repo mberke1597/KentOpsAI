@@ -11,9 +11,9 @@ const open: IncidentSummary = {
   id: '3f1c2a4e-1111-4222-8333-444455556666',
   number: 42,
   status: 'open',
-  title: 'Ödeme servisinde bağlantı sızıntısı',
-  team: 'odeme',
-  services: ['odeme-api'],
+  title: 'Cüzdan servisinde bağlantı sızıntısı',
+  team: 'ulasim',
+  services: ['istanbulkart-wallet-service'],
   severity: 'critical',
   createdAt: '2026-12-12T10:00:00Z',
   updatedAt: '2026-12-12T10:05:00Z',
@@ -54,7 +54,7 @@ const openDetail: IncidentDetail = {
     {
       alertId: 'b1',
       alertname: 'OdemeDbBaglantiSayisiYuksek',
-      service: 'odeme-api',
+      service: 'istanbulkart-wallet-service',
       severity: 'critical',
       status: 'firing',
       startsAt: '2026-12-12T09:58:00Z',
@@ -101,7 +101,7 @@ describe('IncidentsPage', () => {
     expect(screen.getByText(analyzing.title)).toBeInTheDocument()
     expect(screen.queryByText(resolved.title)).not.toBeInTheDocument()
 
-    const titles = screen.getAllByText(/Ödeme servisinde|Otopark sensörü/).map((node) => node.textContent)
+    const titles = screen.getAllByText(/Cüzdan servisinde|Otopark sensörü/).map((node) => node.textContent)
     expect(titles).toEqual([open.title, analyzing.title])
     expect(screen.getByText('INC-0042')).toBeInTheDocument()
     expect(screen.getByText('Canlı')).toBeInTheDocument()
