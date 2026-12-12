@@ -142,7 +142,7 @@ Wait-Rollout -Namespace demo-city -Kind deployment -Name odeme-api -TimeoutSec 1
 
 # Knowledge base seed: chunk docs/knowledge (baked into the BFF image) and embed through model-gateway. Idempotent.
 Write-Step 'platform: knowledge reindex'
-$r = Invoke-NativeCapture -Exe 'kubectl' -Arguments @('--context', 'docker-desktop', '-n', 'kentops', 'exec', 'deploy/bff', '--', 'dotnet', '/app/Kentops.Bff.dll', '--reindex')
+$r = Invoke-NativeCapture -Exe 'kubectl' -Arguments @('--context', 'docker-desktop', '-n', 'kentops', 'exec', 'deploy/bff', '--', 'dotnet', 'Kentops.Bff.dll', '--reindex')
 $r.Output | Select-Object -Last 5 | ForEach-Object { Write-Info $_ }
 if ($r.ExitCode -ne 0) { Write-Info 'knowledge reindex failed (models pulled? run again after pull-models.ps1)' }
 
