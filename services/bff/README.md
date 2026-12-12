@@ -48,7 +48,7 @@ dotnet run --project src/Kentops.Bff
 | `Internal__Token` | hayır | Boşsa `/internal` tokensız çalışır (yalnızca dev). Doluysa `X-KentOps-Internal-Token` zorunlu (sabit zamanlı karşılaştırma). Alertmanager uç noktası muaf. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | hayır | Varsayılan `http://otel-collector.observability.svc:4317`. |
 | `OTEL_SDK_DISABLED` | hayır | `true` ise OpenTelemetry kapalı. |
-| `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise `incidents.events` tüketicisi (bff-hub) başlamaz. |
+| `Workers__Enabled` | hayır | Varsayılan `true`. `false` ise outbox yayıncısı (`OutboxPublisher`) ve `incidents.events` tüketicisi (bff-hub) başlamaz. |
 | `ASPNETCORE_URLS` | hayır | İmajda `http://+:8080`. |
 
 Servis adı `kentops-bff` (OpenTelemetry resource). Tüketici adı `Environment.MachineName`.
@@ -59,10 +59,10 @@ Kontratla birebir (camelCase JSON, enum'lar küçük harf). Hata gövdeleri RFC 
 
 | Metot | Yol | Açıklama |
 |---|---|---|
-| POST | `/internal/alerts/alertmanager` | Webhook v4. Normalize, dedupe `(fingerprint, startsAt)`, `alerts.in`'e `alert.firing` / `alert.resolved`. 202 `{accepted}`. |
+| POST | `/internal/alerts/alertmanager` | Webhook v4. Normalize, dedupe `(fingerprint, startsAt)`, `alerts.in`'e `alert.firing` / `alert.resolved` (outbox üzerinden). 202 `{accepted}`. |
 | GET | `/internal/incidents?status=` | Olaylar, en yeni önce. |
-| POST | `/internal/incidents` | Olay oluşturur (201). Numara Postgres sequence `incident_number_seq`'ten gelir. `incident.created` yayınlar. |
-| POST | `/internal/incidents/{id}/alerts` | Alarm bağlar (200). `incident.updated` yayınlar. |
+| POST | `/internal/incidents` | Olay oluşturur (201). Aynı idempotency anahtarıyla tekrar çağrılırsa mevcut olayı 200 ile döner, yayın yapmaz. Numara Postgres sequence `incident_number_seq`'ten gelir. `incident.created` yayınlanır. |
+| POST | `/internal/incidents/{id}/alerts` | Alarm bağlar (200). Yalnızca yeni alarm varsa `incident.updated` yayınlanır; zaten bağlı alarmlar no-op. |
 | POST | `/internal/incidents/{id}/analysis` | Analiz kaydeder (201), olayı `analyzing` yapar. `analysis.ready` yayınlar. |
 | GET | `/bff/incidents?status=` | Web UI listesi, en yeni önce, her biri `latestAnalysis` (yoksa `null`) ile. |
 | GET | `/bff/incidents/{id}` | Olay detayı, `alerts[]` ile. 404 bilinmeyen id. |
@@ -79,16 +79,33 @@ Olay yayınları `incidents.events` akışına `XADD ... MAXLEN ~ 10000 * data <
 `kentops.incident-event.v1`, payload `contracts/schemas/incident-event.v1.json`. `analysis` bloğu yalnızca
 `analysis.ready` olaylarında bulunur (null alanlar yazılmaz).
 
+### Outbox (transactional outbox)
+
+Domain değişikliği ile `outbox_messages` satırı aynı `SaveChanges` içinde yazılır; Redis'e doğrudan yazılmaz. Satırın
+`id`'si envelope id'sidir, stream mesajı aynı id'yi taşır. `OutboxPublisher` (arka plan işçisi) her 500 ms'de satırları
+`seq` sırasıyla okur, XADD eder ve `published_at` yazar. XADD hatasında `attempts` artar, parti durdurulur (sonraki
+satırlar öne geçmez) ve bir sonraki turda yeniden denenir. Postgres'te parti `FOR UPDATE SKIP LOCKED` ile alınır, iki
+replika aynı satırı paylaşmaz. Teslimat at-least-once'tır; tüketiciler `id` ile tekilleştirebilir.
+Metrik: `kentops_bff_outbox_pending` (yayınlanmamış satır sayısı, `/metrics`).
+
+### Idempotency
+
+- `POST /internal/incidents`: `dedupe_key` (benzersiz indeks). Anahtar, `X-Idempotency-Key` başlığı varsa `key:<değer>`;
+  yoksa `auto:` + SHA-256(`v1|alerts=<sıralı alert id'leri>|rule=<correlation.rule>|bucket=<unixSaniye / max(windowSec,1)>`).
+  Aynı anahtar: 200 ve mevcut olay, ikinci kayıt ve ikinci olay yok. Eş zamanlı çakışmalar süreç içinde kilitle, replikalar
+  arasında unique index ile çözülür (23505 yakalanıp kazanan satır döner).
+- `POST /internal/incidents/{id}/alerts`: zaten bağlı alarmlar yok sayılır; yeni alarm yoksa hiçbir şey yazılmaz ve olay
+  yayınlanmaz.
+
 ## Veritabanı
 
-Tablolar: `alerts`, `incidents`, `incident_alerts`, `analyses`, `audit_log` (snake_case). Migration: `InitialCreate`
-(`src/Kentops.Bff.Infrastructure/Migrations`). Yeni migration eklemek için:
+Tablolar: `alerts`, `incidents`, `incident_alerts`, `analyses`, `audit_log`, `outbox_messages` (snake_case).
+Migration'lar: `InitialCreate`, `Outbox`, `IncidentDedupe` (`src/Kentops.Bff.Infrastructure/Migrations`). Yeni migration eklemek için:
 
 ```powershell
-dotnet ef migrations add <Ad> --project src/Kentops.Bff.Infrastructure --startup-project src/Kentops.Bff
+dotnet tool restore                      # .config/dotnet-tools.json: dotnet-ef 10.0.15 (yerel araç)
+dotnet tool run dotnet-ef migrations add <Ad> --project src/Kentops.Bff.Infrastructure --startup-project src/Kentops.Bff
 ```
-
-(`dotnet-ef` aracını repo dışına, örneğin `dotnet tool install --tool-path <dizin> dotnet-ef --version 10.0.16` ile kurun.)
 
 ### Migration uygulama (sapma: efbundle yerine `--migrate`)
 
@@ -110,9 +127,10 @@ init betiği `vector` eklentisini zaten kurar.
 
 ## Bilinen sınırlamalar (v0)
 
-- Yayın kalıcılığı: alarm veya olay kaydı commit edildikten sonra Redis'e yazılır. Yayın hatasında kayıt kalır ve
-  Alertmanager yeniden denediğinde dedupe nedeniyle olay tekrar yayınlanmaz. Outbox tablosu Phase 4 için bir açık
-  sorudur.
+- Outbox sıralaması tek replikada kesindir; iki replikada parti sınırlarında sıra garanti edilmez.
+- Idempotency anahtarı otomatik üretildiğinde başlık, ekip ve servis anahtara dahil değildir: aynı alarm kümesi ve kuralla
+  aynı pencerede gelen farklı içerikli istekler tek olay olarak döner.
+- Test ortamında (EF InMemory) unique indeks zorlanmaz; eş zamanlı yarışta 23505 yolu yalnızca Postgres'te çalışır.
 - Tüketici yalnızca `>` ile yeni mesajları okur; yeniden bağlanmada kendi bekleyen (PEL) mesajlarını `0` ile
   yeniden işler. Düşen bir tüketicinin (farklı makine adı) bekleyen mesajları XAUTOCLAIM ile devralınmaz.
 - Alertmanager webhook'u başlık gönderemez; koruma yalnızca NetworkPolicy ile sağlanır.
