@@ -1,2 +1,37 @@
 loggen/out/
 __pycache__/
+
+# Claude Code yerel ayarları
+.claude/
+
+# Node / Vite
+node_modules/
+dist/
+
+# Ortam değişkenleri ve sırlar (yalnızca *.example commit edilir)
+.env
+.env.*
+!.env.example
+*.local
+
+# .NET
+bin/
+obj/
+.vs/
+
+# Python
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Kubernetes erişim bilgileri
+*.kubeconfig
+kubeconfig*
+
+# Loglar ve işletim sistemi dosyaları
+*.log
+.DS_Store
+Thumbs.db
+
+# Şablon dosyaları her zaman takip edilir
+!*.example
