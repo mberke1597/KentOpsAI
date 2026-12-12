@@ -40,7 +40,7 @@ def test_logs_are_filtered_first_and_metric_summary_is_sent_not_raw_samples() ->
     h.processor.handle(envelope(alert_payload(service="odeme-api")))
 
     first_loki = h.loki_requests[0].url.params["query"]
-    assert first_loki == '{service_name="odeme-api"} | detected_level=~"error|warn|warning"'
+    assert first_loki == '{service_name="odeme-api"} | detected_level=~"(?i)error|warn.*"'
     assert h.loki_requests[0].url.params["limit"] == "20"
     assert h.loki_requests[0].url.params["direction"] == "backward"
     assert len(h.loki_requests) == 1  # filtered result was non-empty: no fallback query
