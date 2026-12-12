@@ -106,7 +106,7 @@ public sealed class ServiceMetricsReader(IPrometheusClient prometheus)
             Available: true,
             ErrorPercentNow: Values(errorNow.Result!),
             LatencyP95MsNow: Values(latencyNow.Result!),
-            LastSeenUnix: Values(lastSeen.Result!, s => s.Timestamp.ToUnixTimeSeconds()),
+            LastSeenUnix: Values(lastSeen.Result!, s => (long)Math.Round(s.Value)),
             InstancesUp: Values(instancesUp.Result!, s => (int)Math.Round(s.Value)),
             InstancesTotal: Values(instancesTotal.Result!, s => (int)Math.Round(s.Value)),
             Failed1h: Values(failed.Result!),
