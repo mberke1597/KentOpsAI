@@ -27,7 +27,7 @@ spec:
             - /bin/sh
             - -c
             - |
-              LOKI_URL="http://loki.observability.svc:3100/loki/api/v1/query"
+              LOKI_URL="http://loki.observability.svc:3100/loki/api/v1/query_range"
               PROM_URL="http://prometheus.observability.svc:9090/api/v1/query"
               sleep 20
               i=0
