@@ -1,0 +1,24 @@
+# Only loggen may read /version (port 8080). Same namespace (demo-city): no namespaceSelector.
+# No egress policy: the pod calls nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: istanbulkart-qr-service-ingress
+  labels:
+    app.kubernetes.io/name: istanbulkart-qr-service
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: istanbulkart
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: istanbulkart-qr-service
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loggen
+      ports:
+        - protocol: TCP
+          port: 8080

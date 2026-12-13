@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: demo-city
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+# Release anchor of the SIMULATED istanbulkart-qr-service (loggen scenario D). The image is the loggen build re-tagged locally
+# (infra/scripts/steps/60-loggen.ps1); 1.8.6 and 1.9.0 are the same build. The pod only reports which version Git says is deployed.
+# A fix PR may change only newTag (contracts/gitea-pr.md).
+images:
+  - name: kentops/istanbulkart-qr-service
+    newTag: 1.8.6
+replacements:
+  # APP_VERSION (service.version in the /version answer) follows the image tag.
+  - source:
+      kind: Deployment
+      name: istanbulkart-qr-service
+      fieldPath: spec.template.spec.containers.[name=istanbulkart-qr-service].image
+      options:
+        delimiter: ":"
+        index: 1
+    targets:
+      - select:
+          kind: Deployment
+          name: istanbulkart-qr-service
+        fieldPaths:
+          - spec.template.spec.containers.[name=istanbulkart-qr-service].env.[name=APP_VERSION].value

@@ -18,6 +18,12 @@ if (-not $SkipBuild) {
     if ($r.ExitCode -ne 0) { throw "docker build failed (exit $($r.ExitCode))" }
 }
 
+Write-Step "loggen: tagging the release anchor image (kentops/istanbulkart-qr-service 1.8.6 and 1.9.0 = same build)"
+foreach ($t in @('1.8.6', '1.9.0')) {
+    $r = Invoke-NativeCapture -Exe 'docker' -Arguments @('tag', 'kentops/loggen:dev', "kentops/istanbulkart-qr-service:$t")
+    if ($r.ExitCode -ne 0) { throw "docker tag kentops/istanbulkart-qr-service:$t failed (exit $($r.ExitCode)); build kentops/loggen:dev first (run without -SkipBuild)" }
+}
+
 Write-Step "loggen: applying infra/platform/loggen (namespace demo-city)"
 Invoke-Kustomize "$script:RepoRoot\infra\platform\loggen"
 Wait-Rollout -Namespace demo-city -Kind deployment -Name loggen -TimeoutSec $TimeoutSec

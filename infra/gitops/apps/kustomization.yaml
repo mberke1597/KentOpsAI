@@ -4,3 +4,4 @@ namespace: gitops
 resources:
   - project.yaml
   - odeme-api.yaml
+  - istanbulkart-qr-service.yaml

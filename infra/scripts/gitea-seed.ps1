@@ -12,7 +12,7 @@
 #   kubectl --context docker-desktop -n gitops get secret gitea-admin -o jsonpath='{.data.password}' | % { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
 param(
     [switch]$SkipApps,        # do not create the ibb/<app> visibility repos
-    [switch]$Reseed           # push the current infra/city-manifests/ over an existing repo (default: seed only when empty)
+    [switch]$Reseed           # add files missing from the existing repo (never overwrites; default: seed only when empty)
 )
 . "$PSScriptRoot\steps\00-common.ps1"
 . "$PSScriptRoot\gitops-lib.ps1"
@@ -118,7 +118,15 @@ try {
         Send-RepoFiles -Repo "$org/$repo" -Root $manifestRoot -Files $manifestFiles -Message 'chore: infra/city-manifests ilk icerik (seed)'
     }
     elseif ($Reseed) {
-        Write-Warning 'Reseed on an existing repo is not supported over the API without overwriting history; delete the repo in Gitea and run again.'
+        # Adds only the files that are missing on main (never overwrites, never rewrites history). New city-manifests directories reach existing installs this way.
+        $tree = Invoke-GiteaApi -BaseUrl $base -Method GET -Path "/repos/$org/$repo/git/trees/main?recursive=true&per_page=1000" -User $adminUser -Password $adminPass
+        $have = @{}
+        foreach ($e in @($tree.Data.tree)) { if ($e.type -eq 'blob') { $have[[string]$e.path] = $true } }
+        $missing = @($manifestFiles | Where-Object { -not $have.ContainsKey(($_ -replace '\\', '/')) })
+        if ($missing.Count -gt 0) {
+            Send-RepoFiles -Repo "$org/$repo" -Root $manifestRoot -Files $missing -Message 'chore: eksik city-manifests dosyalari (reseed)'
+        }
+        else { Write-Info "reseed: nothing missing in $org/$repo" }
     }
     else { Write-Info "repo $org/$repo already has content, not seeding again (GitOps owns it now)" }
 
