@@ -1,9 +1,32 @@
-# Readable source of the demo-city (odeme-api) Prometheus alerting rules.
+# Readable source of the demo-city (odeme-api and istanbulkart-qr-service) Prometheus alerting rules.
 # This exact group is mirrored under serverFiles."alerting_rules.yml".groups in values/prometheus.yaml
 # (keep both identical; see infra/observability/README.md).
 groups:
   - name: demo-city
     rules:
+      - alert: ServiceHighErrorRate
+        expr: 'sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",http_response_status_code=~"5.."}[2m])) / sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true"}[2m])) > 0.05'
+        for: 1m
+        labels:
+          severity: critical
+          team: '{{ $labels.kentops_team }}'
+          service: '{{ $labels.service_name }}'
+          service_type: '{{ $labels.kentops_service_type }}'
+        annotations:
+          summary: "{{ $labels.service_name }} 5xx hata oranı %5 üzerinde"
+          description: "Son 2 dakikada isteklerin {{ $value | humanizePercentage }} kadarı 5xx."
+      - alert: ServiceLatencyHigh
+        expr: 'histogram_quantile(0.95, sum by (service_name, kentops_team, kentops_service_type, le) (rate(http_server_request_duration_seconds_bucket{kentops_synthetic="true"}[2m]))) > 2.5'
+        for: 1m
+        labels:
+          severity: warning
+          team: '{{ $labels.kentops_team }}'
+          service: '{{ $labels.service_name }}'
+          service_type: '{{ $labels.kentops_service_type }}'
+        annotations:
+          summary: "{{ $labels.service_name }} p95 gecikmesi 2,5 saniyenin üzerinde"
+          description: "p95 gecikme {{ $value | humanizeDuration }}."
+
       - alert: OdemeDbPoolSaturation
         expr: 'max(db_client_connection_count{service_name="odeme-api",db_client_connection_state="used"}) / max(db_client_connection_max{service_name="odeme-api"}) > 0.9'
         for: 15s
@@ -42,25 +65,17 @@ groups:
           summary: "odeme-api p95 gecikmesi 1 saniyenin üzerinde"
           description: "odeme-api isteklerinin p95 gecikmesi son 1 dakikada {{ $value | humanizeDuration }} seviyesinde."
           runbook_id: RB-ODEME-003
-      - alert: ServiceHighErrorRate
-        expr: 'sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",http_response_status_code=~"5.."}[2m])) / sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true"}[2m])) > 0.05'
-        for: 1m
+
+      - alert: IstanbulkartQrTokenStoreErrors
+        expr: 'sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service"}[1m])) > 0.2'
+        for: 30s
+        keep_firing_for: 30s
         labels:
           severity: critical
-          team: '{{ $labels.kentops_team }}'
-          service: '{{ $labels.service_name }}'
-          service_type: '{{ $labels.kentops_service_type }}'
+          team: istanbulkart
+          service: istanbulkart-qr-service
+          service_type: api
         annotations:
-          summary: "{{ $labels.service_name }} 5xx hata oranı %5 üzerinde"
-          description: "Son 2 dakikada isteklerin {{ $value | humanizePercentage }} kadarı 5xx."
-      - alert: ServiceLatencyHigh
-        expr: 'histogram_quantile(0.95, sum by (service_name, kentops_team, kentops_service_type, le) (rate(http_server_request_duration_seconds_bucket{kentops_synthetic="true"}[2m]))) > 2.5'
-        for: 1m
-        labels:
-          severity: warning
-          team: '{{ $labels.kentops_team }}'
-          service: '{{ $labels.service_name }}'
-          service_type: '{{ $labels.kentops_service_type }}'
-        annotations:
-          summary: "{{ $labels.service_name }} p95 gecikmesi 2,5 saniyenin üzerinde"
-          description: "p95 gecikme {{ $value | humanizeDuration }}."
+          summary: "İstanbulkart QR üretimi başarısız: qr-service 5xx oranı %20 üzerinde"
+          description: 'istanbulkart-qr-service isteklerinin {{ $value | humanizePercentage }} kadarı son 1 dakikada 5xx ile yanıtlandı. 5xx üreten sürüm(ler): {{ with query `sum by (service_version) (rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) > 0` }}{{ range . }}{{ .Labels.service_version }} {{ end }}{{ end }}'
+          runbook_id: RB-IK-QR-001
