@@ -26,6 +26,8 @@ foreach ($t in @('1.8.6', '1.9.0')) {
 
 Write-Step "loggen: applying infra/platform/loggen (namespace demo-city)"
 Invoke-Kustomize "$script:RepoRoot\infra\platform\loggen"
+# The image is tagged :dev and the ConfigMap feeds env vars, so neither change reaches running pods by itself: restart to pick both up.
+Invoke-Kubectl @('rollout', 'restart', 'deployment/loggen', '-n', 'demo-city') | Out-Null
 Wait-Rollout -Namespace demo-city -Kind deployment -Name loggen -TimeoutSec $TimeoutSec
 
 Write-Info "Control API (cluster-internal): kubectl --context docker-desktop -n demo-city port-forward svc/loggen-control 18081:8081"

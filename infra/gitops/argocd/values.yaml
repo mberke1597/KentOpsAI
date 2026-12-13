@@ -68,7 +68,7 @@ notifications:
           value: $webhook-secret
   subscriptions:
     - recipients:
-        - webhook:kentops-bff
+        - kentops-bff   # webhook servis adı (service.webhook.kentops-bff); "webhook:" öneki Argo CD tarafından desteklenmez
       triggers:
         - on-deployed
         - on-sync-succeeded

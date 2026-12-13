@@ -12,4 +12,4 @@ data:
   # Saatlik profilin zirvesindeki istek/sn (her üreteç için). Gün içi yük gerçek İBB trafik indeksi şeklindedir.
   LOGGEN_PEAK_RPS: "0.5"
   # Yalnızca istanbulkart container'ı kullanır (D senaryosunda 1 dk penceresinde yeterli QR isteği için).
-  LOGGEN_IK_PEAK_RPS: "1.0"
+  LOGGEN_IK_PEAK_RPS: "4.0"

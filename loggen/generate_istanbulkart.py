@@ -80,6 +80,8 @@ SCENARIOS = (
      "params": {"duration_min": 30, "fill_min": 15}},
     {"id": "B", "title": "senaryo B", "params": {"duration_min": 25}},
 )
+GITOPS_FILL_MIN = 0.25                             # GitOps modu: Redis ~15 sn'de dolar (canlı demoda alarm hızlı gelir)
+GITOPS_PROFILE_FLOOR = 0.5                         # GitOps modu: yük profili bu değerin altına inmez (demo saatten bağımsız alarm üretir)
 RELEASE_SERVICE = "istanbulkart-qr-service"     # GitOps sürüm izleme: loggen'in dinlediği servis adı (LOGGEN_RELEASE_URL)
 ACTIONS = {"D": ("redis-purge", "rollback", "reset")}
 
@@ -92,6 +94,7 @@ class Sim:
         d = datetime.strptime(a.date, "%Y-%m-%d").replace(tzinfo=TZ)
         self.day = d
         self.profile = build_profile(a.profile, d.weekday())
+        self.base_profile = self.profile
         t = lambda hm: d + timedelta(hours=int(hm[:2]), minutes=int(hm[3:]))
         self.qr_deploy, self.qr_rb, self.qr_purge = t(a.qr_deploy_at), t(a.qr_rollback_at), t(a.qr_purge_at)
         self.gw_start, self.gw_end = t(a.gw_start), t(a.gw_end)
@@ -138,11 +141,12 @@ class Sim:
 
     def _gitops_params(self):
         """GitOps modu: hızlı, tek seferlik zamanlama (gerçek kümedeki rollout süresine yakın)."""
-        self.min_cap, self.warm_s = 3, 0
+        self.min_cap, self.warm_s = 1, 0
         self.pod_off = (5, 10, 15)
         self.pod_start_off = (2, 7, 12)
         self.rollout_done = timedelta(seconds=20)
         self.pipeline_lead = timedelta(seconds=30)
+        self.profile = [max(x, GITOPS_PROFILE_FLOOR) for x in self.base_profile]
 
     # ------------------------------------------------------------------ yardımcılar
     def qr_scenario(self):
@@ -351,13 +355,13 @@ class Sim:
         self._gitops_params()
         self.gitops, self.rb_done = True, False
         far = self.day + timedelta(days=2)               # sentinel: zamanlayıcı yok
-        self.a.fill_min = 0.75
+        self.a.fill_min = GITOPS_FILL_MIN
         self.qr_deploy, self.qr_rb, self.qr_purge = cursor, far, far
         self.qr_leaked, self.redis_full, self.purged, self.oom_rejects = 0, False, False, 0
         self.setup_redis_model()
         self.emit_qr_deploy_start()
         self.rollback_pending = False
-        return {"start": cursor, "end": far, "params": {"duration_min": 0, "fill_min": 0.75}, "mode": "gitops"}
+        return {"start": cursor, "end": far, "params": {"duration_min": 0, "fill_min": GITOPS_FILL_MIN}, "mode": "gitops"}
 
     def _gitops_rollback(self, cursor, forced=False):
         self.qr_rb, self.rb_done = cursor, True           # purge PLANLANMAZ; Redis dolu kalır
@@ -374,6 +378,7 @@ class Sim:
         self.qr_leaked, self.redis_full, self.purged, self.oom_rejects = 0, False, False, 0
         self.gitops, self.rb_done, self.release_seen, self.rollback_pending = False, False, None, False
         self._timer_params()
+        self.profile = self.base_profile
         self.setup_redis_model()
         return {"end": cursor, "mode": "reset"}
 
