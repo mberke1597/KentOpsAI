@@ -197,6 +197,9 @@ spec:
     - from:
         - podSelector:
             matchLabels:
+              app.kubernetes.io/name: loki
+        - podSelector:
+            matchLabels:
               app.kubernetes.io/name: prometheus
               app.kubernetes.io/component: server
         - podSelector:
@@ -284,6 +287,14 @@ spec:
       app.kubernetes.io/name: loki
   policyTypes: [Egress]
   egress:
+    # Loki ruler sends log-based alerts.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alertmanager
+      ports:
+        - protocol: TCP
+          port: 9093
     - to:
         - podSelector:
             matchLabels:

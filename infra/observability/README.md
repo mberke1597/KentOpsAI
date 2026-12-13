@@ -16,6 +16,8 @@ unless debugging. Versions are pinned in `infra/helm-versions.yaml`.
   file-based include). After editing the rules file, copy the `groups:` block into the values file, then check with
   `helm template` (below).
 - `rules/demo-city.rules.yaml`: odeme-api alerts (group `demo-city`), mirrored as a second group in `values/prometheus.yaml` the same way.
+- The same group also holds the generic `loggen` alerts `ServiceHighErrorRate` and `ServiceLatencyHigh` (all `kentops_synthetic` services).
+- Log-based alert `TrafficIndexStale` (stale data while the API still returns 200) is a Loki ruler rule in `values/loki.yaml`.
 - `dashboards/kentops-infra.json` ("KentOps - Altyapi", uid `kentops-infra`) and `dashboards/kustomization.yaml`, which turns it into
   a ConfigMap labelled `grafana_dashboard=1`. The kustomization sits next to the JSON because kustomize refuses files outside its root.
 - `extras/`: dashboards, `gpu-exporter/` (Deployment + Service), `networkpolicy.yaml`.
