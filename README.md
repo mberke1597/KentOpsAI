@@ -4,7 +4,7 @@
 
 "Şehrin Geleceğini Kodla: Yapay Zekâ Hackathonu" için geliştirildi (Kategori 8: AIOps ve Ağ Güvenliği).
 
-KentOps, İBB benzeri dijital hizmetlerin (İSPARK, İstanbulkart, Metro İstanbul, Trafik, Ödeme, Çevre) loglarını ve metriklerini izler. Bir sorun çıktığında yüzlerce alarmı tek bir olayda birleştirir, kök nedeni Türkçe açıklar ve düzeltmeyi **bir insanın onaylayacağı bir pull request** olarak önerir. Yapay zekâ tamamen **yerelde** çalışır: hiçbir log veya veri belediye dışına çıkmaz.
+KentOps, İBB benzeri dijital hizmetlerin (İSPARK, İstanbulkart, Metro İstanbul, Trafik, Çevre) loglarını ve metriklerini izler. Bir sorun çıktığında yüzlerce alarmı tek bir olayda birleştirir, kök nedeni Türkçe açıklar ve düzeltmeyi **bir insanın onaylayacağı bir pull request** olarak önerir. Yapay zekâ tamamen **yerelde** çalışır: hiçbir log veya veri belediye dışına çıkmaz.
 
 ---
 
@@ -95,7 +95,6 @@ Demo bilgisayarında (RTX 4070) kurulum için: **[`docs/DEMO-KURULUM.md`](docs/D
 | http://grafana.localhost | Grafana (kullanıcı `admin`) |
 | http://gitea.localhost | Gitea (yapay zekâ düzeltme PR'ları) |
 | http://argocd.localhost | Argo CD |
-| http://odeme.localhost | Demo ödeme uygulaması |
 
 Parolalar kurulumda kümede üretilir, Git'te yoktur. Örnek: `kubectl --context docker-desktop -n observability get secret grafana-admin -o jsonpath="{.data.admin-password}"` çıktısını base64'ten çözün.
 
@@ -120,7 +119,7 @@ npm run dev    # örnek verilerle (MSW) çalışır
 | Kişi | Alan |
 |---|---|
 | Berke | Backend (.NET), Kubernetes/altyapı, web paneli |
-| Menesay | Uygulamalar, sentetik loglar (`loggen/`), OpenTelemetry |
+| Menesay | Uygulamalar, gerçek loglar (`loggen/`), OpenTelemetry |
 | Mirac | Python ajanları |
 
 Ekip içi iş dağılımı ve teslim kriterleri: [`docs/handoff.md`](docs/handoff.md).
