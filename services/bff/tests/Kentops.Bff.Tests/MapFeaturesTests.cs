@@ -59,4 +59,39 @@ public sealed class MapFeaturesTests : IDisposable
         Assert.True(affected.Count < parks.Count);
         Assert.All(affected, f => Assert.Single(f.GetProperty("properties").GetProperty("incidentIds").EnumerateArray()));
     }
+    [Fact]
+    public async Task QrServiceIncident_TurnsEveryMetroStationRed_AndResolvingClearsItAtOnce()
+    {
+        var created = await _client.PostAsync("/internal/incidents", HttpHelpers.Body(new
+        {
+            title = "İstanbulkart QR servisi hazır değil",
+            team = "istanbulkart",
+            severity = "critical",
+            services = new[] { "istanbulkart-qr-service" },
+            alertIds = Array.Empty<Guid>(),
+            correlation = new { rule = "rule-map-qr", windowSec = 0 },
+        }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.JsonAsync()).GetProperty("id").GetString();
+
+        var stations = await Stations();
+        Assert.NotEmpty(stations);
+        Assert.All(stations, f =>
+        {
+            Assert.Equal("bad", f.GetProperty("properties").GetProperty("status").GetString());
+            Assert.Equal("istanbulkart-qr-service", f.GetProperty("properties").GetProperty("serviceId").GetString());
+            Assert.Single(f.GetProperty("properties").GetProperty("incidentIds").EnumerateArray());
+        });
+
+        var patched = await _client.PatchAsync($"/internal/incidents/{id}", HttpHelpers.Body(new { status = "resolved" }));
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.All(await Stations(), f => Assert.Equal("ok", f.GetProperty("properties").GetProperty("status").GetString()));
+    }
+
+    private async Task<List<System.Text.Json.JsonElement>> Stations()
+    {
+        var body = await (await _client.GetAsync("/bff/map/features")).JsonAsync();
+        return body.GetProperty("features").EnumerateArray()
+            .Where(f => f.GetProperty("properties").GetProperty("kind").GetString() == "station").ToList();
+    }
 }

@@ -26,8 +26,9 @@ public sealed class MapOptions
     public string GeoPath { get; set; } = "/app/geo";
 }
 
-/// <summary>A location of the city map before status is joined.</summary>
-public sealed record GeoPoint(string Kind, string ServiceId, double Share, string Key, string Name, double Lng, double Lat, string Detail);
+/// <summary>A location of the city map before status is joined. <paramref name="AlsoServiceId"/>: a second service the location
+/// depends on, judged only by its open incidents (metro stations: the turnstiles validate İstanbulkart QR codes).</summary>
+public sealed record GeoPoint(string Kind, string ServiceId, double Share, string Key, string Name, double Lng, double Lat, string Detail, string? AlsoServiceId = null);
 
 /// <summary>
 /// Real coordinates (İBB open data, see web/src/data/geo/README.md): İSPARK car parks, Metro İstanbul stations and signalised
@@ -46,12 +47,15 @@ public sealed class GeoCatalog(IOptions<MapOptions> options)
         // is marked (a payment incident hits some car parks' terminals, not all).
         Read(result, dir, "ispark-parks.json", "park", "ispark-payment-service", 0.45,
             p => $"{Str(p, "district")}, {Str(p, "capacity")} araçlık {Str(p, "type").ToLowerInvariant()}");
-        Read(result, dir, "metro-stations.json", "station", "metro-timetable-service", 1, p => $"{Str(p, "line")} hattı istasyonu");
+        Read(result, dir, "metro-stations.json", "station", "metro-timetable-service", 1, p => $"{Str(p, "line")} hattı istasyonu", TurnstileService);
         Read(result, dir, "traffic-junctions.json", "junction", "tkm-probe-ingest", 0.25, _ => "Sinyalize kavşak");
         return result;
     }
 
-    private static void Read(List<GeoPoint> into, string dir, string file, string kind, string serviceId, double share, Func<JsonElement, string> detail)
+    /// <summary>The QR service behind the metro turnstiles.</summary>
+    public const string TurnstileService = "istanbulkart-qr-service";
+
+    private static void Read(List<GeoPoint> into, string dir, string file, string kind, string serviceId, double share, Func<JsonElement, string> detail, string? alsoServiceId = null)
     {
         var path = Path.Combine(dir, file);
         if (!File.Exists(path))
@@ -65,7 +69,7 @@ public sealed class GeoCatalog(IOptions<MapOptions> options)
             var p = feature.GetProperty("properties");
             var c = feature.GetProperty("geometry").GetProperty("coordinates");
             var id = Str(p, "id");
-            into.Add(new GeoPoint(kind, serviceId, share, id, Str(p, "name"), c[0].GetDouble(), c[1].GetDouble(), detail(p)));
+            into.Add(new GeoPoint(kind, serviceId, share, id, Str(p, "name"), c[0].GetDouble(), c[1].GetDouble(), detail(p), alsoServiceId));
         }
     }
 
@@ -96,15 +100,33 @@ public sealed class MapFeaturesService(
             var incidentIds = affected
                 ? openIncidents.Where(i => OpsCatalog.Touches(i, point.ServiceId)).Select(i => i.Id).ToList()
                 : [];
+            var serviceId = point.ServiceId;
+            var detail = point.Detail;
+            if (point.AlsoServiceId is { } also)
+            {
+                // Incidents only (no 5-minute error window): the location turns red when the incident opens and green when it resolves.
+                var alsoOpen = openIncidents.Where(i => OpsCatalog.Touches(i, also)).ToList();
+                var alsoStatus = ServiceHealth.Fold(alsoOpen.Select(i => i.Severity), null, null, null);
+                if (Rank(alsoStatus) > Rank(own))
+                {
+                    own = alsoStatus;
+                    serviceId = also;
+                    incidentIds = alsoOpen.Select(i => i.Id).ToList();
+                    detail = $"{point.Detail} · turnikelerde QR doğrulaması çalışmıyor";
+                }
+            }
+
             return new MapFeatureDto(
                 "Feature",
                 $"{point.Kind}-{point.Key}",
                 new MapGeometryDto("Point", [point.Lng, point.Lat]),
-                new MapPropertiesDto(point.ServiceId, point.Kind, point.Name, own, incidentIds, point.Detail));
+                new MapPropertiesDto(serviceId, point.Kind, point.Name, own, incidentIds, detail));
         }).ToList();
 
         return new MapFeatureCollectionDto("FeatureCollection", features);
     }
+
+    private static int Rank(string status) => status == ServiceHealth.Bad ? 2 : status == ServiceHealth.Warn ? 1 : 0;
 
     /// <summary>Stable 0..99 bucket of a location id: the same locations stay affected between calls.</summary>
     private static int Bucket(string key) => int.TryParse(key, out var n) ? Math.Abs(n * 37) % 100 : key.Sum(ch => ch) % 100;

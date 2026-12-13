@@ -12,7 +12,8 @@
 #   kubectl --context docker-desktop -n gitops get secret gitea-admin -o jsonpath='{.data.password}' | % { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
 param(
     [switch]$SkipApps,        # do not create the ibb/<app> visibility repos
-    [switch]$Reseed           # add files missing from the existing repo (never overwrites; default: seed only when empty)
+    [switch]$Reseed,          # add files missing from the existing repo (never overwrites; default: seed only when empty)
+    [switch]$Update           # with -Reseed: also overwrite files that differ from infra/city-manifests, except */kustomization.yaml (GitOps owns the image tags)
 )
 . "$PSScriptRoot\steps\00-common.ps1"
 . "$PSScriptRoot\gitops-lib.ps1"
@@ -127,6 +128,28 @@ try {
             Send-RepoFiles -Repo "$org/$repo" -Root $manifestRoot -Files $missing -Message 'chore: eksik city-manifests dosyalari (reseed)'
         }
         else { Write-Info "reseed: nothing missing in $org/$repo" }
+        if ($Update) {
+            $sha1 = [System.Security.Cryptography.SHA1]::Create()
+            $ops = @()
+            foreach ($e in @($tree.Data.tree)) {
+                if ($e.type -ne 'blob' -or ([string]$e.path) -like '*kustomization.yaml') { continue }
+                $full = Join-Path $manifestRoot (([string]$e.path) -replace '/', '\')
+                if (-not (Test-Path -LiteralPath $full)) { continue }
+                $bytes = [System.IO.File]::ReadAllBytes($full)
+                $header = [System.Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0")
+                $local = -join ($sha1.ComputeHash([byte[]]($header + $bytes)) | ForEach-Object { $_.ToString('x2') })
+                if ($local -ne [string]$e.sha) {
+                    $ops += [pscustomobject]@{ operation = 'update'; path = [string]$e.path; sha = [string]$e.sha; content = [Convert]::ToBase64String($bytes) }
+                }
+            }
+            if ($ops.Count -gt 0) {
+                $body = [ordered]@{ branch = 'main'; message = 'chore: city-manifests guncellendi (reseed -Update)'; files = $ops }
+                $u = Invoke-GiteaApi -BaseUrl $base -Method POST -Path "/repos/$org/$repo/contents" -Body $body -User $adminUser -Password $adminPass
+                if ($u.Status -ge 300) { throw "reseed -Update failed: HTTP $($u.Status)" }
+                Write-Info "reseed -Update: $($ops.Count) file(s) updated: $((@($ops) | ForEach-Object { $_.path }) -join ', ')"
+            }
+            else { Write-Info 'reseed -Update: nothing differs' }
+        }
     }
     else { Write-Info "repo $org/$repo already has content, not seeding again (GitOps owns it now)" }
 

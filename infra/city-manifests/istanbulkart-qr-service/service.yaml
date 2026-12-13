@@ -8,6 +8,8 @@ metadata:
     kentops.io/team: istanbulkart
 spec:
   type: ClusterIP
+  # 1.9.x pods are never Ready: loggen must still read /version from them.
+  publishNotReadyAddresses: true
   selector:
     app.kubernetes.io/name: istanbulkart-qr-service
   ports:

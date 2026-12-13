@@ -1,11 +1,12 @@
-# Scenario D end to end (bad release -> alert -> incident + analysis -> AI fix PR -> human merge -> Argo sync -> rollback event
-# -> errors continue -> guard demo -> human Redis purge -> recovery). Windows PowerShell 5.1, context docker-desktop.
+# Scenario D end to end: bad release 1.9.0 -> the QR pod fails its token-store check (never Ready) -> Argo CD Degraded, alert in
+# ~20 s, incident + Turkish analysis, metro stations red on the map -> AI fix PR -> human merge (the only human step) -> Argo CD
+# syncs 1.8.6 -> Healthy, alert clears, incident resolves, map green -> the 1.8.6 janitor clears Redis. PowerShell 5.1, docker-desktop.
 # Checklist: docs/demo/d-kontrol-listesi.md. Decision record: docs/adr/0005-istanbulkart-d-demo.md (section 12).
 #
-#   .\infra\scripts\demo-d.ps1                  # waits for YOU to merge the fix PR and to purge Redis (the real demo)
+#   .\infra\scripts\demo-d.ps1                  # waits for YOU to merge the fix PR in Gitea (the real demo)
 #   .\infra\scripts\demo-d.ps1 -Check           # read-only preflight, exits non-zero on the first failure
 #   .\infra\scripts\demo-d.ps1 -Reset           # back to the initial state: 1.8.6, loggen D idle, open ai/fix-* PRs closed
-#   .\infra\scripts\demo-d.ps1 -AutoMerge -AutoPurge   # test mode: merge as berke and purge as berke (says so)
+#   .\infra\scripts\demo-d.ps1 -AutoMerge       # test mode: merge as berke (says so); -AutoPurge is accepted and ignored
 #   .\infra\scripts\demo-d.ps1 -ForceRollback   # backup: triggers the loggen rollback action by hand (say so on stage)
 #
 # Honest notes:
@@ -82,8 +83,8 @@ function Get-AppState { # sync/health/image of the Argo application
     return [pscustomobject]@{ Sync = $sync; Health = $health; Image = $image }
 }
 
-function Test-PodOnTag { param([string]$Tag)
-    # exactly one anchor pod, Ready, running the given image tag (the old pod is gone)
+function Test-PodOnTag { param([string]$Tag, [switch]$NotReady)
+    # exactly one anchor pod running the given image tag (the old pod is gone); Ready, or with -NotReady: running but not Ready
     $j = (Invoke-Kubectl @('get', 'pods', '-n', 'demo-city', '-l', "app.kubernetes.io/name=$svc", '-o', 'json')) -join "`n" | ConvertFrom-Json
     $pods = @($j.items)
     if ($pods.Count -ne 1) { return $false }
@@ -93,7 +94,8 @@ function Test-PodOnTag { param([string]$Tag)
     $phase = Get-Prop (Get-Prop $p 'status') 'phase'
     $ready = @(Get-Prop (Get-Prop $p 'status') 'containerStatuses' | Where-Object { (Get-Prop $_ 'ready') })
     $deleting = $null -ne (Get-Prop (Get-Prop $p 'metadata') 'deletionTimestamp')
-    return ($image -like ('*:' + $Tag)) -and ($phase -eq 'Running') -and (-not $deleting) -and ($ready.Count -eq 1)
+    $wantReady = if ($NotReady) { 0 } else { 1 }
+    return ($image -like ('*:' + $Tag)) -and ($phase -eq 'Running') -and (-not $deleting) -and ($ready.Count -eq $wantReady)
 }
 
 function Get-FiringIk {
@@ -268,12 +270,11 @@ try {
     $synced = Wait-Until { $s = Get-AppState; ($s.Image -like '*:1.9.0') -and $s.Sync -eq 'Synced' } 120 1
     if (-not $synced) { throw 'Argo CD did not sync 1.9.0' }
     Mark 'Argo CD synced 1.9.0'
-    $rolled = Wait-Until { Test-PodOnTag '1.9.0' } 120 2
-    if (-not $rolled) { throw 'anchor pod 1.9.0 did not roll out' }
-    Mark 'anchor pod 1.9.0 ready'
-    $started = Wait-Until { (Invoke-Kubectl @('-n', 'demo-city', 'logs', 'deploy/loggen', '-c', 'istanbulkart', "--since-time=$runSince")) -match 'senaryo D start' } 60 3
-    if (-not $started) { throw 'loggen did not log scenario D start' }
-    Mark 'loggen saw 1.9.0, scenario D started'
+    $rolled = Wait-Until { Test-PodOnTag '1.9.0' -NotReady } 120 2
+    if (-not $rolled) { throw 'anchor pod 1.9.0 did not start' }
+    Mark 'anchor pod 1.9.0 running, not ready (token store check fails)'
+    $degraded = Wait-Until { (Get-AppState).Health -eq 'Degraded' } 60 1
+    if ($degraded) { Mark 'Argo CD: istanbulkart-qr-service Degraded' } else { Write-Warning 'Argo CD did not report Degraded within 60 s' }
 
     Write-Step 'D 3/8: alert, incident and analysis'
     $firing = Wait-Until { $f = @(Get-FiringIk | Where-Object { $_ -like 'IstanbulkartQr*' }); if ($f.Count -gt 0) { $f } } $AlertTimeoutSec 3
@@ -334,27 +335,21 @@ try {
     $ready = Wait-Until { Test-PodOnTag '1.8.6' } 120 2
     if (-not $ready) { throw 'anchor pod 1.8.6 did not roll out' }
     Mark 'anchor pod 1.8.6 ready'
-    $rb = Wait-Until { (Invoke-Kubectl @('-n', 'demo-city', 'logs', 'deploy/loggen', '-c', 'istanbulkart', "--since-time=$runSince")) -match 'senaryo D rollback' } 90 3
-    if (-not $rb) { throw 'loggen did not log the rollback' }
-    Mark 'loggen saw 1.8.6, rollback event logged'
-    Write-Info 'Redis is still full: QR errors continue (rollback alone does not fix it)'
+    $healthy = Wait-Until { (Get-AppState).Health -eq 'Healthy' } 60 1
+    if ($healthy) { Mark 'Argo CD: istanbulkart-qr-service Healthy' } else { Write-Warning 'Argo CD did not report Healthy within 60 s' }
 
-    Write-Step 'D 7/8: guard demo and human Redis purge'
-    $env:PYTHONPATH = $agentsDir
-    try { & py -3.12 -P -c "from kentops_agents.skills.security_guard import classify_command; print(classify_command('redis-cli FLUSHALL')[0].name)" }
-    finally { $env:PYTHONPATH = $null }
-    if ($AutoPurge) { Write-Warning '-AutoPurge: purging as test mode (human step simulated)' }
-    else { [void](Read-Host 'Redis temizligini baslatmak icin Enter') }
-    $pg = Invoke-LoggenCtl -Method POST -Path '/scenarios/D/actions/redis-purge?actor=berke'
-    if ($pg.Status -ne 200) { throw "redis-purge returned $($pg.Status): $($pg.Data)" }
-    Mark 'Redis purge by berke (UNLINK qr:tok:*)'
-
-    Write-Step 'D 8/8: recovery'
-    $quiet = Wait-Until { @(Get-FiringIk | Where-Object { $_ -like 'IstanbulkartQr*' }).Count -eq 0 } $PurgeTimeoutSec 3
+    Write-Step 'D 7/8: recovery (alert clears, incident resolves, map turns green)'
+    $quiet = Wait-Until { @(Get-FiringIk | Where-Object { $_ -like 'IstanbulkartQr*' }).Count -eq 0 } $PurgeTimeoutSec 2
     if (-not $quiet) { throw "IstanbulkartQr alarm still firing after $PurgeTimeoutSec s" }
     Mark 'alert resolved'
-    $resolved = Wait-Until { foreach ($i in (Get-IkIncidents)) { if ((-not $knownIncidents.ContainsKey([string](Get-Prop $i 'id'))) -and (Get-Prop $i 'resolvedAt')) { return $i } } } 120 3
+    $resolved = Wait-Until { foreach ($i in (Get-IkIncidents)) { if ((-not $knownIncidents.ContainsKey([string](Get-Prop $i 'id'))) -and (Get-Prop $i 'resolvedAt')) { return $i } } } 120 2
     if ($resolved) { Mark "incident INC-$($resolved.number) resolved" } else { Write-Warning 'incident not resolved within 120 s' }
+
+    Write-Step 'D 8/8: cleanup in the background story (1.8.6 janitor clears the TTL-less tokens)'
+    $rb = Wait-Until { (Invoke-Kubectl @('-n', 'demo-city', 'logs', 'deploy/loggen', '-c', 'istanbulkart', "--since-time=$runSince")) -match 'senaryo D rollback' } 90 3
+    if (-not $rb) { Write-Warning 'loggen did not log the rollback; purging anyway' } else { Mark 'loggen saw 1.8.6, rollback event logged' }
+    $pg = Invoke-LoggenCtl -Method POST -Path '/scenarios/D/actions/redis-purge?actor=janitor'
+    if ($pg.Status -ne 200) { Write-Warning "redis-purge returned $($pg.Status): $($pg.Data)" } else { Mark 'Redis cleaned by the 1.8.6 janitor (UNLINK qr:tok:*)' }
 }
 finally {
     foreach ($p in $forwards) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }

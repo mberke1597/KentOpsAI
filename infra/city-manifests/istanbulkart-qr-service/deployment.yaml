@@ -1,5 +1,7 @@
 # istanbulkart-qr-service: release anchor, not the real service; no telemetry.
 # It only answers /version with the version Git says is deployed (loggen scenario D reads it).
+# 1.9.x writes QR tokens without TTL, so its token-store check (/healthz) fails: the pod never gets Ready, the Deployment
+# misses its 10 s progress deadline and Argo CD shows Degraded at once. 1.8.x is healthy again (rollback = recovery).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,6 +12,7 @@ metadata:
     kentops.io/team: istanbulkart
 spec:
   replicas: 1
+  progressDeadlineSeconds: 10
   # Recreate: the old pod exits at once (SIGTERM handler below), so a sync does not wait for the grace period.
   strategy:
     type: Recreate
@@ -53,7 +56,10 @@ spec:
               class H(http.server.BaseHTTPRequestHandler):
                   def do_GET(self):
                       if self.path == '/healthz':
-                          code, body = 200, {'status': 'ok'}
+                          if V.startswith('1.9'):
+                              code, body = 503, {'status': 'fail', 'check': 'token-store', 'error': "OOM command not allowed when used memory > 'maxmemory'"}
+                          else:
+                              code, body = 200, {'status': 'ok'}
                       elif self.path == '/version':
                           code, body = 200, {'service': 'istanbulkart-qr-service', 'version': V}
                       else:
@@ -74,13 +80,7 @@ spec:
             initialDelaySeconds: 2
             periodSeconds: 3
             timeoutSeconds: 2
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            initialDelaySeconds: 10
-            periodSeconds: 20
-            timeoutSeconds: 3
+          # No liveness probe: a 1.9.x pod must stay up (not ready) so Argo CD shows Degraded rather than a restart loop.
           resources:
             requests:
               cpu: 10m
