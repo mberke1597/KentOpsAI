@@ -85,7 +85,7 @@ serverFiles:
       - name: demo-city
         rules:
           - alert: ServiceHighErrorRate
-            expr: 'sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",http_response_status_code=~"5.."}[2m])) / sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true"}[2m])) > 0.05'
+            expr: 'sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",service_name!="istanbulkart-qr-service",http_response_status_code=~"5.."}[2m])) / sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",service_name!="istanbulkart-qr-service"}[2m])) > 0.05'
             for: 1m
             labels:
               severity: critical
@@ -143,28 +143,34 @@ serverFiles:
               description: "odeme-api isteklerinin p95 gecikmesi son 1 dakikada {{ $value | humanizeDuration }} seviyesinde."
               runbook_id: RB-ODEME-003
           - alert: IstanbulkartQrTokenStoreErrors
-            expr: 'sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service"}[1m])) > 0.2'
+            expr: 'max(kube_deployment_status_replicas_unavailable{deployment="istanbulkart-qr-service"}) > 0'
             for: 10s
-            keep_firing_for: 10s
+            keep_firing_for: 0s
             labels:
               severity: critical
               team: istanbulkart
               service: istanbulkart-qr-service
               service_type: api
             annotations:
-              summary: "İstanbulkart QR üretimi başarısız: qr-service 5xx oranı %20 üzerinde"
-              description: 'istanbulkart-qr-service isteklerinin {{ $value | humanizePercentage }} kadarı son 1 dakikada 5xx ile yanıtlandı. 5xx üreten sürüm(ler): {{ with query `sum by (service_version) (rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) > 0` }}{{ range . }}{{ .Labels.service_version }} {{ end }}{{ end }}'
+              summary: "İstanbulkart QR servisi hazır değil: token store (Redis) yazamıyor, QR üretimi durdu"
+              description: 'istanbulkart-qr-service pod''u hazır değil (token store kontrolü başarısız: Redis OOM command not allowed, TTL''siz QR token anahtarları). Turnikelerde QR doğrulaması çalışmıyor. Son dağıtılan sürümü kontrol edin.'
               runbook_id: RB-IK-QR-001
 
 kube-state-metrics:
   enabled: true
+  # Only what the alert rules use: watching all 28 default resource types (secrets, configmaps, ...) made start-up slower
+  # than the probes on this laptop, so the pod crash-looped and every kube_* rule was silently empty.
+  collectors:
+    - deployments
+    - pods
+    - nodes
   resources:
     requests:
-      cpu: 10m
-      memory: 32Mi
-    limits:
-      cpu: 100m
+      cpu: 50m
       memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 192Mi
 
 prometheus-node-exporter:
   enabled: true
