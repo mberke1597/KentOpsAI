@@ -19,7 +19,7 @@ param(
     [switch]$AutoMerge,
     [switch]$AutoPurge,
     [switch]$ForceRollback,
-    [int]$AlertTimeoutSec = 180,
+    [int]$AlertTimeoutSec = 360,
     [int]$MergeTimeoutSec = 900,
     [int]$PurgeTimeoutSec = 300
 )
