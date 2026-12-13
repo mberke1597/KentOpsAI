@@ -10,6 +10,8 @@ metadata:
     app.kubernetes.io/name: istanbulkart-qr-service
     app.kubernetes.io/part-of: kentops
     kentops.io/team: istanbulkart
+  annotations:
+    kentops.io/health-strict: "true"   # Argo CD: a not-Ready new pod is Degraded at once (infra/gitops/argocd/values.yaml)
 spec:
   replicas: 1
   progressDeadlineSeconds: 10

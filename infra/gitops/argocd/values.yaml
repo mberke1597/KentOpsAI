@@ -16,6 +16,40 @@ configs:
   cm:
     timeout.reconciliation: 30s        # poll fallback; Gitea webhooks refresh instantly
     timeout.reconciliation.jitter: 5s
+    # Deployment health: Argo CD's built-in rules, plus one rule for Deployments annotated kentops.io/health-strict: "true"
+    # (the İstanbulkart release anchor): once the new ReplicaSet is fully rolled out, a pod that is not Ready is Degraded at once.
+    # Without it Degraded depends on progressDeadlineSeconds, which the controller did not always report (demo D, 2026-12-13).
+    resource.customizations.health.apps_Deployment: |
+      local hs = { status = "Progressing", message = "Waiting for rollout to finish" }
+      local spec = obj.spec or {}
+      local st = obj.status or {}
+      local replicas = spec.replicas or 1
+      if spec.paused then return { status = "Suspended", message = "Deployment is paused" } end
+      if (obj.metadata.generation or 0) > (st.observedGeneration or 0) then return hs end
+      for _, c in ipairs(st.conditions or {}) do
+        if c.type == "Progressing" and c.reason == "ProgressDeadlineExceeded" then
+          return { status = "Degraded", message = "Deployment " .. obj.metadata.name .. " exceeded its progress deadline" }
+        end
+      end
+      local updated = st.updatedReplicas or 0
+      local available = st.availableReplicas or 0
+      local strict = obj.metadata.annotations ~= nil and obj.metadata.annotations["kentops.io/health-strict"] == "true"
+      if strict and replicas > 0 and updated >= replicas and (st.readyReplicas or 0) < replicas then
+        return { status = "Degraded", message = "New pod is not Ready (readiness check failing)" }
+      end
+      if updated < replicas then
+        hs.message = "Waiting for rollout to finish: " .. updated .. " out of " .. replicas .. " new replicas have been updated..."
+        return hs
+      end
+      if (st.replicas or 0) > updated then
+        hs.message = "Waiting for rollout to finish: " .. ((st.replicas or 0) - updated) .. " old replicas are pending termination..."
+        return hs
+      end
+      if available < updated then
+        hs.message = "Waiting for rollout to finish: " .. available .. " of " .. updated .. " updated replicas are available..."
+        return hs
+      end
+      return { status = "Healthy" }
     exec.enabled: "false"
 controller:
   resources:

@@ -242,3 +242,13 @@ def test_action_and_release_responses_leak_no_ground_truth(ik):
     blob = json.dumps(responses, ensure_ascii=False)
     for secret in ("root_cause", "evidence", "INC-", "leak", "fill_min", "expected_reasoning"):
         assert secret not in blob, secret
+
+
+def test_gitops_oom_off_emits_no_oom(tmp_path):
+    clock = FakeClock(datetime(2026, 12, 12, 12, 0, 0, tzinfo=TZ))
+    f, s = make_follower("istanbulkart", clock, tmp_path, peak_rps=3.0, gitops_oom="off")
+    advance(f, clock, 2)
+    assert rel(f, clock, "1.9.0")[0] == 200
+    advance(f, clock, 150)
+    assert not ooms(s), "gitops-oom off: Redis dolmamalı"
+    assert rel(f, clock, "1.8.6")[0] == 200

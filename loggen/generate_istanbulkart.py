@@ -630,7 +630,8 @@ class Sim:
                 self.request_retry(t + timedelta(seconds=r.uniform(2, 7)), ctx)
             return
         d = r.lognorm(7, 0.35)
-        if ver == "1.9.0" and self.qr_scenario() and self.qr_deploy <= t and (self.gitops or t < self.qr_purge):
+        gitops_fill = self.gitops and getattr(self.a, "gitops_oom", "on") == "on"   # off: GitOps D yalnızca sürüm olayı, OOM/5xx yok
+        if ver == "1.9.0" and self.qr_scenario() and self.qr_deploy <= t and (gitops_fill or (not self.gitops and t < self.qr_purge)):
             self.qr_leaked += 1
             if self.qr_leaked >= self.cap:
                 self.redis_full = True
@@ -910,6 +911,8 @@ def main():
     ap.add_argument("--date", default="2026-12-11", help="Simüle edilen gün (Europe/Istanbul)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--peak-rps", type=float, default=0.5, help="Saatlik profilin zirvesindeki ortalama istek/sn (mobile-api)")
+    ap.add_argument("--gitops-oom", choices=("on", "off"), default="on",
+                    help="GitOps modu (sürüm izleme) 1.9.x altında Redis'i doldurup OOM/5xx üretsin mi. off: hızlı canlı demo, bozulmayı pod hazırlığı gösterir")
     ap.add_argument("--qr-deploy-at", default="07:10", help="Senaryo D: qr-service v1.9.0 deployment")
     ap.add_argument("--qr-rollback-at", default="09:20", help="Senaryo D: rollback")
     ap.add_argument("--qr-purge-at", default="09:26", help="Senaryo D: Redis qr:tok:* temizliği (asıl çözüm)")

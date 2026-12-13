@@ -74,7 +74,7 @@ spec:
           image: kentops/loggen:dev
           imagePullPolicy: IfNotPresent
           args: ["generate_istanbulkart.py", "--follow", "--control-port=8082", "--labels-file=/var/run/loggen/istanbulkart.jsonl",
-                 "--peak-rps=$(LOGGEN_IK_PEAK_RPS)", "--metrics-interval=5", "--environment=$(LOGGEN_ENVIRONMENT)"]
+                 "--peak-rps=$(LOGGEN_IK_PEAK_RPS)", "--metrics-interval=5", "--gitops-oom=$(LOGGEN_IK_GITOPS_OOM)", "--environment=$(LOGGEN_ENVIRONMENT)"]
           envFrom:
             - configMapRef:
                 name: loggen-config

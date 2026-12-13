@@ -13,3 +13,5 @@ data:
   LOGGEN_PEAK_RPS: "0.5"
   # Yalnızca istanbulkart container'ı kullanır (D senaryosunda 1 dk penceresinde yeterli QR isteği için).
   LOGGEN_IK_PEAK_RPS: "4.0"
+  # off: scenario D in GitOps mode only marks the release; the breakage is the pod readiness (fast live demo, no late 5xx)
+  LOGGEN_IK_GITOPS_OOM: "off"

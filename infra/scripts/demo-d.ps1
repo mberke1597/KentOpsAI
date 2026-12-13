@@ -149,7 +149,7 @@ function Get-AnchorVersionFromLoggen {
 function Close-OpenIkFixPrs { param([switch]$DryRun)
     # Open PRs from ai/fix-* with label team/istanbulkart are closed (branches are kept). Admin Basic auth account berke (ADR-0005 A11).
     $list = (Invoke-GiteaApi -BaseUrl $script:GiteaBase -Method GET -Path "/repos/$repo/pulls?state=open&limit=50" -Token $script:Bot).Data
-    $open = @($list | Where-Object { ([string](Get-Prop (Get-Prop $_ 'head') 'ref')) -like 'ai/fix-*' -and (@(Get-Prop $_ 'labels') | Where-Object { $_.name -eq 'team/istanbulkart' }).Count -gt 0 })
+    $open = @($list | Where-Object { ([string](Get-Prop (Get-Prop $_ 'head') 'ref')) -like 'ai/fix-*' -and @(@(Get-Prop $_ 'labels') | Where-Object { $_.name -eq 'team/istanbulkart' }).Count -gt 0 })
     foreach ($pr in $open) {
         if ($DryRun) { continue }
         [void](Invoke-GiteaApi -BaseUrl $script:GiteaBase -Method PATCH -Path "/repos/$repo/pulls/$($pr.number)" -User berke -Password $script:Admin -Body @{ state = 'closed' })
@@ -273,8 +273,8 @@ try {
     $rolled = Wait-Until { Test-PodOnTag '1.9.0' -NotReady } 120 2
     if (-not $rolled) { throw 'anchor pod 1.9.0 did not start' }
     Mark 'anchor pod 1.9.0 running, not ready (token store check fails)'
-    $degraded = Wait-Until { (Get-AppState).Health -eq 'Degraded' } 60 1
-    if ($degraded) { Mark 'Argo CD: istanbulkart-qr-service Degraded' } else { Write-Warning 'Argo CD did not report Degraded within 60 s' }
+    $degraded = Wait-Until { (Get-AppState).Health -eq 'Degraded' } 20 1
+    if ($degraded) { Mark 'Argo CD: istanbulkart-qr-service Degraded' } else { Write-Warning 'Argo CD did not report Degraded within 20 s' }
 
     Write-Step 'D 3/8: alert, incident and analysis'
     $firing = Wait-Until { $f = @(Get-FiringIk | Where-Object { $_ -like 'IstanbulkartQr*' }); if ($f.Count -gt 0) { $f } } $AlertTimeoutSec 3
@@ -317,7 +317,9 @@ try {
     if ($AutoMerge) {
         Write-Warning "-AutoMerge: merging as the human operator test account 'berke' (test mode, in the in-cluster Gitea only)"
         Start-Sleep -Seconds 2
-        [void](Invoke-GiteaApi -BaseUrl $script:GiteaBase -Method POST -Path "/repos/$repo/pulls/$($pr.number)/merge" -User berke -Password $script:Admin -Body @{ Do = 'merge' })
+        # Gitea answers 405 while it is still computing mergeability right after the PR opens: retry for up to 15 s.
+        $mergeOk = Wait-Until { try { [void](Invoke-GiteaApi -BaseUrl $script:GiteaBase -Method POST -Path "/repos/$repo/pulls/$($pr.number)/merge" -User berke -Password $script:Admin -Body @{ Do = 'merge' }); $true } catch { $null } } 15 1
+        if (-not $mergeOk) { throw "auto-merge of PR #$($pr.number) failed for 15 s" }
     }
     else {
         Write-Host ("`n    >>> Open {0} , review the PR and press Merge as operator berke. Waiting up to {1}s ...`n" -f $pr.url, $MergeTimeoutSec) -ForegroundColor Yellow
