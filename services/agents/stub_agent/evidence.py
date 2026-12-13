@@ -28,7 +28,7 @@ def promql_for(alertname: str, service: str) -> str:
             f"max(db_client_connection_count{{service_name={svc},db_client_connection_state=\"used\"}}) / "
             f"max(db_client_connection_max{{service_name={svc}}})"
         )
-    if alertname == "OdemeHighErrorRate":
+    if alertname in ("OdemeHighErrorRate", "IstanbulkartQrTokenStoreErrors"):
         return (
             f"sum(rate(http_server_request_duration_seconds_count{{service_name={svc},"
             f"http_response_status_code=~\"5..\"}}[1m])) / "
