@@ -42,3 +42,25 @@ groups:
           summary: "odeme-api p95 gecikmesi 1 saniyenin üzerinde"
           description: "odeme-api isteklerinin p95 gecikmesi son 1 dakikada {{ $value | humanizeDuration }} seviyesinde."
           runbook_id: RB-ODEME-003
+      - alert: ServiceHighErrorRate
+        expr: 'sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true",http_response_status_code=~"5.."}[2m])) / sum by (service_name, kentops_team, kentops_service_type) (rate(http_server_request_duration_seconds_count{kentops_synthetic="true"}[2m])) > 0.05'
+        for: 1m
+        labels:
+          severity: critical
+          team: '{{ $labels.kentops_team }}'
+          service: '{{ $labels.service_name }}'
+          service_type: '{{ $labels.kentops_service_type }}'
+        annotations:
+          summary: "{{ $labels.service_name }} 5xx hata oranı %5 üzerinde"
+          description: "Son 2 dakikada isteklerin {{ $value | humanizePercentage }} kadarı 5xx."
+      - alert: ServiceLatencyHigh
+        expr: 'histogram_quantile(0.95, sum by (service_name, kentops_team, kentops_service_type, le) (rate(http_server_request_duration_seconds_bucket{kentops_synthetic="true"}[2m]))) > 2.5'
+        for: 1m
+        labels:
+          severity: warning
+          team: '{{ $labels.kentops_team }}'
+          service: '{{ $labels.service_name }}'
+          service_type: '{{ $labels.kentops_service_type }}'
+        annotations:
+          summary: "{{ $labels.service_name }} p95 gecikmesi 2,5 saniyenin üzerinde"
+          description: "p95 gecikme {{ $value | humanizeDuration }}."
