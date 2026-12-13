@@ -2,6 +2,7 @@
 # Imaj yerelde derlenir, registry yok: docker build -t kentops/loggen:dev loggen  (infra/scripts/steps/60-loggen.ps1)
 # Gizli etiketler (ground truth) log akışına girmez ve HTTP ile okunamaz: yalnızca /var/run/loggen/<app>.jsonl (emptyDir),
 # değerlendirici `kubectl exec deploy/loggen -c <app> -- cat /var/run/loggen/<app>.jsonl` ile okur.
+# istanbulkart container'ı LOGGEN_RELEASE_URL ile istanbulkart-qr-service sürüm çapasını izler (ADR-0005, D senaryosu).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -73,10 +74,13 @@ spec:
           image: kentops/loggen:dev
           imagePullPolicy: IfNotPresent
           args: ["generate_istanbulkart.py", "--follow", "--control-port=8082", "--labels-file=/var/run/loggen/istanbulkart.jsonl",
-                 "--peak-rps=$(LOGGEN_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
+                 "--peak-rps=$(LOGGEN_IK_PEAK_RPS)", "--environment=$(LOGGEN_ENVIRONMENT)"]
           envFrom:
             - configMapRef:
                 name: loggen-config
+          env:
+            - name: LOGGEN_RELEASE_URL
+              value: http://istanbulkart-qr-service.demo-city.svc:8080/version
           ports:
             - name: ctl-ik
               containerPort: 8082
