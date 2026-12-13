@@ -183,10 +183,26 @@ Kurulum: `infra/scripts/steps/60-loggen.ps1` (imajı derler, `demo-city`'ye `log
 | `--metrics on\|off` | follow'da OTLP metrikleri de gönderir (varsayılan açık): `http.server.request.duration` (loglardan türetilen istek histogramı) ve `process.cpu.utilization` (her servis için "up" sinyali). Bkz. `metrics.py` |
 | `--metrics-interval` | Metrik gönderim aralığı (sn, varsayılan 15) |
 | `--control-port` | Senaryo kontrol HTTP portu (varsayılan 8081; Pod'da ispark 8081, istanbulkart 8082, metro 8083, traffic 8084) |
+| `LOGGEN_RELEASE_URL` (ortam değişkeni) | GitOps modu için sürüm uç noktası (`{"version": "1.9.0"}`). Yalnızca istanbulkart konteynerinde ayarlanır; ortak ConfigMap'e konmaz. Ayarlı değilse zamanlayıcı modu aynen çalışır |
 
-Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`.
+Senaryo tetikleme (küme içi): `GET /scenarios` (nötr kimlik, durum), `POST /scenarios/{id}/start?duration_min=N`, `POST /scenarios/{id}/stop`,
+`POST /scenarios/{id}/actions/{name}?actor=<ad>` (yalnızca istanbulkart D: `redis-purge`, `rollback`, `reset`; `actor` yalnızca
+`[A-Za-z0-9._-]`, en çok 32 karakter, varsayılan `operator`; geçersiz ad 400, bilinmeyen eylem 404, reddedilen eylem 409).
 Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`; traffic `H` `I`. Altın etiket log akışına girmez; Pod'da `/var/run/loggen/<app>.jsonl`
 üzerindedir; HTTP ile okunamaz (değerlendirici `kubectl exec deploy/loggen -c ispark -- cat /var/run/loggen/ispark.jsonl` ile okur). Servis adları (`ispark-*` vb.) loggen'in kendi adlarıdır ve değişmez; `contracts/topology.yaml` bunları içerir.
+
+### GitOps modu (istanbulkart D)
+`LOGGEN_RELEASE_URL` ayarlıysa loggen sürümü her 3 sn okur ve art arda 2 kez aynı değer okununca sürümü uygular (level-triggered; aynı
+sürüm tekrar uygulanmaz).
+- `1.9.*` görüldüğünde D başlar: `lead_min=0`, Redis `fill_min=0.75` dakika içinde dolar, `min_cap=3`, pod kayması 5/10/15 sn.
+- `1.8.*` görüldüğünde rollback hemen başlar ve "GitOps sync: ibb/city-manifests main, 1.9.0 -> 1.8.6" satırını yazar. **Bu modda purge
+  planlanmaz**: Redis dolu kalır ve OOM hatası sürer; temizlik `redis-purge` eylemiyle yapılır. İki adım da bitince çalıştırma kapanır.
+- Gecikme: olaylar imleçte (`cursor`) damgalanır. Imleç duvar saatinin 1 ile 61 sn ilerisindedir, bu yüzden her tetikleyici
+  (D başlangıcı, rollback, purge) ortalama 30 sn gecikmeli görünür.
+- Etiket dosyasında `start` satırının `started`/`rollback_at`/`mitigated` alanları gerçekleşene kadar +2 gün sentineli taşır; son etiket
+  satırı yetkilidir. GitOps ile yazılan etiket satırları `mode: gitops` alanı taşır.
+- `LOGGEN_RELEASE_URL` ayarsızken zamanlayıcı modu değişmez (altın hash testi bunu korur).
+- GitOps modu kör değerlendirme için değildir: sürüm değişikliği gerçek bir kümeye bağlıdır.
 
 Yeni üreteç eklerken sözleşme: `Sim.run_iter()` (dakika başına yield), `scenarios()`, `start_scenario()`, `stop_scenario()`, `scenario_labels()`
 ve `common.TEAMS` kaydı. Testler: `pytest loggen`; lint: `ruff check loggen`.
