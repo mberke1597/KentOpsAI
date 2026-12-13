@@ -42,6 +42,15 @@ loki:
               - service.name
               - service.namespace
               - kentops.team
+  # Log-based alerts: a silent failure (HTTP 200, stale data) has no metric signal, only log lines.
+  rulerConfig:
+    alertmanager_url: http://alertmanager.observability.svc:9093
+    enable_alertmanager_v2: true
+    rule_path: /tmp/loki-rules
+    storage:
+      type: local
+      local:
+        directory: /etc/loki/rules
   compactor:
     working_directory: /var/loki/compactor
     retention_enabled: true
@@ -49,6 +58,14 @@ loki:
 
 singleBinary:
   replicas: 1
+  # Rules for tenant "fake" (the tenant Loki uses when auth_enabled is false).
+  extraVolumes:
+    - name: kentops-rules
+      configMap:
+        name: loki-kentops-rules
+  extraVolumeMounts:
+    - name: kentops-rules
+      mountPath: /etc/loki/rules/fake
   persistence:
     enabled: true
     size: 5Gi
@@ -81,3 +98,27 @@ gateway:
   enabled: false
 minio:
   enabled: false
+
+extraObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: loki-kentops-rules
+      labels:
+        app.kubernetes.io/part-of: kentops
+    data:
+      data-freshness.yaml: |
+        groups:
+          - name: data-freshness
+            rules:
+              - alert: TrafficIndexStale
+                expr: 'sum(count_over_time({service_name="tkm-index-calculator"} |= "carrying forward last index" [6m])) > 0'
+                for: 1m
+                labels:
+                  severity: warning
+                  team: traffic
+                  service: tkm-index-calculator
+                  service_type: worker
+                annotations:
+                  summary: "Trafik endeksi bayat: son değer taşınıyor"
+                  description: "Prob veri kapsaması düşük olduğu için endeks yeniden hesaplanmıyor; API 200 dönmeye devam ediyor."
