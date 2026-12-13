@@ -104,3 +104,11 @@ def test_analysis_body_never_echoes_masked_evidence() -> None:
     body = json.dumps(h.posts("/analysis")[0]["body"], ensure_ascii=False)
     assert EMAIL not in body
     assert "[REDACTED" not in body
+
+
+def test_promql_istanbulkart_qr_alert_uses_5xx_ratio() -> None:
+    q = promql_for("IstanbulkartQrTokenStoreErrors", "istanbulkart-qr-service")
+    assert 'service_name="istanbulkart-qr-service"' in q
+    assert 'http_response_status_code=~"5.."' in q
+    assert " / sum(rate(" in q
+    assert q != promql_for("SomethingElse", "istanbulkart-qr-service")
