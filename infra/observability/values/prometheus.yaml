@@ -142,6 +142,19 @@ serverFiles:
               summary: "odeme-api p95 gecikmesi 1 saniyenin üzerinde"
               description: "odeme-api isteklerinin p95 gecikmesi son 1 dakikada {{ $value | humanizeDuration }} seviyesinde."
               runbook_id: RB-ODEME-003
+          - alert: IstanbulkartQrTokenStoreErrors
+            expr: 'sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service"}[1m])) > 0.2'
+            for: 30s
+            keep_firing_for: 30s
+            labels:
+              severity: critical
+              team: istanbulkart
+              service: istanbulkart-qr-service
+              service_type: api
+            annotations:
+              summary: "İstanbulkart QR üretimi başarısız: qr-service 5xx oranı %20 üzerinde"
+              description: 'istanbulkart-qr-service isteklerinin {{ $value | humanizePercentage }} kadarı son 1 dakikada 5xx ile yanıtlandı. 5xx üreten sürüm(ler): {{ with query `sum by (service_version) (rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) > 0` }}{{ range . }}{{ .Labels.service_version }} {{ end }}{{ end }}'
+              runbook_id: RB-IK-QR-001
 
 kube-state-metrics:
   enabled: true
