@@ -10,6 +10,8 @@ import { cssColor } from '../lib/css-color'
 import metroLines from '../data/geo/metro-lines.json'
 import { basemapStyle, tilesAvailable, type MapMode } from './style'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// MapLibre 6 ships its worker as a separate module; Vite has to bundle it and tell the library where it is.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 
 const styles = stylex.create({
   frame: {
@@ -94,6 +96,7 @@ export function CityMap({ features, mode, selectedId, onSelect, fitKey, showMetr
       const [maplibre, { Protocol }] = await Promise.all([import('maplibre-gl'), import('pmtiles')])
       if (controller.signal.aborted || !container.current) return
       if (!protocolReady) {
+        maplibre.setWorkerUrl(workerUrl)
         maplibre.addProtocol('pmtiles', new Protocol().tile)
         protocolReady = true
       }

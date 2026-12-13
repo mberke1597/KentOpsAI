@@ -44,7 +44,7 @@ vi.mock('maplibre-gl', () => {
     remove() {}
   }
   class NavigationControl {}
-  return { Map: FakeMap, NavigationControl, addProtocol: () => undefined }
+  return { Map: FakeMap, NavigationControl, addProtocol: () => undefined, setWorkerUrl: () => undefined }
 })
 vi.mock('pmtiles', () => ({ Protocol: class { tile = () => undefined } }))
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
