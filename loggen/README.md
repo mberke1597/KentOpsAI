@@ -194,7 +194,7 @@ Kimlikler: ispark `A` `B`; istanbulkart `D` `B`; metro `F` `G`; traffic `H` `I`.
 ### GitOps modu (istanbulkart D)
 `LOGGEN_RELEASE_URL` ayarlıysa loggen sürümü her 3 sn okur ve art arda 2 kez aynı değer okununca sürümü uygular (level-triggered; aynı
 sürüm tekrar uygulanmaz).
-- `1.9.*` görüldüğünde D başlar: `lead_min=0`, Redis `fill_min=0.75` dakika içinde dolar, `min_cap=3`, pod kayması 5/10/15 sn.
+- `1.9.*` görüldüğünde D başlar: `lead_min=0`, Redis `fill_min=0.25` dakika (~15 sn) içinde dolar, `min_cap=1`; yük profili 0,5 altına inmez (saatten bağımsız alarm), pod kayması 5/10/15 sn.
 - `1.8.*` görüldüğünde rollback hemen başlar ve "GitOps sync: ibb/city-manifests main, 1.9.0 -> 1.8.6" satırını yazar. **Bu modda purge
   planlanmaz**: Redis dolu kalır ve OOM hatası sürer; temizlik `redis-purge` eylemiyle yapılır. İki adım da bitince çalıştırma kapanır.
 - Gecikme: olaylar imleçte (`cursor`) damgalanır. Imleç duvar saatinin 1 ile 61 sn ilerisindedir, bu yüzden her tetikleyici

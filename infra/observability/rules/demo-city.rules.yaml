@@ -68,8 +68,8 @@ groups:
 
       - alert: IstanbulkartQrTokenStoreErrors
         expr: 'sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service",http_response_status_code=~"5.."}[1m])) / sum(rate(http_server_request_duration_seconds_count{service_name="istanbulkart-qr-service"}[1m])) > 0.2'
-        for: 30s
-        keep_firing_for: 30s
+        for: 10s
+        keep_firing_for: 10s
         labels:
           severity: critical
           team: istanbulkart

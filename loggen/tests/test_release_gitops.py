@@ -113,6 +113,19 @@ def test_reset_is_idempotent_and_clears_state(ik):
     assert rel(f, clock, "1.9.0")[1]["applied"] is True, "reset sonrası yeni 1.9.0 D'yi yeniden başlatır"
 
 
+def test_gitops_profile_floor_and_reset_restores(ik):
+    """GitOps D'de yük profili GITOPS_PROFILE_FLOOR altına inmez (gece/hafta sonu da alarm üretir); reset özgün profili geri getirir."""
+    from generate_istanbulkart import GITOPS_PROFILE_FLOOR
+    f, _s, clock = ik
+    base = list(f.sim.base_profile)
+    assert min(base) < GITOPS_PROFILE_FLOOR, "test anlamlı olsun diye profilde tabanın altında saat olmalı"
+    rel(f, clock, "1.9.0")
+    assert min(f.sim.profile) >= GITOPS_PROFILE_FLOOR
+    assert f.sim.profile == [max(x, GITOPS_PROFILE_FLOOR) for x in base]
+    assert f._handle("action", "D", {"name": "reset", "actor": "berke"}, clock.now())[0] == 200
+    assert list(f.sim.profile) == base
+
+
 def test_unknown_action_and_scenario(ik, tmp_path):
     f, _s, clock = ik
     assert f._handle("action", "D", {"name": "nope", "actor": "berke"}, clock.now())[0] == 404
