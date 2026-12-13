@@ -1,0 +1,26 @@
+# istanbulkart-qr-service (release anchor of loggen scenario D) managed from ibb/city-manifests/istanbulkart-qr-service.
+# The Application name equals the BFF service name: the IncidentResolver and the Argo webhook match on it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istanbulkart-qr-service
+  labels:
+    app.kubernetes.io/part-of: kentops
+spec:
+  project: demo-city
+  source:
+    repoURL: http://gitea.localhost/ibb/city-manifests.git
+    targetRevision: main
+    path: istanbulkart-qr-service
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-city
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 3
+      backoff: {duration: 5s, factor: 2, maxDuration: 1m}

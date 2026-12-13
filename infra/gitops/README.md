@@ -39,6 +39,8 @@ kubectl --context docker-desktop -n gitops get secret gitea-admin -o jsonpath='{
   kullanıcı `admin`, parola: `kubectl -n gitops get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'` (base64).
 - Application `odeme-api`: kaynak `http://gitea.localhost/ibb/city-manifests.git` yolu `stub-odeme`, hedef `demo-city`, otomatik sync (prune + selfHeal).
   AppProject `demo-city` yalnızca bu repoyu ve bu namespace'i kabul eder, cluster-scoped kaynak ve Secret/RBAC yasak.
+- Application `istanbulkart-qr-service`: yol `istanbulkart-qr-service` (release anchor, senaryo D; ayrıntı `infra/city-manifests/istanbulkart-qr-service/README.md`),
+  hedef `demo-city`, otomatik sync (prune + selfHeal). Gerçek bir servis değildir.
 - `gitea.localhost` küme içinde çözülmez: repo-server'a hostAlias (Gitea Service IP, Go istemcisi) ve `/etc/gitconfig`
   `url.insteadOf` (git CLI, `*.localhost` loopback sayılır) eklenir. Böylece repoURL, Gitea webhook payload'ındaki URL ile aynı kalır.
 - Mevcut `kubectl apply` kaynakları (odeme-api Deployment, Service, Ingress, NetworkPolicy) silinmeden benimsenir. `loggen`

@@ -1,0 +1,96 @@
+# istanbulkart-qr-service: release anchor, not the real service; no telemetry.
+# It only answers /version with the version Git says is deployed (loggen scenario D reads it).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: istanbulkart-qr-service
+  labels:
+    app.kubernetes.io/name: istanbulkart-qr-service
+    app.kubernetes.io/part-of: kentops
+    kentops.io/team: istanbulkart
+spec:
+  replicas: 1
+  # Recreate: the old pod exits at once (SIGTERM handler below), so a sync does not wait for the grace period.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: istanbulkart-qr-service
+      app.kubernetes.io/part-of: kentops
+      kentops.io/team: istanbulkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: istanbulkart-qr-service
+        app.kubernetes.io/part-of: kentops
+        kentops.io/team: istanbulkart
+    spec:
+      terminationGracePeriodSeconds: 5
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: istanbulkart-qr-service
+          # The tag is replaced by kustomization.yaml (images:). The image is the loggen build, see kustomization.yaml.
+          image: kentops/istanbulkart-qr-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: APP_VERSION
+              value: dev
+          args:
+            - -c
+            - |
+              import http.server, json, os, signal
+              signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
+              V = os.environ.get('APP_VERSION', 'unknown')
+              class H(http.server.BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      if self.path == '/healthz':
+                          code, body = 200, {'status': 'ok'}
+                      elif self.path == '/version':
+                          code, body = 200, {'service': 'istanbulkart-qr-service', 'version': V}
+                      else:
+                          code, body = 404, {'error': 'not found'}
+                      data = json.dumps(body).encode()
+                      self.send_response(code)
+                      self.send_header('Content-Type', 'application/json')
+                      self.send_header('Content-Length', str(len(data)))
+                      self.end_headers()
+                      self.wfile.write(data)
+                  def log_message(self, *a):
+                      pass
+              http.server.ThreadingHTTPServer(('0.0.0.0', 8080), H).serve_forever()
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
