@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useParams } from 'react-router'
 import { Button } from '@astryxdesign/core/Button'
@@ -87,6 +88,33 @@ function DependencyChips({ ids, empty, apps }: { ids: AppId[]; empty: string; ap
   )
 }
 
+/** Renders only the sections that have data; empty ones collapse into one status line. */
+function Extras({
+  incidents,
+  fixes,
+  links,
+  cards,
+  emptyNote,
+}: {
+  incidents: ReactNode
+  fixes: ReactNode
+  links: ReactNode
+  cards: ReactNode
+  emptyNote: string
+}) {
+  const present = [incidents, fixes, links, cards].filter((n) => n !== null)
+  const missing = 4 - present.length
+  return (
+    <>
+      {[[incidents, fixes], [links, cards]].map((pair, i) => {
+        const shown = pair.filter((n) => n !== null)
+        return shown.length === 0 ? null : <TwoColumns key={i}>{shown}</TwoColumns>
+      })}
+      {missing > 0 ? <Text type="supporting">{emptyNote}</Text> : null}
+    </>
+  )
+}
+
 function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
   const overview = useOverview()
   const incidents = useOpenIncidents()
@@ -98,6 +126,7 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
   const myCards = (cards.data ?? []).filter(
     (c) => c.usedByServices.some((s) => appOfService(s) === app.id) || c.team === team,
   )
+  const hasLinks = app.dependsOn.length > 0 || app.usedBy.length > 0 || Boolean(app.usersAffected)
   const color = appChartColor(app.id)
   const xLabels = app.seriesTimestamps.map(hourLabel)
   const errBad = app.errorRatePct > 5
@@ -148,34 +177,64 @@ function AppContent({ app, apps }: { app: AppView; apps: AppView[] }) {
         failingIds={mine.flatMap((i) => i.services)}
         title={dash.app.deps}
       />
-      <TwoColumns>
-        <Panel title={dash.incidents.title}>
-          <IncidentList incidents={mine} asOf={overview.data?.generatedAt ?? app.seriesEndsAt} />
-        </Panel>
-        <Panel title={dash.fixes.title}>
-          <FixList fixes={myFixes} apps={apps} />
-        </Panel>
-      </TwoColumns>
-      <TwoColumns>
-        <Panel title={dash.app.deps}>
-          <VStack gap={3}>
-            <Text type="supporting" weight="medium">
-              {dash.app.uses}
-            </Text>
-            <DependencyChips ids={app.dependsOn} empty={dash.app.noUses} apps={apps} />
-            <Text type="supporting" weight="medium">
-              {dash.app.usedBy}
-            </Text>
-            <DependencyChips ids={app.usedBy} empty={dash.app.noUsedBy} apps={apps} />
-            <Text type="supporting">
-              {dash.app.affected(app.usersAffected ? formatNumber(app.usersAffected, 0) : dash.app.noOne)}
-            </Text>
-          </VStack>
-        </Panel>
-        <Panel title={dash.app.cards}>
-          <KnowledgeList cards={myCards} apps={apps} />
-        </Panel>
-      </TwoColumns>
+      <Extras
+        incidents={
+          mine.length > 0 ? (
+            <Panel title={dash.incidents.title}>
+              <IncidentList incidents={mine} asOf={overview.data?.generatedAt ?? app.seriesEndsAt} />
+            </Panel>
+          ) : null
+        }
+        fixes={
+          myFixes.length > 0 ? (
+            <Panel title={dash.fixes.title}>
+              <FixList fixes={myFixes} apps={apps} />
+            </Panel>
+          ) : null
+        }
+        links={
+          hasLinks ? (
+            <Panel title={dash.app.deps}>
+              <VStack gap={3}>
+                {app.dependsOn.length > 0 ? (
+                  <>
+                    <Text type="supporting" weight="medium">
+                      {dash.app.uses}
+                    </Text>
+                    <DependencyChips ids={app.dependsOn} empty={dash.app.noUses} apps={apps} />
+                  </>
+                ) : null}
+                {app.usedBy.length > 0 ? (
+                  <>
+                    <Text type="supporting" weight="medium">
+                      {dash.app.usedBy}
+                    </Text>
+                    <DependencyChips ids={app.usedBy} empty={dash.app.noUsedBy} apps={apps} />
+                  </>
+                ) : null}
+                {app.usersAffected ? (
+                  <Text type="supporting">{dash.app.affected(formatNumber(app.usersAffected, 0))}</Text>
+                ) : null}
+              </VStack>
+            </Panel>
+          ) : null
+        }
+        cards={
+          myCards.length > 0 ? (
+            <Panel title={dash.app.cards}>
+              <KnowledgeList cards={myCards} apps={apps} />
+            </Panel>
+          ) : null
+        }
+        emptyNote={dash.app.quiet(
+          ([
+            mine.length === 0 ? dash.incidents.none : null,
+            myFixes.length === 0 ? dash.app.noFixes : null,
+            !hasLinks ? dash.app.noUses : null,
+            myCards.length === 0 ? dash.app.noCards : null,
+          ] as (string | null)[]).filter((x): x is string => x !== null),
+        )}
+      />
       <Panel title={dash.app.components}>
         <Table<ServiceOverview>
           data={app.services}
