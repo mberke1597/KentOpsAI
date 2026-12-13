@@ -80,6 +80,8 @@ SCENARIOS = (
      "params": {"duration_min": 30, "fill_min": 15}},
     {"id": "B", "title": "senaryo B", "params": {"duration_min": 25}},
 )
+RELEASE_SERVICE = "istanbulkart-qr-service"     # GitOps sürüm izleme: loggen'in dinlediği servis adı (LOGGEN_RELEASE_URL)
+ACTIONS = {"D": ("redis-purge", "rollback", "reset")}
 
 
 class Sim:
@@ -107,6 +109,8 @@ class Sim:
         self.redis_base = int(self.redis_max * 0.58)
         self.qr_leaked, self.redis_full, self.purged = 0, False, False
         self.oom_rejects = 0
+        self.gitops, self.rb_done, self.release_seen = False, False, None
+        self._timer_params()
         self.setup_redis_model()
         # devre kesici (topup -> bank gw), sony/gobreaker benzeri
         self.cb_state, self.cb_open_until, self.cb_window = "closed", None, []
@@ -124,6 +128,22 @@ class Sim:
         self.keys_per_gen = max(1.0, headroom / (1100.0 * max(1, self.cap)))   # 1 gerçek üretim ~ N üretim ortamı anahtarı
         self.bytes_per_gen = headroom / max(1, self.cap)
 
+    def _timer_params(self):
+        """Zamanlayıcı (varsayılan) mod zamanlaması. Çıktı bu değerlerle bit-bit aynıdır (golden hash testi)."""
+        self.min_cap, self.warm_s = 10, 120
+        self.pod_off = tuple(25 * (i + 1) + 40 for i in range(3))     # (65, 90, 115) sn
+        self.pod_start_off = (25, 50, 75)
+        self.rollout_done = timedelta(minutes=2, seconds=9)
+        self.pipeline_lead = timedelta(minutes=4)
+
+    def _gitops_params(self):
+        """GitOps modu: hızlı, tek seferlik zamanlama (gerçek kümedeki rollout süresine yakın)."""
+        self.min_cap, self.warm_s = 3, 0
+        self.pod_off = (5, 10, 15)
+        self.pod_start_off = (2, 7, 12)
+        self.rollout_done = timedelta(seconds=20)
+        self.pipeline_lead = timedelta(seconds=30)
+
     # ------------------------------------------------------------------ yardımcılar
     def qr_scenario(self):
         return self.qr_deploy < self.qr_rb
@@ -132,18 +152,18 @@ class Sim:
         """Redis'in dolması için gereken QR üretim sayısı: fill_min dakikada beklenen üretim sayısı."""
         if not self.qr_scenario():
             return 1
-        total, t = 0.0, self.qr_deploy + timedelta(seconds=120)
+        total, t = 0.0, self.qr_deploy + timedelta(seconds=self.warm_s)
         end = self.qr_deploy + timedelta(minutes=self.a.fill_min)
         while t < end:
             total += self.a.peak_rps * lerp_profile(self.profile, t) * 60 * self.ROUTE_P["qr"]
             t += timedelta(minutes=1)
-        return max(10, int(total))
+        return max(self.min_cap, int(total))
 
     def qr_pods(self, t):
         """(pod, sürüm) üçlüsü; rolling update'te slot slot geçiş."""
         out = []
         for i in range(3):
-            rd = timedelta(seconds=25 * (i + 1) + 40)
+            rd = timedelta(seconds=self.pod_off[i])
             if t < self.qr_deploy + rd:
                 out.append((self.qr_old[i], "1.8.6"))
             elif t < self.qr_rb + rd:
@@ -222,6 +242,8 @@ class Sim:
         """Dönen: {start, end, params}. D: yeni sürüm yayınlanır, Redis dolar, rollback + purge. B: banka geçidi bozulur."""
         self.cur = cursor
         if sid == "D":
+            self._timer_params()
+            self.gitops, self.rb_done = False, False
             self.a.fill_min = int(fill_min or 15)
             self.qr_deploy = cursor + timedelta(minutes=4)
             self.qr_rb = self.qr_deploy + timedelta(minutes=float(duration_min or 30))
@@ -263,7 +285,7 @@ class Sim:
         r = self.r
         d = self.qr_deploy
         cicd = self.res("cicd")
-        self.emit(d - timedelta(minutes=4), "cicd", "INFO",
+        self.emit(d - self.pipeline_lead, "cicd", "INFO",
                   "Pipeline istanbulkart-qr-service#217 succeeded: image registry.ibb.local/istanbulkart/qr-service:1.9.0 pushed", cicd,
                   **{"deployment.id": "dep-217", "git.commit": "c41e7d2",
                      "git.subject": "qr-service: simplify token store, plain SET (janitor handles cleanup, perf)",
@@ -271,39 +293,109 @@ class Sim:
         self.emit(d, "cicd", "INFO", "Rolling update started: deployment/istanbulkart-qr-service 1.8.6 -> 1.9.0 (maxUnavailable=1, replicas=3)", cicd,
                   **{"deployment.id": "dep-217", "k8s.deployment.name": "istanbulkart-qr-service"})
         for i in range(3):
-            ts = d + timedelta(seconds=25 * (i + 1) + r.random() * 5)
+            ts = d + timedelta(seconds=self.pod_start_off[i] + r.random() * 5)
             self.emit(ts, "qr-service", "INFO",
                       "qr-service starting version=1.9.0 go=1.22.5 flags={token_store:plain_set janitor:false} redis=istanbulkart-redis:6379",
                       self.res("qr-service", self.qr_new[i], "1.9.0"), **{"deployment.id": "dep-217", "log.logger": "main"})
-        self.emit(d + timedelta(minutes=2, seconds=9), "cicd", "INFO",
+        self.emit(d + self.rollout_done, "cicd", "INFO",
                   "Rollout complete: deployment/istanbulkart-qr-service 3/3 replicas ready (1.9.0)", cicd, **{"deployment.id": "dep-217"})
 
-    def emit_qr_rollback_events(self):
+    def emit_qr_rollback_events(self, gitops=False, forced=False):
         r = self.r
         rb = self.qr_rb
         cicd = self.res("cicd")
-        self.emit(rb - timedelta(minutes=2), "cicd", "WARN",
-                  "Manual rollback requested by oncall (reason: QR generation failing, redis OOM on istanbulkart-redis)", cicd,
-                  **{"deployment.id": "dep-218", "actor": "oncall-istanbulkart"})
+        if gitops:
+            body = "GitOps sync: ibb/city-manifests main, 1.9.0 -> 1.8.6" + (" (rollback triggered manually by demo operator)" if forced else "")
+            self.emit(rb, "cicd", "INFO", body, cicd, **{"deployment.id": "dep-218", "actor": "argocd"})
+        else:
+            self.emit(rb - timedelta(minutes=2), "cicd", "WARN",
+                      "Manual rollback requested by oncall (reason: QR generation failing, redis OOM on istanbulkart-redis)", cicd,
+                      **{"deployment.id": "dep-218", "actor": "oncall-istanbulkart"})
         self.emit(rb, "cicd", "INFO", "Rolling update started: deployment/istanbulkart-qr-service 1.9.0 -> 1.8.6 (rollback of dep-217)", cicd,
                   **{"deployment.id": "dep-218"})
         for i in range(3):
-            self.emit(rb + timedelta(seconds=25 * (i + 1) + r.random() * 5), "qr-service", "INFO",
+            self.emit(rb + timedelta(seconds=self.pod_start_off[i] + r.random() * 5), "qr-service", "INFO",
                       "qr-service starting version=1.8.6 go=1.22.5 flags={token_store:set_ex janitor:false} redis=istanbulkart-redis:6379",
                       self.res("qr-service", self.qr_rbk[i], "1.8.6"), **{"deployment.id": "dep-218", "log.logger": "main"})
 
-    def redis_purge(self, t):
+    def redis_purge(self, t, actor="oncall-istanbulkart"):
         """Operatör, TTL'siz kalan qr:tok:* anahtarlarını siler; bellek boşalır."""
         freed_keys = int(self.qr_leaked * self.keys_per_gen)
         mb = self.qr_leaked * self.bytes_per_gen / 1048576
         rs = self.res("redis", f"{SVC}redis-0")
         self.emit(t - timedelta(seconds=40), "redis", "INFO",
-                  "client list: oncall-istanbulkart@10.42.9.14 cmd=scan match=qr:tok:* count=1000 (keys without TTL: ttl=-1)", rs,
-                  **{"db.system": "redis", "actor": "oncall-istanbulkart"})
+                  f"client list: {actor}@10.42.9.14 cmd=scan match=qr:tok:* count=1000 (keys without TTL: ttl=-1)", rs,
+                  **{"db.system": "redis", "actor": actor})
         self.emit(t, "redis", "WARN",
-                  f"purge: UNLINK qr:tok:* (ttl=-1) removed {freed_keys} keys, freed {mb:.1f}MB (requested by oncall-istanbulkart)", rs,
-                  **{"db.system": "redis", "actor": "oncall-istanbulkart"})
+                  f"purge: UNLINK qr:tok:* (ttl=-1) removed {freed_keys} keys, freed {mb:.1f}MB (requested by {actor})", rs,
+                  **{"db.system": "redis", "actor": actor})
         self.qr_leaked, self.redis_full, self.purged = 0, False, True
+
+    # ------------------------------------------------------------------ GitOps modu (senaryo D, gerçek sürüm izleme)
+    def _timer_active(self, cursor):
+        return self.qr_scenario() and not self.gitops and cursor < self.qr_purge
+
+    def on_release(self, service, version, cursor):
+        """Anchor sürümü (level-triggered). None: no-op. Aksi halde {"sid","event","info"}."""
+        if service != RELEASE_SERVICE or version == self.release_seen:
+            return None
+        self.release_seen = version
+        self.cur = cursor
+        if version.startswith("1.9.") and not self.gitops and not self._timer_active(cursor):
+            return {"sid": "D", "event": "start", "info": self._gitops_start(cursor)}
+        if version.startswith("1.8.") and self.gitops and not self.rb_done:
+            return {"sid": "D", "event": "rollback", "info": self._gitops_rollback(cursor)}
+        return None
+
+    def _gitops_start(self, cursor):
+        self._gitops_params()
+        self.gitops, self.rb_done = True, False
+        far = self.day + timedelta(days=2)               # sentinel: zamanlayıcı yok
+        self.a.fill_min = 0.75
+        self.qr_deploy, self.qr_rb, self.qr_purge = cursor, far, far
+        self.qr_leaked, self.redis_full, self.purged, self.oom_rejects = 0, False, False, 0
+        self.setup_redis_model()
+        self.emit_qr_deploy_start()
+        self.rollback_pending = False
+        return {"start": cursor, "end": far, "params": {"duration_min": 0, "fill_min": 0.75}, "mode": "gitops"}
+
+    def _gitops_rollback(self, cursor, forced=False):
+        self.qr_rb, self.rb_done = cursor, True           # purge PLANLANMAZ; Redis dolu kalır
+        self.emit_qr_rollback_events(gitops=True, forced=forced)
+        return {"mode": "gitops"}
+
+    def _gitops_close(self, cursor):
+        self.gitops, self.qr_purge = False, cursor
+
+    def _gitops_reset(self, cursor):
+        if self.qr_leaked or self.redis_full:
+            self.redis_purge(cursor, actor="reset")
+        self.qr_deploy = self.qr_rb = self.qr_purge = self.day
+        self.qr_leaked, self.redis_full, self.purged, self.oom_rejects = 0, False, False, 0
+        self.gitops, self.rb_done, self.release_seen, self.rollback_pending = False, False, None, False
+        self._timer_params()
+        self.setup_redis_model()
+        return {"end": cursor, "mode": "reset"}
+
+    def scenario_action(self, sid, name, cursor, actor="operator", **_):
+        """KeyError: bilinmeyen eylem (404). ValueError: reddedildi (409)."""
+        if sid != "D" or name not in ACTIONS["D"]:
+            raise KeyError(name)
+        self.cur = cursor
+        if name == "reset":
+            return self._gitops_reset(cursor)
+        if not self.gitops:
+            raise ValueError("gitops modunda etkin bir D çalıştırması yok")
+        if name == "redis-purge":
+            self.redis_purge(cursor, actor=actor)
+            info = {"mode": "gitops"}
+            if self.rb_done:                               # rollback + purge tamam: çalıştırma kapanır
+                self._gitops_close(cursor)
+                info["end"] = cursor
+            return info
+        if self.rb_done:                                   # name == "rollback"
+            raise ValueError("rollback zaten yapıldı")
+        return self._gitops_rollback(cursor, forced=True)
 
     # ------------------------------------------------------------------ periyodik / yan işler
     def redis_state(self):
@@ -533,7 +625,7 @@ class Sim:
                 self.request_retry(t + timedelta(seconds=r.uniform(2, 7)), ctx)
             return
         d = r.lognorm(7, 0.35)
-        if ver == "1.9.0" and self.qr_scenario() and self.qr_deploy <= t < self.qr_purge:
+        if ver == "1.9.0" and self.qr_scenario() and self.qr_deploy <= t and (self.gitops or t < self.qr_purge):
             self.qr_leaked += 1
             if self.qr_leaked >= self.cap:
                 self.redis_full = True
@@ -829,7 +921,7 @@ def main():
     args = ap.parse_args()
     cfg = runtime_setup(args, ("qr_deploy_at", "qr_rollback_at", "qr_purge_at", "gw_start", "gw_end"))
     if args.follow:
-        return run_follow(args, "istanbulkart", make_sim_factory(Sim, args), cfg)
+        return run_follow(args, "istanbulkart", make_sim_factory(Sim, args), cfg, release_service=RELEASE_SERVICE)
 
     sim = Sim(args)
     recs = sim.run()

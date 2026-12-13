@@ -6,7 +6,8 @@ KentOps loggen gerçek zamanlı (follow) modu: ortak altyapı.
   SIGTERM'de kalanı boşaltma.
 - Follower: simülasyonu dakika dakika üretir, kayıtları kendi zaman damgalarında (duvar saati) bırakır. Simüle edilen gün
   "bugün" (Europe/Istanbul) olduğundan zaman damgaları gerçektir; kaydırma gerekmez. Gün bitince bir sonraki gün başlar (sonsuz döngü).
-- ControlServer: yalnızca küme içi HTTP uç noktası (GET /healthz, GET /scenarios, POST /scenarios/{id}/start|stop).
+- ControlServer: yalnızca küme içi HTTP uç noktası (GET /healthz, GET /scenarios, POST /scenarios/{id}/start|stop|actions/{name}).
+- ReleaseWatcher (yalnızca LOGGEN_RELEASE_URL verilen üreteçte): sürüm uç noktasını izler, onaylı sürümü 'release' komutu olarak Follower'a verir.
 
 Gizli etiket (ground truth) log akışına GİRMEZ: --labels-file'a (pod'daki emptyDir) yazılır; HTTP ile OKUNAMAZ (kontrol portuna erişen herkes ajan olabilir).
 Yalnızca Python standart kütüphanesi.
@@ -16,9 +17,11 @@ import json
 import os
 import queue
 import random
+import re
 import signal
 import threading
 import time
+import urllib.request
 from collections import deque
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -230,23 +233,59 @@ class Follower:
                 box["status"], box["body"] = 500, {"error": str(e)}
             ev.set()
 
+    def _begin_run(self, sid, info, now, mode=None):
+        run_id = f"{self.app}-{sid}-{now:%Y%m%dT%H%M%S}"
+        self.runs[sid] = {"run_id": run_id, "started": info["start"].isoformat(), "planned_end": info["end"].isoformat(),
+                          "_end": info["end"]}
+        self._label("start", sid, run_id, info, mode)
+        self.log(f"loggen[{self.app}]: senaryo {sid} başladı run_id={run_id} {info['start']:%H:%M:%S} -> {info['end']:%H:%M:%S}", flush=True)
+        return run_id
+
     def _handle(self, op, sid, params, now):
         if op == "list":
             return 200, {"app": self.app, "sim_time": self.cursor.isoformat(), "scenarios": self._scenario_list()}
+        if op == "release":
+            fn = getattr(self.sim, "on_release", None)
+            out = fn(params["service"], params["version"], self.cursor) if fn else None
+            if out is None:
+                return 200, {"applied": False}
+            self._drain()
+            sid, ev, info = out["sid"], out["event"], out["info"]
+            if ev == "start":
+                self._begin_run(sid, info, now, mode="gitops")
+            else:
+                run = self.runs[sid]
+                self._label(ev, sid, run["run_id"], info, "gitops")
+            self.log(f"loggen[{self.app}]: release {params['service']} {params['version']}: senaryo {sid} {ev}", flush=True)
+            return 200, {"applied": True, "scenario": sid, "event": ev}
         known = {s["id"] for s in self.sim.scenarios()}
         if sid not in known:
             return 404, {"error": f"bilinmeyen senaryo '{sid}'", "known": sorted(known)}
+        if op == "action":
+            fn = getattr(self.sim, "scenario_action", None)
+            if fn is None:
+                return 404, {"error": "bu üreteç eylem desteklemiyor"}
+            name = params.pop("name")
+            try:
+                info = fn(sid, name, self.cursor, **params)
+            except KeyError:
+                return 404, {"error": f"bilinmeyen eylem '{name}'"}
+            except ValueError as e:
+                return 409, {"error": str(e)}
+            self._drain()
+            run = self.runs.get(sid)
+            if run and "end" in info:
+                run["planned_end"], run["_end"] = info["end"].isoformat(), info["end"]
+            self._label(name, sid, run["run_id"] if run else None, info, info.get("mode", "gitops"))
+            self.log(f"loggen[{self.app}]: senaryo {sid} eylem {name} actor={params.get('actor', '-')}", flush=True)
+            return 200, {"run_id": run["run_id"] if run else None, "action": name, "actor": params.get("actor")}
         if op == "start":
             cur = self._state(sid)
             if cur["state"] == "active":
                 return 409, {"error": f"senaryo {sid} zaten etkin", "run": cur}
             info = self.sim.start_scenario(sid, self.cursor, **params)
             self._drain()
-            run_id = f"{self.app}-{sid}-{now:%Y%m%dT%H%M%S}"
-            self.runs[sid] = {"run_id": run_id, "started": info["start"].isoformat(), "planned_end": info["end"].isoformat(),
-                              "_end": info["end"]}
-            self._label("start", sid, run_id, info)
-            self.log(f"loggen[{self.app}]: senaryo {sid} başladı run_id={run_id} {info['start']:%H:%M:%S} -> {info['end']:%H:%M:%S}", flush=True)
+            run_id = self._begin_run(sid, info, now)
             return 200, {"run_id": run_id, **_public(info)}
         if op == "stop":
             cur = self._state(sid)
@@ -275,10 +314,12 @@ class Follower:
         return [{"id": s["id"], "title": s["title"], "params": {"duration_min": s["params"].get("duration_min")}, **self._state(s["id"])}
                 for s in self.sim.scenarios()]
 
-    def _label(self, event, sid, run_id, info):
+    def _label(self, event, sid, run_id, info, mode=None):
         entry = {"event": event, "run_id": run_id, "app": self.app, "scenario": sid, "at": self.clock.now().isoformat(),
                  "sim_cursor": self.cursor.isoformat(), "params": info.get("params", {}),
                  "incident": self.sim.scenario_labels(sid)}
+        if mode:
+            entry["mode"] = mode
         if self.labels_path:
             os.makedirs(os.path.dirname(os.path.abspath(self.labels_path)), exist_ok=True)
             with open(self.labels_path, "a", encoding="utf-8") as fh:
@@ -313,6 +354,51 @@ class Follower:
         self.stop_evt.set()
 
 
+class ReleaseWatcher:
+    """LOGGEN_RELEASE_URL'yi (JSON {"version": ...}) düzenli okur; aynı değer art arda 2 kez okununca Follower'a 'release' komutu gönderir
+    (her yoklamada yeniden, level-triggered; Sim.on_release aynı sürümü yok sayar). Okuma hatasında seri sıfırlanır."""
+
+    def __init__(self, follower, url, service, interval=3.0, fetch=None, log=print, fail_log_every_s=30.0, mono=time.monotonic):
+        self.f, self.url, self.service, self.interval, self.log = follower, url, service, interval, log
+        self.fetch = fetch or self._fetch
+        self.fail_every, self.mono = fail_log_every_s, mono
+        self._last, self._n, self._last_fail_log = None, 0, None
+        self.stop_evt = threading.Event()
+        self.thread = threading.Thread(target=self._loop, name="release-watcher", daemon=True)
+
+    def _fetch(self):
+        with urllib.request.urlopen(self.url, timeout=2) as r:
+            return str(json.loads(r.read())["version"])
+
+    def poll_once(self):
+        """Tek yoklama (testte doğrudan çağrılır). İletilen sürümü döner, yoksa None."""
+        try:
+            v = self.fetch()
+        except Exception as e:      # noqa: BLE001  ağ/JSON hatası: durum değişmez
+            self._last, self._n = None, 0
+            now = self.mono()
+            if self._last_fail_log is None or now - self._last_fail_log >= self.fail_every:
+                self._last_fail_log = now
+                self.log(f"loggen: sürüm okunamadı ({self.url}): {e}", flush=True)
+            return None
+        self._n = self._n + 1 if v == self._last else 1
+        self._last = v
+        if self._n >= 2:
+            self.f.submit_cmd("release", None, {"service": self.service, "version": v})
+            return v
+        return None
+
+    def _loop(self):
+        while not self.stop_evt.wait(self.interval):
+            self.poll_once()
+
+    def start(self):
+        self.thread.start()
+
+    def close(self):
+        self.stop_evt.set()
+
+
 class ControlServer:
     """Küme içi kontrol uç noktası. Kimlik doğrulama yok (NetworkPolicy ile sınırlı); token verilirse Bearer zorunlu."""
 
@@ -344,6 +430,11 @@ class ControlServer:
                 q = dict(parse_qsl(u.query))
                 if method == "GET" and parts == ["scenarios"]:
                     return self._send(*f.submit_cmd("list"))
+                if method == "POST" and len(parts) == 4 and parts[0] == "scenarios" and parts[2] == "actions":
+                    actor = q.get("actor", "operator")
+                    if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", actor):
+                        return self._send(400, {"error": "actor yalnızca [A-Za-z0-9._-], en çok 32 karakter"})
+                    return self._send(*f.submit_cmd("action", parts[1], {"name": parts[3], "actor": actor}))
                 if method == "POST" and len(parts) == 3 and parts[0] == "scenarios" and parts[2] in ("start", "stop"):
                     n = int(self.headers.get("Content-Length") or 0)
                     params = dict(q)
@@ -356,7 +447,8 @@ class ControlServer:
                     params = {k: float(v) if str(v).replace(".", "", 1).isdigit() else v for k, v in params.items()}
                     return self._send(*f.submit_cmd(parts[2], parts[1], params if parts[2] == "start" else {}))
                 return self._send(404, {"error": "bulunamadı", "routes": [
-                    "GET /healthz", "GET /scenarios", "POST /scenarios/{id}/start", "POST /scenarios/{id}/stop"]})
+                    "GET /healthz", "GET /scenarios", "POST /scenarios/{id}/start", "POST /scenarios/{id}/stop",
+                    "POST /scenarios/{id}/actions/{name}"]})
 
             def do_GET(self):
                 self._route("GET")
@@ -375,7 +467,7 @@ class ControlServer:
         self.httpd.server_close()
 
 
-def run_follow(args, app, make_sim, cfg):
+def run_follow(args, app, make_sim, cfg, release_service=None):
     """Her iki üretecin ortak follow girişi."""
     sender = Sender(args.otlp_endpoint, batch_max=args.batch_size, flush_interval=args.flush_interval)
     metrics = exporter = None
@@ -388,11 +480,16 @@ def run_follow(args, app, make_sim, cfg):
     sender.start()
     if exporter:
         exporter.start()
-    srv = None
+    srv = watcher = None
     if args.control_port:
         srv = ControlServer(fol, args.control_port, token=args.control_token or os.environ.get("LOGGEN_CONTROL_TOKEN"))
         srv.start()
-        print(f"loggen[{app}]: kontrol uç noktası :{args.control_port} (GET /scenarios, POST /scenarios/{{id}}/start|stop)", flush=True)
+        print(f"loggen[{app}]: kontrol uç noktası :{args.control_port} (GET /scenarios, POST /scenarios/{{id}}/start|stop|actions/{{name}})", flush=True)
+    url = os.environ.get("LOGGEN_RELEASE_URL")
+    if url and release_service:
+        watcher = ReleaseWatcher(fol, url, release_service)
+        watcher.start()
+        print(f"loggen[{app}]: sürüm izleme {url} (servis {release_service})", flush=True)
     print(f"loggen[{app}]: follow modu, OTLP -> {logs_url(args.otlp_endpoint)}" + (f", metrikler -> {metrics_url(args.otlp_endpoint)}" if exporter else ""), flush=True)
     try:
         fol.run()
@@ -400,6 +497,8 @@ def run_follow(args, app, make_sim, cfg):
         left = sender.close(timeout=args.shutdown_timeout)
         if exporter:
             exporter.close()
+        if watcher:
+            watcher.close()
         if srv:
             srv.close()
         print(f"loggen[{app}]: kapanıyor; gönderilen={sender.sent} gönderilemeyen={left} atılan={sender.dropped}", flush=True)
